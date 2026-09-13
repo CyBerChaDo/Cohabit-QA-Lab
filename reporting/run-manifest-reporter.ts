@@ -19,6 +19,7 @@ import { qaConfig } from '../configuration/env.ts';
 import { buildRunPlan } from '../configuration/plan.ts';
 import { TEST_CATALOG } from '../test-cases/index.ts';
 import { policyViolationSummary } from '../helpers/failure-text.ts';
+import { AUTH_SETUP_PROJECT } from '../configuration/auth.ts';
 
 export interface RunManifestReporterOptions {
   outputFile?: string;
@@ -26,6 +27,11 @@ export interface RunManifestReporterOptions {
 
 interface TestRecord {
   catalogId: string | null;
+  /**
+   * `setup` records establish session state and are not test cases. Kept distinct so setup tasks can
+   * never be mistaken for coverage.
+   */
+  kind: 'test' | 'setup';
   title: string;
   file: string;
   project: string;
@@ -93,12 +99,14 @@ export default class RunManifestReporter implements Reporter {
 
   onTestEnd(test: TestCase, result: TestResult): void {
     const tags = [...test.tags];
+    const projectName = test.parent.project()?.name ?? 'unknown';
     this.records.push({
       catalogId: catalogIdFromTags(tags),
+      kind: projectName === AUTH_SETUP_PROJECT ? 'setup' : 'test',
       title: test.title,
       file: test.location.file,
-      project: test.parent.project()?.name ?? 'unknown',
-      browser: browserFromProjectName(test.parent.project()?.name ?? ''),
+      project: projectName,
+      browser: browserFromProjectName(projectName),
       tags,
       outcome: result.status,
       expectedStatus: test.expectedStatus,
@@ -110,14 +118,22 @@ export default class RunManifestReporter implements Reporter {
   }
 
   onEnd(result: FullResult): void {
+    const testRecords = this.records.filter((record) => record.kind === 'test');
+    const setupRecords = this.records.filter((record) => record.kind === 'setup');
+
     const totals: ManifestTotals = {
-      total: this.records.length,
-      passed: this.records.filter((record) => record.outcome === 'passed').length,
-      failed: this.records.filter((record) => record.outcome === 'failed').length,
-      timedOut: this.records.filter((record) => record.outcome === 'timedOut').length,
-      skipped: this.records.filter((record) => record.outcome === 'skipped').length,
-      interrupted: this.records.filter((record) => record.outcome === 'interrupted').length,
-      flaky: this.records.filter((record) => record.outcome === 'passed' && record.retry > 0).length,
+      total: testRecords.length,
+      passed: testRecords.filter((record) => record.outcome === 'passed').length,
+      failed: testRecords.filter((record) => record.outcome === 'failed').length,
+      timedOut: testRecords.filter((record) => record.outcome === 'timedOut').length,
+      skipped: testRecords.filter((record) => record.outcome === 'skipped').length,
+      interrupted: testRecords.filter((record) => record.outcome === 'interrupted').length,
+      flaky: testRecords.filter((record) => record.outcome === 'passed' && record.retry > 0).length,
+    };
+    const setupTotals = {
+      total: setupRecords.length,
+      passed: setupRecords.filter((record) => record.outcome === 'passed').length,
+      failed: setupRecords.filter((record) => record.outcome === 'failed').length,
     };
 
     const plan = buildRunPlan(qaConfig, TEST_CATALOG);
@@ -174,6 +190,7 @@ export default class RunManifestReporter implements Reporter {
         summary: record.failureSummary,
       })),
       totals,
+      setup: { projects: plan.setupProjects, authReuseVariants: plan.authenticatedVariants, totals: setupTotals },
       tests: this.records,
     };
 
@@ -186,6 +203,7 @@ export default class RunManifestReporter implements Reporter {
           `run manifest: ${this.outputFile}`,
           `  environment ${plan.environmentName} (${plan.safetyClass}) · host ${plan.baseUrlHost} · projects ${this.configProjects.length}`,
           `  totals: ${totals.passed} passed, ${totals.failed} failed, ${totals.timedOut} timed out, ${totals.skipped} skipped · flaky ${totals.flaky}`,
+          `  setup tasks (not coverage): ${setupTotals.passed}/${setupTotals.total}`,
           `  policy exclusions: ${plan.counts.excludedByPolicy} · policy violations: ${policyViolations.length}`,
           '',
         ].join('\n'),

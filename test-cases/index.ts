@@ -6,9 +6,10 @@
  */
 
 import { infraCases } from './catalog/infra.ts';
+import { dataCases } from './catalog/data.ts';
 import { isAutomated, type TestCaseDefinition } from './types.ts';
 
-export const TEST_CATALOG: readonly TestCaseDefinition[] = [...infraCases];
+export const TEST_CATALOG: readonly TestCaseDefinition[] = [...infraCases, ...dataCases];
 
 export function findTestCase(id: string): TestCaseDefinition | null {
   return TEST_CATALOG.find((testCase) => testCase.id === id) ?? null;

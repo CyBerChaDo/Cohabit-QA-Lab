@@ -9,7 +9,7 @@
 import { qaConfig } from '../configuration/env.ts';
 import { assertRunPlanIsSafe, buildRunPlan } from '../configuration/plan.ts';
 import { renderRunBanner } from '../configuration/banner.ts';
-import { projectWarnings, readLaunchReport } from '../helpers/browser-verdicts.ts';
+import { assertEnabledBrowsersAreLaunchable, projectWarnings, readLaunchReport } from '../helpers/browser-verdicts.ts';
 import { TEST_CATALOG } from '../test-cases/index.ts';
 
 function main(): number {
@@ -17,6 +17,8 @@ function main(): number {
   assertRunPlanIsSafe(plan);
 
   const launchReport = readLaunchReport();
+  // Fails preflight rather than letting an unrunnable browser produce misleading failures.
+  assertEnabledBrowsersAreLaunchable(launchReport, plan.projects);
   for (const warning of projectWarnings(launchReport, plan.projects)) plan.warnings.push(warning);
 
   if (launchReport === null) {

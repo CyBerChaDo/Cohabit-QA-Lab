@@ -8,6 +8,10 @@
  *
  * Nothing here is Cohabit-specific knowledge. Fields that depend on Cohabit (roles, routes,
  * APIs) stay generic until that information is supplied.
+ *
+ * CONVENTION: one test case per spec file. A spec binds exactly one catalog ID through its tags, which
+ * keeps every ID traceable to exactly one file and makes the catalog's `specPath` unambiguous. The
+ * verifier enforces this.
  */
 
 import type { RiskClass, RiskProfile, SideEffect } from '../configuration/risk.ts';

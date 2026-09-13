@@ -184,7 +184,10 @@ function main(): number {
       continue;
     }
     if (spec.boundIds.length > 1) {
-      failures.push(`${spec.path}: binds ${spec.boundIds.length} catalog IDs (${spec.boundIds.join(', ')}); use one ID per test`);
+      failures.push(
+        `${spec.path}: binds ${spec.boundIds.length} catalog IDs (${spec.boundIds.join(', ')}); this project's ` +
+          'convention is one test case per spec file, which keeps each ID traceable to exactly one file',
+      );
     }
     for (const id of spec.boundIds) {
       const entry = TEST_CATALOG.find((candidate) => candidate.id === id);

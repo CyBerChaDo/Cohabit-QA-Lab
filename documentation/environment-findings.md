@@ -165,8 +165,10 @@ Each layer was tested by attempting to defeat it, not merely by observing that i
 1. Keep the enabled project set at **chromium-desktop** until Firefox/WebKit are unblocked. Enabling
    a browser this machine cannot start would produce failures that describe the environment rather
    than the product; the run banner already warns when that is about to happen.
-2. **Decide the Firefox/WebKit path:** install 84 / 267 packages locally, or run them in CI where an
-   x64 runner carries them natively. CI is the cheaper option and matches the eventual platform.
+2. **Firefox and WebKit are deferred to a remote/CI execution environment** — decided in
+   [ADR-0001](decisions.md) and enforced in `configuration/projects.ts`, so local runs are
+   chromium-only and the matrix cannot silently contradict the decision. Installing them locally
+   remains a documented one-command reversal if cross-browser work moves earlier than planned.
 3. Timings are stable enough to revisit `workers` and timeouts with measured data rather than
    guesses; the ~2.24 GiB memory ceiling is the binding constraint.
 4. Known gaps to close later: `os.cpus()` exposes no model string on aarch64 (reported as `unknown`),

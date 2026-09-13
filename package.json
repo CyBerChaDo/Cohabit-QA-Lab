@@ -16,7 +16,9 @@
     "catalog:report": "node scripts/catalog-report.ts",
     "browsers:install": "playwright install --only-shell",
     "qa:smoke": "playwright test --project=chromium-desktop",
-    "qa:smoke:repeat": "playwright test --project=chromium-desktop --repeat-each=3"
+    "qa:smoke:repeat": "playwright test --project=chromium-desktop --repeat-each=3",
+    "qa:auth": "playwright test --project=chromium-desktop-authenticated",
+    "qa:all": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

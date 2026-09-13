@@ -9,8 +9,16 @@
 
 import type { QaConfig } from './env.ts';
 import { evaluateEligibility, summariseRisk, type EligibilityDecision, type RiskProfile, type RiskSummary } from './risk.ts';
-import { enabledProjects, type ProjectDefinition } from './projects.ts';
+import {
+  assertProjectMatrixCoherent,
+  enabledProjects,
+  executionHostFor,
+  type ExecutionHost,
+  type ProjectDefinition,
+} from './projects.ts';
 import { countsTowardTotalCoverage, isAutomated, toRiskProfile, type TestCaseDefinition } from '../test-cases/types.ts';
+import { BROWSER_EXECUTION_DECISION } from './projects.ts';
+import { AUTH_REUSE_PROJECT_SUFFIX, AUTH_SETUP_PROJECT, canEstablishSession } from './auth.ts';
 
 export interface PlannedTest {
   testCase: TestCaseDefinition;
@@ -24,7 +32,13 @@ export interface RunPlan {
   baseUrl: string;
   baseUrlHost: string;
   production: boolean;
+  /** Where this run is taking place; decides which projects are eligible at all. */
+  executionHost: ExecutionHost;
   projects: ProjectDefinition[];
+  /** Projects that only establish session state and produce no test cases. */
+  setupProjects: string[];
+  /** Execution variants that load session state produced by the setup project. */
+  authenticatedVariants: string[];
   planned: PlannedTest[];
   excluded: PlannedTest[];
   counts: {
@@ -44,6 +58,9 @@ export interface RunPlan {
 }
 
 export function buildRunPlan(config: QaConfig, catalog: readonly TestCaseDefinition[]): RunPlan {
+  // Fails fast if the matrix contradicts the recorded browser decision (ADR-0001).
+  assertProjectMatrixCoherent();
+
   const planned: PlannedTest[] = [];
   const excluded: PlannedTest[] = [];
 
@@ -58,8 +75,17 @@ export function buildRunPlan(config: QaConfig, catalog: readonly TestCaseDefinit
     }
   }
 
-  const projects = enabledProjects();
+  const executionHost = executionHostFor(config.isCi);
+  const projects = enabledProjects(executionHost);
   const automatedEligible = planned.length;
+
+  // Auth reuse is only offered where a session can be established honestly; nowhere else does a
+  // storage-state-dependent project exist, so no run can silently depend on unimplemented login.
+  const authReuseAvailable = canEstablishSession(config);
+  const setupProjects = authReuseAvailable ? [AUTH_SETUP_PROJECT] : [];
+  const authenticatedVariants = authReuseAvailable
+    ? projects.map((project) => `${project.name}${AUTH_REUSE_PROJECT_SUFFIX}`)
+    : [];
   const nonRetired = catalog.filter(countsTowardTotalCoverage);
   const notes: string[] = [];
 
@@ -68,6 +94,28 @@ export function buildRunPlan(config: QaConfig, catalog: readonly TestCaseDefinit
   }
   if (projects.length === 0) {
     notes.push('No projects are enabled; nothing would execute. See configuration/projects.ts.');
+  }
+  if (executionHost === 'local') {
+    const deferred = buildRunPlanDeferralNote();
+    if (deferred !== null) notes.push(deferred);
+  }
+
+  if (authenticatedVariants.length > 0) {
+    // The execution estimate assumes an eligible test runs in every enabled browser project. Specs
+    // restricted to a specific project break that assumption, so the estimate is labelled and the
+    // difference is stated rather than left to be discovered from a surprising test count.
+    notes.push(
+      'some specs are restricted to particular projects (auth-reuse), so per-project test counts differ ' +
+        'from the matrix-based estimate above',
+    );
+  }
+
+  if (setupProjects.length > 0) {
+    notes.push(
+      `auth reuse is available for this environment: ${setupProjects.join(', ')} establishes session state and ` +
+        `${authenticatedVariants.join(', ')} are the only projects that load it (deliberate, never ambient) — ` +
+        'harness-owned placeholder state, not Cohabit authentication',
+    );
   }
 
   const riskSummary = summariseRisk(planned.map((entry) => toRiskProfile(entry.testCase)));
@@ -79,7 +127,10 @@ export function buildRunPlan(config: QaConfig, catalog: readonly TestCaseDefinit
     baseUrl: config.baseUrl,
     baseUrlHost: config.baseUrlHost,
     production: config.environment.safetyClass === 'production',
+    executionHost,
     projects,
+    setupProjects,
+    authenticatedVariants,
     planned,
     excluded,
     counts: {
@@ -116,6 +167,17 @@ export function assertRunPlanIsSafe(plan: RunPlan): void {
       `PRODUCTION SAFETY VIOLATION: run aborted before launch. ${offenders.length} ineligible test(s) present in a production plan: ${detail}`,
     );
   }
+}
+
+function buildRunPlanDeferralNote(): string | null {
+  const locallyDeferred = BROWSER_EXECUTION_DECISION.remoteBrowsers
+    .filter((browser) => !BROWSER_EXECUTION_DECISION.localBrowsers.includes(browser))
+    .join(', ');
+  if (locallyDeferred === '') return null;
+  return (
+    `${locallyDeferred} execute in the remote/CI environment only (ADR-0001); ` +
+    'cross-browser coverage is therefore not verified by local runs'
+  );
 }
 
 export function describeProfiles(profiles: readonly RiskProfile[]): string {

@@ -1,0 +1,45 @@
+/**
+ * Catalog entries for the DATA domain — the test data system itself.
+ *
+ * Test data is infrastructure that every future suite depends on, so its guarantees are tested
+ * directly rather than assumed. A non-deterministic factory would make failures unreproducible, which
+ * is precisely the property this project treats as a defect.
+ */
+
+import type { TestCaseDefinition } from '../types.ts';
+
+export const dataCases: readonly TestCaseDefinition[] = [
+  {
+    id: 'DATA-001',
+    title: 'Synthetic data is deterministic, namespaced and independent of the clock',
+    feature: 'DATA',
+    category: 'smoke',
+    priority: 'P1',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: ['None. This test is pure logic and starts no browser.'],
+    dataRequirements: ['Generated in-test by test-data/factories/synthetic.ts. No external data source.'],
+    steps: [
+      'Create a factory with a fixed seed and namespace and record a sequence of generated values.',
+      'Advance the wall clock and create a second factory with the same seed and namespace.',
+      'Assert the two sequences are identical, proving generation is not time-derived.',
+      'Assert a different seed and a different namespace each produce different values.',
+      'Assert generated addresses use the reserved example.test domain and names are visibly synthetic.',
+      'Assert integer ranges, UUID shape and loud failure on misuse (empty seed, empty list, inverted range).',
+    ],
+    expected:
+      'The same seed and namespace always produce the same sequence; different seeds or namespaces do not collide; all values stay within the reserved synthetic domain; misuse throws instead of producing misleading data.',
+    tags: ['smoke', 'data', 'read-only', 'determinism'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/DATA-001.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Severity is LOW because no user is harmed if it fails; priority is P1 because every other test trusts this behaviour. Not productionSafe: it describes the harness, not the product.',
+  },
+];

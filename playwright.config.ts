@@ -13,10 +13,16 @@
 
 import { defineConfig } from '@playwright/test';
 import { qaConfig } from './configuration/env.ts';
-import { enabledProjects } from './configuration/projects.ts';
+import { enabledProjects, executionHostFor } from './configuration/projects.ts';
 import { ARTIFACTS_ROOT } from './configuration/artifacts.ts';
 import { PLACEHOLDER_ORIGIN } from './configuration/environments.ts';
 import { buildRunPlan } from './configuration/plan.ts';
+import {
+  AUTH_REUSE_PROJECT_SUFFIX,
+  AUTH_SETUP_PROJECT,
+  canEstablishSession,
+  storageStatePath,
+} from './configuration/auth.ts';
 import { TEST_CATALOG } from './test-cases/index.ts';
 
 /** The placeholder server is only started when we are actually aiming at it. */
@@ -81,16 +87,59 @@ export default defineConfig({
     ignoreHTTPSErrors: false,
   },
 
-  projects: enabledProjects().map((project) => ({
-    name: project.name,
-    use: {
-      browserName: project.browser,
-      viewport: { width: project.profile.width, height: project.profile.height },
-      deviceScaleFactor: project.profile.deviceScaleFactor,
-      isMobile: project.profile.isMobile,
-      hasTouch: project.profile.hasTouch,
-    },
-  })),
+  projects: [
+    /*
+     * Auth setup, and the authenticated variant that opts into it.
+     *
+     * Reuse is never ambient: only projects listed as depending on the setup project receive session
+     * state. The default matrix projects below explicitly ignore the auth-reuse directory, so ordinary
+     * tests keep clean contexts and per-test isolation is preserved. INFRA-001 and INFRA-005 assert
+     * exactly that pairing. See documentation/authentication.md.
+     *
+     * Both exist only where a session can be established honestly (currently `local`, against the QA
+     * Lab's own placeholder). For any real environment the setup project fails loudly rather than
+     * inventing a login.
+     */
+    ...(canEstablishSession(qaConfig)
+      ? [
+          {
+            name: AUTH_SETUP_PROJECT,
+            testMatch: /tests\/setup\/.*\.setup\.ts/,
+          },
+        ]
+      : []),
+
+    // Only projects permitted on this host are configured at all (ADR-0001).
+    ...enabledProjects(executionHostFor(qaConfig.isCi)).map((project) => ({
+      name: project.name,
+      // Session-requiring specs belong to the authenticated variant, never to the plain project.
+      testIgnore: [/tests\/auth-reuse\//, /tests\/setup\//],
+      use: {
+        browserName: project.browser,
+        viewport: { width: project.profile.width, height: project.profile.height },
+        deviceScaleFactor: project.profile.deviceScaleFactor,
+        isMobile: project.profile.isMobile,
+        hasTouch: project.profile.hasTouch,
+      },
+    })),
+
+    ...(canEstablishSession(qaConfig)
+      ? enabledProjects(executionHostFor(qaConfig.isCi)).map((project) => ({
+          name: `${project.name}${AUTH_REUSE_PROJECT_SUFFIX}`,
+          testMatch: /tests\/auth-reuse\/.*\.spec\.ts/,
+          dependencies: [AUTH_SETUP_PROJECT],
+          use: {
+            browserName: project.browser,
+            viewport: { width: project.profile.width, height: project.profile.height },
+            deviceScaleFactor: project.profile.deviceScaleFactor,
+            isMobile: project.profile.isMobile,
+            hasTouch: project.profile.hasTouch,
+            // Credential-equivalent (A3). Loaded only here, and gitignored.
+            storageState: storageStatePath(qaConfig.environmentName),
+          },
+        }))
+      : []),
+  ],
 
   webServer: usePlaceholderServer
     ? {

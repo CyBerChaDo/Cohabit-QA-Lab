@@ -10,11 +10,15 @@
  */
 
 import { test, expect } from '../../fixtures/test.ts';
+import {
+  PLACEHOLDER_SESSION_COOKIE,
+  PLACEHOLDER_SESSION_STORAGE_KEY,
+} from '../../helpers/cohabit/auth-adapter.ts';
 
 test(
   'harness can page, interact and assert against a local page',
   { tag: ['@INFRA-001', '@smoke', '@read-only'] },
-  async ({ page, qaCase, qaConfig }) => {
+  async ({ page, context, qaCase, qaConfig }) => {
     // The catalog entry this test executes as. Keeps the spec tied to its catalog identity.
     expect(qaCase.id).toBe('INFRA-001');
     expect(qaConfig.environmentName).toBe('local');
@@ -25,6 +29,13 @@ test(
     // Under --repeat-each this is what proves contexts are not shared.
     const preExistingMarker = await page.evaluate(() => window.localStorage.getItem('qa-infra-marker'));
     expect(preExistingMarker).toBeNull();
+
+    // Scoping evidence, and the counterpart to INFRA-005: this project does NOT depend on the auth
+    // setup project, so no session state may reach it. If auth reuse ever leaked into the default
+    // projects, per-test isolation would be gone and this assertion is what would catch it.
+    const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === PLACEHOLDER_SESSION_COOKIE);
+    expect(sessionCookie, 'session state leaked into a project that did not opt into it').toBeUndefined();
+    expect(await page.evaluate((key) => window.localStorage.getItem(key), PLACEHOLDER_SESSION_STORAGE_KEY)).toBeNull();
 
     await expect(page.getByRole('heading', { level: 1, name: 'QA Lab placeholder' })).toBeVisible();
     await expect(page.getByText('Details are now visible.')).toBeHidden();
