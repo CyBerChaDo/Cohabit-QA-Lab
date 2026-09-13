@@ -1,0 +1,26 @@
+{
+  "name": "cohabit-qa-lab",
+  "version": "0.0.0",
+  "private": true,
+  "description": "External quality-assurance system for Cohabit. Cohabit is the system under test and lives outside this repository.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "inspect:env": "node scripts/inspect-environment.ts",
+    "probe:browsers": "node scripts/probe-browser-launch.ts",
+    "preflight": "node scripts/preflight.ts",
+    "verify": "node scripts/verify-catalog.ts",
+    "catalog:report": "node scripts/catalog-report.ts",
+    "browsers:install": "playwright install --only-shell",
+    "qa:smoke": "playwright test --project=chromium-desktop",
+    "qa:smoke:repeat": "playwright test --project=chromium-desktop --repeat-each=3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.18.11",
+    "typescript": "7.0.2"
+  }
+}

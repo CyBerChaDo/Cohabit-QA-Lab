@@ -1,0 +1,28 @@
+/**
+ * The catalog, aggregated.
+ *
+ * Every catalog entry in the project is reachable from here, which is what allows planning,
+ * verification and coverage reporting to work from one list rather than from filenames.
+ */
+
+import { infraCases } from './catalog/infra.ts';
+import { isAutomated, type TestCaseDefinition } from './types.ts';
+
+export const TEST_CATALOG: readonly TestCaseDefinition[] = [...infraCases];
+
+export function findTestCase(id: string): TestCaseDefinition | null {
+  return TEST_CATALOG.find((testCase) => testCase.id === id) ?? null;
+}
+
+export function automatedTestCases(): TestCaseDefinition[] {
+  return TEST_CATALOG.filter(isAutomated);
+}
+
+export function nonAutomatedTestCases(): TestCaseDefinition[] {
+  return TEST_CATALOG.filter((testCase) => !isAutomated(testCase));
+}
+
+/** All specs that the catalog says should exist. Used by the verifier. */
+export function declaredSpecPaths(): string[] {
+  return TEST_CATALOG.map((testCase) => testCase.specPath).filter((path): path is string => path !== null);
+}

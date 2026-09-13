@@ -1,0 +1,81 @@
+<!doctype html>
+<!--
+  QA Lab placeholder page.
+
+  This is HARNESS FURNITURE, not Cohabit. It exists so the test framework can be proven to work
+  (page navigation, semantic locators, interaction, state assertions) without a connection to
+  any Cohabit environment, and without pretending to be a Cohabit screen.
+
+  It deliberately does nothing else: no imitation of Cohabit's UI, routes, or behaviour, and no
+  network calls.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QA Lab placeholder</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 2rem;
+        line-height: 1.5;
+        max-width: 48rem;
+      }
+      [data-qa="hidden"] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>QA Lab placeholder</h1>
+      <p>
+        A page owned by this repository, used only to verify that the test harness can navigate,
+        locate elements semantically, interact, and assert.
+      </p>
+
+      <h2>Interaction</h2>
+      <p id="detail" data-qa="hidden">Details are now visible.</p>
+      <button type="button" id="toggle" aria-expanded="false" aria-controls="detail">Toggle details</button>
+
+      <h2>Form</h2>
+      <form id="echo-form">
+        <label for="echo">Echo this text</label>
+        <input id="echo" name="echo" type="text" />
+        <button type="submit">Echo</button>
+      </form>
+      <p id="echo-output" role="status"></p>
+
+      <h2>Viewport</h2>
+      <p id="viewport" role="status"></p>
+    </main>
+
+    <script>
+      const detail = document.getElementById('detail');
+      const toggle = document.getElementById('toggle');
+      toggle.addEventListener('click', () => {
+        const isHidden = detail.hasAttribute('data-qa');
+        if (isHidden) {
+          detail.removeAttribute('data-qa');
+        } else {
+          detail.setAttribute('data-qa', 'hidden');
+        }
+        toggle.setAttribute('aria-expanded', String(isHidden));
+      });
+
+      document.getElementById('echo-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const value = document.getElementById('echo').value;
+        document.getElementById('echo-output').textContent = `You typed: ${value}`;
+      });
+
+      const viewport = document.getElementById('viewport');
+      const render = () => {
+        viewport.textContent = `Viewport: ${window.innerWidth}x${window.innerHeight}`;
+      };
+      render();
+      window.addEventListener('resize', render);
+    </script>
+  </body>
+</html>

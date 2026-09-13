@@ -1,0 +1,52 @@
+/**
+ * Controlled vocabulary for test IDs.
+ *
+ * IDs look like AUTH-001 and are stable forever: they are the identity that reports, traces,
+ * triage notes and regression history all reference, so they must not move when files are
+ * renamed or reorganised. Domains come from the project brief's own examples (AUTH, PROFILE,
+ * MATCH, LISTING, MSG, SEC) plus the taxonomy categories that need their own identity.
+ *
+ * Adding a domain is a deliberate, reviewed change. Domains are never invented for features
+ * we assume Cohabit has.
+ */
+
+export interface DomainDefinition {
+  code: string;
+  title: string;
+  intent: string;
+}
+
+export const DOMAINS: readonly DomainDefinition[] = [
+  { code: 'INFRA', title: 'Harness and infrastructure', intent: 'Health of the QA Lab itself: configuration, isolation, evidence collection.' },
+  { code: 'AUTH', title: 'Authentication', intent: 'Sign-in, sign-out, session lifecycle, credential handling.' },
+  { code: 'PROFILE', title: 'Profiles', intent: 'User and roommate profile content, editing and visibility.' },
+  { code: 'MATCH', title: 'Matching and compatibility', intent: 'Compatibility scenarios and match results as the user experiences them.' },
+  { code: 'LISTING', title: 'Listings', intent: 'Listing creation, discovery and presentation.' },
+  { code: 'MSG', title: 'Messaging', intent: 'Message send, delivery, ordering and read state.' },
+  { code: 'PAY', title: 'Payments and subscriptions', intent: 'Payment and subscription boundaries, including refusal paths.' },
+  { code: 'SEC', title: 'Security', intent: 'Authorization, role separation, user isolation, object-level access (ASVS-aligned).' },
+  { code: 'A11Y', title: 'Accessibility', intent: 'WCAG 2.2-aligned checks, automated and review-supporting.' },
+  { code: 'RESP', title: 'Responsive behaviour', intent: 'Layout and interaction behaviour across viewport profiles.' },
+  { code: 'API', title: 'API contracts', intent: 'HTTP/API-level verification of behaviour and authorization.' },
+  { code: 'DATA', title: 'Test data', intent: 'Deterministic synthetic data generation and isolation.' },
+];
+
+export const DOMAIN_CODES: readonly string[] = DOMAINS.map((domain) => domain.code);
+
+export function isKnownDomain(code: string): boolean {
+  return DOMAIN_CODES.includes(code);
+}
+
+export function describeDomain(code: string): string {
+  const found = DOMAINS.find((domain) => domain.code === code);
+  return found === undefined ? `unknown domain "${code}"` : `${found.code} — ${found.title}`;
+}
+
+/** Canonical ID shape: 2–8 uppercase alphanumerics, a hyphen, then 3+ digits. */
+export const TEST_ID_PATTERN = /^[A-Z][A-Z0-9]{1,7}-\d{3,}$/;
+
+export function parseTestId(id: string): { domain: string; sequence: string } | null {
+  const match = /^([A-Z][A-Z0-9]{1,7})-(\d{3,})$/.exec(id);
+  if (match?.[1] === undefined || match[2] === undefined) return null;
+  return { domain: match[1], sequence: match[2] };
+}

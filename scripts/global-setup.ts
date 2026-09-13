@@ -1,0 +1,24 @@
+/**
+ * Global setup.
+ *
+ * Runs once before any browser is launched, which makes it the right place to state what is
+ * about to happen and to refuse to continue if the plan is unsafe. The safety assertion here is
+ * the second enforcement layer: if a mutating test somehow survived into a production plan, the
+ * run dies here rather than opening a browser.
+ */
+
+import { qaConfig } from '../configuration/env.ts';
+import { assertRunPlanIsSafe, buildRunPlan } from '../configuration/plan.ts';
+import { renderRunBanner } from '../configuration/banner.ts';
+import { projectWarnings, readLaunchReport } from '../helpers/browser-verdicts.ts';
+import { TEST_CATALOG } from '../test-cases/index.ts';
+
+export default function globalSetup(): void {
+  const plan = buildRunPlan(qaConfig, TEST_CATALOG);
+  assertRunPlanIsSafe(plan);
+
+  const browserWarnings = projectWarnings(readLaunchReport(), plan.projects);
+  for (const warning of browserWarnings) plan.warnings.push(warning);
+
+  process.stdout.write(renderRunBanner(qaConfig, plan));
+}

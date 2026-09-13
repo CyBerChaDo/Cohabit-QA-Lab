@@ -1,0 +1,25 @@
+# ---- Secrets: never committed -------------------------------------------------
+# Real values live in the shell environment or in an untracked .env.<environment>.
+# .env.example IS committed (key names + safe placeholders only).
+.env
+.env.*
+!.env.example
+*.storageState.json
+*.storage-state.json
+
+# ---- Artifacts: potentially sensitive evidence (traces, video, screenshots,
+#      console logs, network captures, run manifests). Never committed.
+artifacts/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# ---- Dependencies ------------------------------------------------------------
+node_modules/
+
+# ---- Local editor / OS noise -------------------------------------------------
+.DS_Store
+*.log
+.vscode/
+.idea/
