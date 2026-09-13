@@ -23,6 +23,8 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { chromium, firefox, webkit } from '@playwright/test';
 import type { BrowserVerdict, BrowserVerdictRecord, LaunchReport } from '../helpers/browser-verdicts.ts';
+import { qaConfig } from '../configuration/env.ts';
+import { enabledProjects, executionHostFor } from '../configuration/projects.ts';
 
 type BrowserLauncher = typeof chromium;
 type BrowserName = 'chromium' | 'firefox' | 'webkit';
@@ -367,22 +369,46 @@ async function main(): Promise<number> {
   }
   summaryLines.push(...suggestPackages(results));
 
-  const blocked = results.filter((result) => result.verdict === 'fails' || result.verdict === 'not-installed');
+  /*
+   * Exit status reflects only the browsers this host actually requires.
+   *
+   * The probe deliberately launches every browser so the findings are complete, but a browser that
+   * ADR-0001 assigns to another host is *expected* not to start here — failing the build for a
+   * deliberate decision would make the gate permanently red and therefore ignored. CI, where all three
+   * browsers are enabled, still fails loudly if one cannot start.
+   */
+  const host = executionHostFor(qaConfig.isCi);
+  const requiredBrowsers = new Set(enabledProjects(host).map((project) => project.browser));
+  const blocked = results.filter(
+    (result) => (result.verdict === 'fails' || result.verdict === 'not-installed') && requiredBrowsers.has(result.browser as BrowserName),
+  );
+  const deferred = results.filter(
+    (result) => (result.verdict === 'fails' || result.verdict === 'not-installed') && !requiredBrowsers.has(result.browser as BrowserName),
+  );
+
   summaryLines.push('');
+  if (deferred.length > 0) {
+    summaryLines.push(
+      `Not runnable here but not required on the "${host}" host (assigned elsewhere by ADR-0001): ` +
+        `${deferred.map((result) => result.browser).join(', ')}.`,
+    );
+  }
   if (blocked.length > 0) {
     summaryLines.push(
-      'ACTION REQUIRED: no changes were made by this script.',
+      `ACTION REQUIRED — ${host} host needs these browsers and they cannot start: ${blocked.map((result) => result.browser).join(', ')}`,
+      'This script changed nothing on the system.',
       `  - install missing browsers: npx playwright install ${blocked.map((result) => result.browser).join(' ')}`,
-      '  - if shared libraries are missing, review the package suggestions above and approve an install',
+      '  - if shared libraries are missing, review the packages listed above and approve an install',
       '',
     );
   } else {
-    summaryLines.push('All probed browsers launched and rendered a page.', '');
+    const requiredLabel = [...requiredBrowsers].join(', ');
+    summaryLines.push(`Every browser required on the "${host}" host launched and rendered a page (${requiredLabel}).`, '');
   }
   summaryLines.push('=== END BROWSER LAUNCH PROBE ===', '');
 
   process.stdout.write(summaryLines.join('\n'));
-  return results.some((result) => result.verdict === 'fails' || result.verdict === 'not-installed') ? 1 : 0;
+  return blocked.length > 0 ? 1 : 0;
 }
 
 process.exitCode = await main();

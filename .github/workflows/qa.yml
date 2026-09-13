@@ -1,0 +1,126 @@
+# Cohabit QA Lab — continuous integration.
+#
+# WHAT THIS RUNS
+#
+# The same pipeline a developer runs locally, composed from the `ci` npm script:
+#   ci:static  typecheck + catalog verification (fast, no browsers)
+#   ci:gate    record browser launch verdicts, then the policy gate (preflight)
+#   qa:all     the full suite across every enabled project
+#
+# WHY IT WORKS WITHOUT ANY SECRETS
+#
+# Phase 1 tests target the QA Lab's own placeholder server on 127.0.0.1:4173, which this workflow
+# starts automatically. So CI is green from the first run with no Cohabit URL, no credentials and no
+# Cohabit connection. Pointing it at a real environment is an opt-in described below — the same
+# pipeline, no restructuring.
+#
+# WHY THE BROWSER MATRIX LIVES HERE
+#
+# ADR-0001 assigns Firefox and WebKit to the remote/CI host: locally they would need 84 and 267
+# additional system packages on the development tablet. A Linux x64 runner supports all three natively
+# via `playwright install --with-deps`.
+#
+# The ADR also requires that a browser is enabled only where its launch verdict has been recorded. That
+# condition is satisfied *by this pipeline*: the `probe:browsers` step launches each browser, writes
+# artifacts/env/browser-launch-report.json, and fails if one cannot run. The run's globalSetup then
+# compares the project matrix against that fresh verdict and aborts before launching anything if an
+# enabled browser is broken — so a browser problem in CI is a loud, specific failure rather than a
+# pile of test failures describing the runner.
+#
+# ARTIFACT SECURITY
+#
+# Only metadata-class evidence is uploaded: the run manifest (A0/A1), environment reports and JSON
+# results. Uploads are deliberately scoped and never include:
+#   - artifacts/.auth/   storageState is credential-equivalent (A3) and must not leave the runner
+#   - traces, video or HAR (A3) — the artifact policy disables them outside disposable environments
+# Failure screenshots and error context (A2) are uploaded only when the job fails, matching the
+# project's failure-focused evidence policy. Note that for a PUBLIC repository, downloaded artifacts
+# are readable by anyone with repository access; that is harmless for placeholder data but must be
+# reconsidered before this pipeline targets a real environment.
+
+name: QA Lab
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+# Cancel superseded runs: an obsolete QA run is noise, not evidence.
+concurrency:
+  group: qa-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: this workflow only reads the repository.
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    name: verify and run the suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      # Asserts the `ci` execution host, which is what enables the Firefox and WebKit projects.
+      CI: 'true'
+      # Optional real target. Unset ⇒ local placeholder, requiring no secrets at all. Set these as
+      # repository *variables* (not secrets) for the URL, and a secret only if the URL itself is
+      # sensitive. An empty value is treated as unset by configuration/env.ts.
+      TEST_ENVIRONMENT: ${{ vars.TEST_ENVIRONMENT }}
+      COHABIT_BASE_URL: ${{ vars.COHABIT_BASE_URL }}
+      COHABIT_ALLOWED_HOSTS: ${{ vars.COHABIT_ALLOWED_HOSTS }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      # `npm ci` (not install) so the lockfile is authoritative and reproducible.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install browsers and system dependencies
+        run: npx playwright install --with-deps
+
+      - name: Typecheck and verify the catalog
+        run: npm run ci:static
+
+      # Records launch verdicts for every browser and fails if one cannot start. Must run before the
+      # suite so that the matrix is checked against a verdict from *this* environment.
+      - name: Record browser launch verdicts
+        run: npm run probe:browsers
+
+      - name: Policy gate
+        run: npm run preflight
+
+      - name: Run the suite
+        run: npm run qa:all
+
+      # Metadata evidence on every run, pass or fail.
+      - name: Upload run manifest and environment evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-run-metadata
+          path: |
+            artifacts/run-manifest.json
+            artifacts/env/
+            artifacts/results/
+          retention-days: 14
+          if-no-files-found: warn
+
+      # Rich evidence only on failure, matching the failure-focused artifact policy.
+      - name: Upload failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-failure-evidence
+          path: artifacts/test-results/
+          retention-days: 14
+          if-no-files-found: ignore

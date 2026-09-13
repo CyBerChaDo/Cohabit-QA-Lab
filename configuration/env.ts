@@ -81,7 +81,12 @@ function parseAllowedHosts(raw: string | undefined): string[] | null {
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): QaConfig {
   const warnings: string[] = [];
 
-  const rawEnvironment = (source[TEST_ENVIRONMENT_ENV_VAR] ?? 'local').trim();
+  // An unset CI variable commonly expands to an empty string rather than being absent, so empty and
+  // whitespace-only values are treated as unset. Without this, a pipeline that deliberately leaves
+  // TEST_ENVIRONMENT undefined would fail configuration validation instead of defaulting to local.
+  const rawEnvironmentValue = source[TEST_ENVIRONMENT_ENV_VAR];
+  const rawEnvironment =
+    rawEnvironmentValue === undefined || rawEnvironmentValue.trim() === '' ? 'local' : rawEnvironmentValue.trim();
   if (!isEnvironmentName(rawEnvironment)) {
     throw new ConfigurationError(
       `${TEST_ENVIRONMENT_ENV_VAR} must be one of ${ENVIRONMENT_NAMES.join(' | ')}; received ${JSON.stringify(rawEnvironment)}`,

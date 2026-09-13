@@ -115,11 +115,14 @@ export interface ProjectDefinition {
   name: string;
   browser: BrowserName;
   profile: ViewportProfile;
-  /** Hosts where this project may run. Independent of whether it is enabled yet. */
+  /** Hosts where this project is PERMITTED to run. A portability question, decided by ADR-0001. */
   executionHosts: readonly ExecutionHost[];
-  enabled: boolean;
-  /** Always populated for disabled projects, so the reason is visible rather than guessed. */
-  disabledReason: string | null;
+  /**
+   * Hosts where this project is ENABLED, i.e. where it actually runs. A subset of `executionHosts`,
+   * and a phasing question. Modelled per host rather than as one boolean because the CI runner can
+   * start browsers this development machine cannot, which is the whole point of ADR-0001.
+   */
+  enabledOn: readonly ExecutionHost[];
 }
 
 export const BROWSER_NAMES: readonly BrowserName[] = ['chromium', 'firefox', 'webkit'];
@@ -162,31 +165,45 @@ function executionHostsFor(browser: BrowserName): readonly ExecutionHost[] {
 }
 
 /**
- * Enablement.
+ * Enablement, per host.
  *
- * Chromium desktop is the only enabled project: it is the only combination whose availability has
- * been *established* on a machine we control (Phase 0 measured it — launch 1032 ms, 9/9 repeat runs
- * green). Firefox and WebKit are downloaded but their local dependency sets are deliberately
- * deferred, and enabling a browser before its launch verdict is recorded would produce failures
- * that describe the environment rather than the product.
+ * Why it differs by host:
  *
- * Viewport expansion is a Phase 3 concern and is orthogonal to browser choice.
+ *  - **local** — chromium desktop only. It is the one combination whose availability has been
+ *    *established* here (Phase 0: launch 1032 ms, 9/9 repeat runs green). Firefox and WebKit need 84
+ *    and 267 additional system packages on this machine, which ADR-0001 assigns to the CI host.
+ *  - **ci** — all three browsers at the desktop profile. A Linux x64 runner supports them natively
+ *    with `playwright install --with-deps`, and CI records its own launch verdicts before the suite
+ *    runs, satisfying the ADR's condition that a browser is enabled only where a verdict exists.
+ *
+ * Viewport expansion is a Phase 3 concern and is deliberately host-independent: neither host has
+ * earned the viewport matrix yet, and the smoke suite has not established the stability to justify it.
  */
-const ENABLED_PROJECT_NAMES: readonly string[] = [projectName('chromium', 'desktop')];
+const ENABLED_PROJECT_NAMES_BY_HOST: Readonly<Record<ExecutionHost, readonly string[]>> = {
+  local: [projectName('chromium', 'desktop')],
+  ci: [projectName('chromium', 'desktop'), projectName('firefox', 'desktop'), projectName('webkit', 'desktop')],
+};
 
-function disabledReasonFor(browser: BrowserName, profile: ViewportProfileName): string | null {
-  if (browser !== 'chromium') {
-    const packages = BROWSER_EXECUTION_DECISION.deferredLocalPackageCounts[browser];
+function enabledOnHosts(name: string): readonly ExecutionHost[] {
+  return (['local', 'ci'] as const).filter((host) => ENABLED_PROJECT_NAMES_BY_HOST[host].includes(name));
+}
+
+/**
+ * Why a project does not run on a given host. Returned per host so the answer is never stale: the same
+ * project is disabled locally and enabled in CI, and a single stored string could not express that.
+ */
+export function disabledReasonFor(project: ProjectDefinition, host: ExecutionHost): string | null {
+  if (project.enabledOn.includes(host)) return null;
+
+  if (!project.executionHosts.includes(host)) {
+    const permitted = project.executionHosts.join('/');
+    const packages = BROWSER_EXECUTION_DECISION.deferredLocalPackageCounts[project.browser];
     return (
-      `assigned to the remote/CI execution environment by decision ADR-0001 ` +
-      `(documentation/decisions.md)${packages === undefined ? '' : `; ${packages} extra system packages would be required locally`}` +
-      '; enable only once that environment exists and a launch verdict has been recorded'
+      `assigned to the ${permitted} execution environment by ADR-0001 (documentation/decisions.md)` +
+      `${packages === undefined ? '' : `; ${packages} extra system packages would be needed here`}`
     );
   }
-  if (profile !== 'desktop') {
-    return 'viewport expansion is scheduled for Phase 3, once functional smoke coverage is stable';
-  }
-  return null;
+  return 'viewport expansion is scheduled for Phase 3, once functional smoke coverage is stable';
 }
 
 export function buildProjectMatrix(): ProjectDefinition[] {
@@ -194,14 +211,12 @@ export function buildProjectMatrix(): ProjectDefinition[] {
   for (const browser of BROWSER_NAMES) {
     for (const profile of VIEWPORT_PROFILE_NAMES) {
       const name = projectName(browser, profile);
-      const enabled = ENABLED_PROJECT_NAMES.includes(name);
       projects.push({
         name,
         browser,
         profile: VIEWPORT_PROFILES[profile],
         executionHosts: executionHostsFor(browser),
-        enabled,
-        disabledReason: enabled ? null : disabledReasonFor(browser, profile),
+        enabledOn: enabledOnHosts(name),
       });
     }
   }
@@ -215,11 +230,23 @@ export function projectsForHost(host: ExecutionHost): ProjectDefinition[] {
 
 /** Projects that will actually run on this host. */
 export function enabledProjects(host: ExecutionHost): ProjectDefinition[] {
-  return buildProjectMatrix().filter((project) => project.enabled && project.executionHosts.includes(host));
+  return buildProjectMatrix().filter((project) => project.enabledOn.includes(host));
 }
 
-export function disabledProjects(host: ExecutionHost): ProjectDefinition[] {
-  return buildProjectMatrix().filter((project) => !project.enabled || !project.executionHosts.includes(host));
+/**
+ * Disabled projects on a host, grouped by reason. Used by preflight so that what will NOT run, and
+ * why, is reported rather than discovered by absence.
+ */
+export function summariseDisabledProjects(host: ExecutionHost): { reason: string; projects: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const project of buildProjectMatrix()) {
+    const reason = disabledReasonFor(project, host);
+    if (reason === null) continue;
+    const projects = groups.get(reason) ?? [];
+    projects.push(project.name);
+    groups.set(reason, projects);
+  }
+  return [...groups.entries()].map(([reason, projects]) => ({ reason, projects }));
 }
 
 export function executionHostFor(isCi: boolean): ExecutionHost {
@@ -236,7 +263,8 @@ export function executionHostFor(isCi: boolean): ExecutionHost {
  *
  *   - a browser added to BROWSER_NAMES but never classified in the decision (silently uncovered);
  *   - a project assigned to no host at all (silently never runs anywhere);
- *   - a non-local browser with no recorded deferral cost (the decision's evidence goes missing).
+ *   - a non-local browser with no recorded deferral cost (the decision's evidence goes missing);
+ *   - a project enabled on a host the decision never permitted it on.
  *
  * Whether a browser *actually launches* locally is a measured question, not a structural one, and is
  * enforced separately against the probe report in helpers/browser-verdicts.ts.
@@ -254,6 +282,19 @@ export function assertProjectMatrixCoherent(): void {
   const hostless = buildProjectMatrix().filter((project) => project.executionHosts.length === 0);
   if (hostless.length > 0) {
     throw new Error(`project(s) ${hostless.map((project) => project.name).join(', ')} are assigned to no execution host`);
+  }
+
+  // Enablement must be a subset of permission. A project enabled for a host that ADR-0001 never
+  // assigned it to would run a browser somewhere the decision did not allow — caught here at
+  // configuration time rather than as a confusing failure during a run.
+  const misassigned = buildProjectMatrix().filter((project) =>
+    project.enabledOn.some((host) => !project.executionHosts.includes(host)),
+  );
+  if (misassigned.length > 0) {
+    throw new Error(
+      `project(s) ${misassigned.map((project) => project.name).join(', ')} are enabled on a host that ADR-0001 does not ` +
+        'permit them on; enabledOn must be a subset of executionHosts',
+    );
   }
 
   const localBrowsers = BROWSER_EXECUTION_DECISION.localBrowsers;

@@ -89,8 +89,30 @@ If local Firefox is wanted — for example before Phase 3 responsive work:
 If a decision is later made to run the matrix in CI, that requires the open provider decision to be
 resolved first; `executionHosts` already models the `ci` host so no restructuring is needed.
 
+### Amendment — 2026-09-13: enablement became per host
+
+Original wording said "the enabled set stays `chromium-desktop` on both hosts until Firefox/WebKit
+launch verdicts are recorded in that environment". Enablement is now modelled **per host**
+(`enabledOn`), so CI runs chromium, Firefox and WebKit while local remains chromium-only.
+
+The ADR's condition is not weakened, it is satisfied by the pipeline itself: the workflow runs
+`probe:browsers` before the suite, which records launch verdicts *for that environment*, and each
+run's `globalSetup` compares the matrix against that report and aborts before launching anything if an
+enabled browser cannot start. A browser is therefore still enabled only where a verdict exists — the
+verdict is simply produced by the same run that depends on it.
+
+Two invariants keep this honest, both enforced in `assertProjectMatrixCoherent()`:
+
+- `enabledOn` must be a **subset** of `executionHosts`, so a browser can never be enabled on a host the
+decision did not assign it to;
+- every browser must remain classified, and every browser excluded locally must still carry its
+  recorded package cost.
+
+See `documentation/ci.md` for the pipeline and its artifact rules.
+
 ### Open dependency
 
-The CI provider and runner are still undecided. ADR-0001 deliberately does not name one, so the
-decision remains valid whichever provider is chosen — it only requires that a remote headless runner
-exists.
+The CI *provider* is now assumed to be GitHub Actions — an assumption, not a recorded decision, since
+the repository has no remote and no provider was chosen. The pipeline is deliberately
+provider-agnostic: `npm run ci` composes the whole sequence as npm scripts, so a different provider
+needs a thin wrapper rather than a rewrite.

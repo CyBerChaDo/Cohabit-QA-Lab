@@ -10,6 +10,7 @@ import { qaConfig } from '../configuration/env.ts';
 import { assertRunPlanIsSafe, buildRunPlan } from '../configuration/plan.ts';
 import { renderRunBanner } from '../configuration/banner.ts';
 import { assertEnabledBrowsersAreLaunchable, projectWarnings, readLaunchReport } from '../helpers/browser-verdicts.ts';
+import { summariseDisabledProjects } from '../configuration/projects.ts';
 import { TEST_CATALOG } from '../test-cases/index.ts';
 
 function main(): number {
@@ -28,6 +29,21 @@ function main(): number {
   }
 
   process.stdout.write(renderRunBanner(qaConfig, plan));
+
+  // What will NOT run, and why. Absence of a project is otherwise indistinguishable from an
+  // oversight, and the reasons differ per host (browser assignment, or viewport phasing).
+  const disabledGroups = summariseDisabledProjects(plan.executionHost);
+  const disabledCount = disabledGroups.reduce((total, group) => total + group.projects.length, 0);
+  if (disabledCount > 0) {
+    const sample = (projects: string[]): string =>
+      projects.length <= 3 ? projects.join(', ') : `${projects.slice(0, 3).join(', ')} … (+${String(projects.length - 3)} more)`;
+    process.stdout.write(
+      [`Not enabled on the "${plan.executionHost}" host (${String(disabledCount)} projects):`]
+        .concat(disabledGroups.map((group) => `  - ${String(group.projects.length)} project(s): ${group.reason}\n      ${sample(group.projects)}`))
+        .concat([''])
+        .join('\n'),
+    );
+  }
 
   if (plan.counts.automatedEligible === 0) {
     process.stderr.write('preflight: nothing would run — no eligible automated tests in the catalog.\n');

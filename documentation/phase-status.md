@@ -77,9 +77,30 @@ A guard that has never failed is an assumption, so each was tested by breaking i
 ### Deliberately not done in Phase 1
 
 No Cohabit connection, no authentication implementation, no real entity factories (Cohabit's data
-model is unknown), no responsive matrix, no accessibility layer, no security probing, no CI, no
-dashboard, no page objects. Page objects in particular are still unjustified: five harness tests do
-not establish the repetition that an abstraction needs to earn its place.
+model is unknown), no responsive matrix, no accessibility layer, no security probing, no dashboard, no
+page objects. Page objects in particular are still unjustified: five harness tests do not establish the
+repetition that an abstraction needs to earn its place.
+
+---
+
+## CI — brought forward from Phase 4
+
+The roadmap placed CI wiring in Phase 4. It was pulled forward because the Phase 1 suite made it
+nearly free: the tests target the repository's own placeholder server, so the pipeline needs **no
+secrets** and is green from its first run. Waiting would only have delayed the point at which the
+project proves it can run unattended.
+
+Two things it delivers now rather than later:
+
+1. **The Firefox and WebKit matrix** — ADR-0001 assigns both to a remote host, and a Linux x64 runner
+   runs them natively, so the decision's payoff is realised instead of remaining theoretical.
+2. **An enforced gate on every change** — typecheck, catalog verification, browser launch verdicts and
+   the policy gate all run before the suite, so a broken catalog or an unrunnable browser stops the
+   pipeline rather than being discovered in test failures.
+
+Security rules and the unverified-claims list are in `documentation/ci.md`. In short: metadata
+evidence uploads on every run, failure evidence uploads only on failure, and `storageState` (A3) is
+never uploaded.
 
 ---
 
