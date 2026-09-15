@@ -8,7 +8,7 @@
  */
 
 import type { QaConfig } from './env.ts';
-import { evaluateEligibility, summariseRisk, type EligibilityDecision, type RiskProfile, type RiskSummary } from './risk.ts';
+import { evaluateEligibility, summariseRisk, type EligibilityDecision, type RiskSummary } from './risk.ts';
 import {
   assertProjectMatrixCoherent,
   enabledProjects,
@@ -40,13 +40,27 @@ export interface RunPlan {
   /** Execution variants that load session state produced by the setup project. */
   authenticatedVariants: string[];
   planned: PlannedTest[];
+  /**
+   * Automated entries excluded by eligibility policy. This is the *policy* gap: tests that
+   * could have run but must not against this environment (mutating in production, or declared
+   * environments that do not include the target).
+   */
+  excludedByPolicy: PlannedTest[];
+  /**
+   * Non-automated entries (manual/planned/blocked). Structurally not executable, so they are a
+   * *coverage* gap, not a policy decision — kept separate so neither is ever hidden inside the other.
+   */
+  nonAutomatedCases: TestCaseDefinition[];
+  /** Union of the two exclusion kinds, for ordered reporting. */
   excluded: PlannedTest[];
   counts: {
     catalogTotal: number;
     nonRetiredTotal: number;
     automatedTotal: number;
     automatedEligible: number;
+    /** Non-retired entries that are not automated (manual/planned/blocked). */
     nonAutomated: number;
+    /** Automated entries excluded by eligibility policy for this environment. */
     excludedByPolicy: number;
     enabledProjects: number;
     /** automatedEligible × enabledProjects — an estimate, not a promise about test count. */
@@ -62,22 +76,40 @@ export function buildRunPlan(config: QaConfig, catalog: readonly TestCaseDefinit
   assertProjectMatrixCoherent();
 
   const planned: PlannedTest[] = [];
-  const excluded: PlannedTest[] = [];
+  const excludedByPolicy: PlannedTest[] = [];
+  const nonAutomatedCases: TestCaseDefinition[] = [];
 
   for (const testCase of catalog) {
     if (testCase.status === 'retired') continue;
+    if (!isAutomated(testCase)) {
+      nonAutomatedCases.push(testCase);
+      continue;
+    }
     const decision = evaluateEligibility(toRiskProfile(testCase), config.environment, config.riskOptions);
     const entry: PlannedTest = { testCase, decision };
-    if (decision.eligible && isAutomated(testCase)) {
+    if (decision.eligible) {
       planned.push(entry);
     } else {
-      excluded.push(entry);
+      excludedByPolicy.push(entry);
     }
   }
 
   const executionHost = executionHostFor(config.isCi);
   const projects = enabledProjects(executionHost);
   const automatedEligible = planned.length;
+  const excluded: PlannedTest[] = [
+    // Non-automated entries carry the same "why not in this run" shape as policy exclusions,
+    // but only inside the display union: the buckets themselves stay clean.
+    ...nonAutomatedCases.map((testCase): PlannedTest => ({
+      testCase,
+      decision: {
+        eligible: false,
+        reason: `status "${testCase.status}" is not automated; this entry has no executable spec`,
+      },
+    })),
+    ...excludedByPolicy,
+  ];
+  const nonAutomated = nonAutomatedCases.length;
 
   // Auth reuse is only offered where a session can be established honestly; nowhere else does a
   // storage-state-dependent project exist, so no run can silently depend on unimplemented login.
@@ -132,14 +164,16 @@ export function buildRunPlan(config: QaConfig, catalog: readonly TestCaseDefinit
     setupProjects,
     authenticatedVariants,
     planned,
+    excludedByPolicy,
+    nonAutomatedCases,
     excluded,
     counts: {
       catalogTotal: catalog.length,
       nonRetiredTotal: nonRetired.length,
       automatedTotal: catalog.filter(isAutomated).length,
       automatedEligible,
-      nonAutomated: catalog.filter((testCase) => !isAutomated(testCase)).length,
-      excludedByPolicy: excluded.length,
+      nonAutomated,
+      excludedByPolicy: excludedByPolicy.length,
       enabledProjects: projects.length,
       estimatedTestExecutions: automatedEligible * projects.length,
     },
@@ -178,9 +212,4 @@ function buildRunPlanDeferralNote(): string | null {
     `${locallyDeferred} execute in the remote/CI environment only (ADR-0001); ` +
     'cross-browser coverage is therefore not verified by local runs'
   );
-}
-
-export function describeProfiles(profiles: readonly RiskProfile[]): string {
-  const summary = summariseRisk(profiles);
-  return `read-only ${summary.readOnly} | mutating ${summary.mutating} | destructive ${summary.destructive}`;
 }

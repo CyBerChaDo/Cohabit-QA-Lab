@@ -5,6 +5,11 @@
  *
  *   Automated tests must NEVER mutate production. There is no override for this.
  *
+ * A second, structural rule is enforced alongside it: a test may only run against
+ * environments it declares (the catalog `environments` field). A check written and
+ * reviewed for `local` cannot silently run against another environment, and a
+ * production-eligible check must explicitly declare `production`.
+ *
  * Any test that can create, edit or delete data, send messages, trigger notifications,
  * change permissions, create subscriptions, initiate payments, change listings or
  * profiles, perform moderation actions, or otherwise cause a persistent side effect is
@@ -20,7 +25,7 @@
  *                 environment and fails hard on a violation.
  */
 
-import type { EnvironmentDefinition } from './environments.ts';
+import type { EnvironmentDefinition, EnvironmentName } from './environments.ts';
 
 export type RiskClass = 'read-only' | 'mutating' | 'destructive';
 
@@ -63,6 +68,13 @@ export interface RiskProfile {
   riskClass: RiskClass;
   productionSafe: boolean;
   expectedSideEffects: SideEffect;
+  /**
+   * The environments the test is written and reviewed to run against, transcribed from
+   * the catalog `environments` field. Eligibility refuses to run a test against any
+   * environment outside this declared set, so a test that is only correct against
+   * `local` can never quietly run against another environment.
+   */
+  environments: readonly EnvironmentName[];
 }
 
 export interface EligibilityDecision {
@@ -104,7 +116,20 @@ export function evaluateEligibility(
         reason: 'not classified productionSafe; only explicitly reviewed read-only checks may run against production',
       };
     }
+    if (!profile.environments.includes('production')) {
+      return {
+        eligible: false,
+        reason: `production is not among declared environments [${profile.environments.join(', ')}]`,
+      };
+    }
     return { eligible: true, reason: 'read-only, no expected side effects, explicitly productionSafe' };
+  }
+
+  if (!profile.environments.includes(environment.name)) {
+    return {
+      eligible: false,
+      reason: `environment "${environment.name}" is not among declared environments [${profile.environments.join(', ')}]`,
+    };
   }
 
   if (profile.riskClass === 'destructive' && !options.allowDestructive) {
@@ -138,12 +163,19 @@ export function summariseRisk(profiles: readonly RiskProfile[]): RiskSummary {
  */
 export function assertProductionEligibilityIsSafe(profiles: readonly RiskProfile[]): void {
   const violations = profiles.filter(
-    (p) => p.productionSafe && (p.riskClass !== 'read-only' || p.expectedSideEffects !== 'none'),
+    (p) =>
+      p.productionSafe &&
+      (p.riskClass !== 'read-only' || p.expectedSideEffects !== 'none' || !p.environments.includes('production')),
   );
   if (violations.length > 0) {
     const detail = violations
-      .map((v) => `${v.id} (riskClass=${v.riskClass}, expectedSideEffects=${v.expectedSideEffects})`)
+      .map(
+        (v) =>
+          `${v.id} (riskClass=${v.riskClass}, expectedSideEffects=${v.expectedSideEffects}, declared=[${v.environments.join(', ')}])`,
+      )
       .join('; ');
-    throw new Error(`productionSafe requires read-only with no side effects, violated by: ${detail}`);
+    throw new Error(
+      `productionSafe requires read-only with no side effects and an explicit production declaration, violated by: ${detail}`,
+    );
   }
 }

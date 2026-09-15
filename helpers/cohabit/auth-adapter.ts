@@ -28,12 +28,31 @@ export const REAL_LOGIN_MISSING_INPUTS: readonly string[] = [
 ];
 
 /**
+ * The single declaration that the real Cohabit login flow has been supplied and implemented.
+ *
+ * Until it is true, `canEstablishSession()` refuses every non-local environment even when the
+ * operator explicitly opts in via COHABIT_AUTH_REUSE=true, and `createRealSession()` throws.
+ * Setting it true before this function body is written is a configuration error, not a feature —
+ * the cross-check below makes that loud.
+ */
+export const REAL_LOGIN_IMPLEMENTED = false;
+
+/**
  * Real Cohabit session creation. Intentionally unimplemented.
  *
  * Throws rather than returning a placeholder so that any run targeting a real environment fails
  * visibly at setup instead of proceeding with nothing authenticated.
  */
 export function createRealSession(): never {
+  if (REAL_LOGIN_IMPLEMENTED) {
+    // If the flag was flipped without writing the function body, the guard in canEstablishSession()
+    // would unlock non-local session reuse and createRealSession() would still throw at setup —
+    // a combination that should be impossible and is therefore called out by name.
+    throw new Error(
+      'MISCONFIGURATION: REAL_LOGIN_IMPLEMENTED is true but createRealSession() is still throwing. ' +
+        'Set the flag only after implementing the real login flow in this function.',
+    );
+  }
   throw new AuthNotImplementedError(
     'Cohabit authentication is not implemented: this project has never been given the login flow, ' +
       'and inventing it would fabricate a contract. Supply the following and implement it in ' +

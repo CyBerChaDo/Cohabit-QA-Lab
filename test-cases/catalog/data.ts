@@ -42,4 +42,37 @@ export const dataCases: readonly TestCaseDefinition[] = [
     notes:
       'Severity is LOW because no user is harmed if it fails; priority is P1 because every other test trusts this behaviour. Not productionSafe: it describes the harness, not the product.',
   },
+
+  {
+    id: 'DATA-002',
+    title: 'The dataset fixture composes the factory guarantees end to end',
+    feature: 'DATA',
+    category: 'smoke',
+    priority: 'P2',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: ['None. Pure fixture logic; no server interaction beyond fixture instantiation.'],
+    dataRequirements: ['Compiled in-fixture from the worker index and a run seed. No external data source.'],
+    steps: [
+      'Request the qaDataset fixture and generate two users from it.',
+      'Assert addresses use the reserved synthetic domain and names are visibly synthetic.',
+      'Assert sequential users are distinct.',
+      'Assert a reproduced dataset (same run seed, same worker slot) replays the identical sequence.',
+      'Assert a different worker slot produces different values and a different namespace.',
+    ],
+    expected:
+      'The qaDataset fixture that specs request composes determinism, namespacing, reserved-domain and worker isolation end to end, so a catalog entry declaring a data dependence can actually draw on it.',
+    tags: ['smoke', 'data', 'read-only', 'fixtures', 'determinism'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/DATA-002.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'DATA-001 pins the factory; this pins the layer above it that specs literally depend on, making dataRequirements executable rather than decorative.',
+  },
 ];

@@ -13,7 +13,7 @@ import { evaluateEligibility } from '../configuration/risk.ts';
 import type { QaConfig } from '../configuration/env.ts';
 import { findTestCase } from '../test-cases/index.ts';
 import { toRiskProfile, type TestCaseDefinition } from '../test-cases/types.ts';
-import { TEST_ID_PATTERN } from '../test-cases/domains.ts';
+import { testIdsInTags } from '../test-cases/domains.ts';
 
 export interface GuardInput {
   title: string;
@@ -37,9 +37,7 @@ export class PolicyViolationError extends Error {
  * makes its results ambiguous.
  */
 export function extractCatalogId(tags: readonly string[]): string | null {
-  const candidates = tags
-    .map((tag) => (tag.startsWith('@') ? tag.slice(1) : tag))
-    .filter((tag) => TEST_ID_PATTERN.test(tag));
+  const candidates = testIdsInTags(tags);
   if (candidates.length === 0) return null;
   if (candidates.length > 1) {
     throw new PolicyViolationError(

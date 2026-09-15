@@ -7,9 +7,18 @@
 
 import { infraCases } from './catalog/infra.ts';
 import { dataCases } from './catalog/data.ts';
+import { a11yCases } from './catalog/a11y.ts';
+import { respCases } from './catalog/resp.ts';
+import { healthCases } from './catalog/health.ts';
 import { isAutomated, type TestCaseDefinition } from './types.ts';
 
-export const TEST_CATALOG: readonly TestCaseDefinition[] = [...infraCases, ...dataCases];
+export const TEST_CATALOG: readonly TestCaseDefinition[] = [
+  ...infraCases,
+  ...dataCases,
+  ...a11yCases,
+  ...respCases,
+  ...healthCases,
+];
 
 export function findTestCase(id: string): TestCaseDefinition | null {
   return TEST_CATALOG.find((testCase) => testCase.id === id) ?? null;

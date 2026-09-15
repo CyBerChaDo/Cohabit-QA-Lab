@@ -14,6 +14,8 @@ import { test as base, expect, type TestInfo } from '@playwright/test';
 import { qaConfig, type QaConfig } from '../configuration/env.ts';
 import { getWorkerIndex, type QaWorker } from '../helpers/worker.ts';
 import { assertTestIsEligible, type GuardResult } from './safety-guard.ts';
+import { attachDiagnostics, type Diagnostics } from './diagnostics.ts';
+import { createQaDataset, type QaDataset } from './dataset.ts';
 
 /**
  * Resolves the catalog entry for a test. Pure and cheap, so the auto guard and the `qaCase`
@@ -35,6 +37,10 @@ export interface QaFixtures {
   qaCase: GuardResult['testCase'];
   /** Stable per-worker identity, useful for data namespacing in later phases. */
   qaWorker: QaWorker;
+  /** Console / network / page-error capture attached to this test's page. */
+  diagnostics: Diagnostics;
+  /** Namespaced deterministic synthetic data bound to this worker's identity. */
+  qaDataset: QaDataset;
 }
 
 export const test = base.extend<QaFixtures>({
@@ -56,6 +62,14 @@ export const test = base.extend<QaFixtures>({
 
   qaWorker: async ({}, use, testInfo) => {
     await use(getWorkerIndex(testInfo));
+  },
+
+  diagnostics: async ({ page }, use) => {
+    await use(attachDiagnostics(page));
+  },
+
+  qaDataset: async ({ qaWorker }, use) => {
+    await use(createQaDataset(qaConfig.runSeed, qaWorker.index));
   },
 });
 

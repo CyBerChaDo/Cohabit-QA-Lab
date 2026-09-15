@@ -39,7 +39,7 @@ const runPlan = buildRunPlan(qaConfig, TEST_CATALOG);
  * to prevent. The runtime guard in fixtures/test.ts stays as the third layer, because a filter
  * can be overridden and a guard is what catches that.
  */
-const ineligibleAutomatedIds = runPlan.excluded
+const ineligibleAutomatedIds = runPlan.excludedByPolicy
   .filter((entry) => entry.testCase.status === 'automated')
   .map((entry) => entry.testCase.id);
 

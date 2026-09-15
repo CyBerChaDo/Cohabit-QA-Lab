@@ -13,10 +13,13 @@
  *   4. Non-automated entries must not have a spec, and no spec may bind their ID.
  *   5. No spec exists that binds no catalog ID, or binds a non-automated ID (drift in both
  *      directions).
- *   6. productionSafe requires read-only with no expected side effects.
+ *   6. productionSafe requires read-only with no expected side effects and an explicit
+ *      declaration of the production environment.
  *   7. Status-specific fields are present and consistent.
  *   8. Retired IDs are registered permanently and never reused.
- *   9. No artifact, environment file or credential store is tracked by git.
+ *   9. Declared environments are non-empty and restricted to known environment names.
+ *  10. No artifact, environment file or credential store is tracked by git. This check is
+ *      fail-closed: unreadable Git state is a defect, not a skipped check.
  */
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -24,9 +27,10 @@ import { posix } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { TEST_CATALOG } from '../test-cases/index.ts';
 import { RETIRED_TEST_IDS } from '../test-cases/retired-ids.ts';
-import { isKnownDomain, TEST_ID_PATTERN, describeDomain } from '../test-cases/domains.ts';
+import { isKnownDomain, TEST_ID_PATTERN, TEST_ID_TAG_SCAN, describeDomain } from '../test-cases/domains.ts';
 import { assertProductionEligibilityIsSafe, PRODUCTION_FORBIDDEN_EFFECTS } from '../configuration/risk.ts';
-import { isAutomated, type TestCaseDefinition } from '../test-cases/types.ts';
+import { isEnvironmentName } from '../configuration/environments.ts';
+import { isAutomated, toRiskProfile, type TestCaseDefinition } from '../test-cases/types.ts';
 
 const TESTS_DIR = 'tests';
 const GUARDED_TEST_IMPORT = /from\s+['"][^'"]*fixtures\/test\.ts['"]/;
@@ -46,7 +50,7 @@ function discoverSpecFiles(dir: string = TESTS_DIR): string[] {
 
 function scanSpec(path: string): SpecScan {
   const content = readFileSync(path, 'utf8');
-  const boundIds = [...content.matchAll(/@([A-Z][A-Z0-9]{1,7}-\d{3,})/g)]
+  const boundIds = [...content.matchAll(TEST_ID_TAG_SCAN)]
     .map((match) => match[1])
     .filter((id): id is string => id !== undefined);
   return { path, boundIds: [...new Set(boundIds)], importsGuardedTest: GUARDED_TEST_IMPORT.test(content) };
@@ -90,6 +94,15 @@ function checkEntryShape(entry: TestCaseDefinition, failures: string[]): void {
   }
   if (entry.steps.length === 0) failures.push(`${entry.id}: steps must not be empty (the catalog is the reproduction record)`);
   if (entry.expected.trim() === '') failures.push(`${entry.id}: expected result must not be empty`);
+
+  if (entry.environments.length === 0) {
+    failures.push(`${entry.id}: environments must not be empty (eligibility uses the declared set)`);
+  }
+  for (const name of entry.environments) {
+    if (!isEnvironmentName(name)) {
+      failures.push(`${entry.id}: unknown environment "${name}" in the declared environments`);
+    }
+  }
 }
 
 function checkRetiredRegistry(failures: string[]): void {
@@ -112,11 +125,20 @@ function checkRetiredRegistry(failures: string[]): void {
   }
 }
 
-/** Fails if any sensitive artifact or environment file has been committed. */
-function checkTrackedFiles(failures: string[], warnings: string[]): void {
+/**
+ * Fails if any sensitive artifact or environment file has been committed.
+ *
+ * Fail-closed: this repository is under version control, so Git state is expected to be readable.
+ * If it cannot be read, the verifier refuses to certify the catalog rather than silently dropping
+ * the artifact-commit check — a warning would let evidence leak without anyone noticing.
+ */
+function checkTrackedFiles(failures: string[]): void {
   const result = spawnSync('git', ['ls-files'], { encoding: 'utf8', timeout: 20_000 });
   if (result.error || result.status !== 0) {
-    warnings.push('could not read git tracked files; artifact-commit check skipped');
+    failures.push(
+      'git ls-files could not be read, so the artifact-commit check cannot run; refusing to certify the catalog. ' +
+        'The verifier must run in a context where the git working tree is readable.',
+    );
     return;
   }
   const sensitive = [
@@ -149,7 +171,7 @@ function main(): number {
 
   // 6. production safety invariant
   try {
-    assertProductionEligibilityIsSafe(TEST_CATALOG);
+    assertProductionEligibilityIsSafe(TEST_CATALOG.map(toRiskProfile));
   } catch (error) {
     failures.push(error instanceof Error ? error.message : String(error));
   }
@@ -201,7 +223,7 @@ function main(): number {
     }
   }
 
-  checkTrackedFiles(failures, warnings);
+  checkTrackedFiles(failures);
 
   const automated = TEST_CATALOG.filter(isAutomated).length;
   process.stdout.write(

@@ -6,6 +6,7 @@
 |---|---|
 | Storage-state plumbing (setup project, file location, deliberate reuse, scoping) | **built and verified** on harness-owned placeholder state |
 | Cohabit sign-in flow | **not implemented** — the flow has never been supplied |
+| No-fake-auth contract (`createRealSession` throws; non-local gate cannot be unlocked by the opt-in flag) | **pinned by `INFRA-009`** and enforced in `configuration/auth.ts` + `helpers/cohabit/auth-adapter.ts` |
 | Role model | **unknown** — no role-boundary tests have been written |
 | Storage state in production | **forbidden** by policy |
 
@@ -52,11 +53,19 @@ construction, and the construction is tested.
 ### 3. A single place for the real thing
 
 `helpers/cohabit/auth-adapter.ts` is the only file that knows how Cohabit authenticates.
+`REAL_LOGIN_IMPLEMENTED` (default `false`) is the single declaration that a real flow exists, and
 `createRealSession()` throws `AuthNotImplementedError` and lists precisely what must be supplied. It
 deliberately does not return a stub: a fake session that silently "succeeds" would let the suite report
 green while authenticating nothing.
 
-When the real flow arrives, the change is confined to that one function.
+`configuration/auth.ts` turns that declaration into a gate. `local` keeps placeholder session reuse
+unconditionally; every other environment is only offered reuse once the implementation exists **and**
+the operator opted in via `COHABIT_AUTH_REUSE=true`. The flag alone can never unlock anything, and an
+invalid flag value is rejected with a warning rather than counted.
+
+When the real flow arrives, the change is confined to the adapter: implement `createRealSession()` and
+set the flag to true. `INFRA-009` and the `loadConfig` warnings keep the contract honest on both sides
+of that change.
 
 ## What is missing before real authentication can run
 

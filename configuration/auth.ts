@@ -24,6 +24,8 @@
 
 import type { QaConfig } from './env.ts';
 import { ConfigurationError } from './env.ts';
+import { REAL_LOGIN_IMPLEMENTED } from '../helpers/cohabit/auth-adapter.ts';
+import type { EnvironmentName } from './environments.ts';
 
 /** Setup project that establishes session state. Produces no test cases. */
 export const AUTH_SETUP_PROJECT = 'auth-setup';
@@ -52,13 +54,21 @@ export function assertStorageStateAllowed(config: QaConfig): void {
 }
 
 /**
- * Whether the setup project can establish a session for the current target.
+ * Whether the auth-reuse plumbing is offered for a target environment.
  *
- * Only `local` can, because `local` points at the QA Lab's own placeholder server. Every other
- * environment requires the real Cohabit login flow, which is deliberately not implemented.
+ * `local` always is: it points at the QA Lab's own placeholder server, so the session state is
+ * harness-owned placeholder plumbing rather than authentication. Every other environment needs the
+ * real Cohabit login flow, and that flow only counts once it is implemented
+ * (REAL_LOGIN_IMPLEMENTED) AND the operator has opted in via COHABIT_AUTH_REUSE=true. An explicit
+ * opt-in still cannot unlock a non-local environment today, because the implementation does not
+ * exist; refusing loudly is the point. The whole contract is pinned by INFRA-009.
  */
-export function canEstablishSession(config: QaConfig): boolean {
-  return config.environmentName === 'local';
+export function isAuthReuseAvailable(environmentName: EnvironmentName, authReuseOptIn: boolean): boolean {
+  if (environmentName === 'local') return true;
+  return authReuseOptIn && REAL_LOGIN_IMPLEMENTED;
 }
 
-export const AUTH_DOC_PATH = 'documentation/authentication.md';
+/** Whether the setup project can establish a session for the current target. */
+export function canEstablishSession(config: QaConfig): boolean {
+  return isAuthReuseAvailable(config.environmentName, config.authReuseOptIn);
+}

@@ -16,8 +16,10 @@ interactions, with API-level and security verification where appropriate.
 |---|---|
 | 0 — Feasibility | **complete.** Chromium runs on the development machine; environment verdict recorded |
 | 1 — Test infrastructure | **complete.** 5 catalog entries, three consecutive green runs, no flakes |
+| 1.5 — Provable detection | **complete.** 11 automated checks: deliberate defect detection, diagnostics/dataset fixtures, run-manifest contract, a11y/response foundations, console-error capture |
 | CI | **defined and locally verified.** Firefox and WebKit are enabled on the CI host |
-| 2 — Cohabit basics | **blocked.** Needs a non-production base URL, the sign-in flow, and the role model |
+| 2 — Cohabit basics | **foundation in progress.** No-fake-auth contract, auth-reuse opt-in gate and a placeholder-only production health suite are built (16 automated checks total); the real connection stays blocked on a base URL, the sign-in flow and the role model |
+| 2 — hardening | **implemented and verified.** Catalog `environments` is enforced by eligibility, the artifact-tracking guard and the host allowlist fail closed for non-local environments, run-seed and plan-exclusion accounting were hardened (INFRA-010 pins eligibility; HEALTH-003 pins the allowlist); gate green — smoke 21/21, production dry-run 4/4, 0 policy violations |
 
 Nothing here has ever contacted Cohabit. See `documentation/phase-status.md` for the per-phase
 evidence, and `documentation/environment-findings.md` for the measured environment verdict.
@@ -27,7 +29,7 @@ evidence, and `documentation/environment-findings.md` for the measured environme
 ```bash
 npm ci
 npx playwright install --with-deps      # browsers plus system libraries
-npm run qa:smoke                        # 4 harness tests, chromium, no configuration needed
+npm run qa:smoke                        # the smoke suite (16 automated checks, chromium, no configuration needed)
 ```
 
 Local runs need **no secrets and no Cohabit URL**: the smoke suite targets this repository's own
@@ -38,6 +40,8 @@ placeholder page. See `.env.example` for every configuration variable.
 | Command | What it does |
 |---|---|
 | `npm run qa:smoke` | Smoke suite on the plain chromium project |
+| `npm run qa:phase15` | Phase 1.5 spec subset only (`@phase15` tag) |
+| `npm run qa:health:prod-dry-run` | Production read-only health suite against the placeholder origin (ack + host allowlist set; exercises the restricted-evidence production path with no Cohabit URL) |
 | `npm run qa:auth` | Auth-reuse variant (runs the setup project as a dependency) |
 | `npm run qa:all` | Every project configured for this host |
 | `npm run ci` | The full pipeline except the suite: typecheck, verify, browser verdicts, policy gate |
@@ -54,12 +58,16 @@ Three rules shape the architecture more than any other decision:
 **1. Automated tests never mutate production — structurally.** Mutating tests are classified in the
 catalog, excluded at plan time so they are never scheduled, refused by a runtime guard should one
 ever execute, and rejected by the catalog verifier if anyone marks one production-eligible. There is
-no override. Production is limited to a read-only health suite that does not exist yet.
+no override. Production is limited to a read-only health suite, which exists now
+(`HEALTH-001..003`) and runs against the placeholder origin until a real Cohabit URL is supplied. A
+test also only ever runs against environments it declares in the catalog — the declared set is
+load-bearing, not metadata (`INFRA-010` pins this).
 
 **2. Evidence is a liability as well as an asset.** Traces are treated as secret regardless of what
 is stripped from them, because they embed the DOM, network bodies and browser storage. Rich evidence
 is therefore confined to environments with synthetic data, and production emits text-only outcomes.
-Artifacts are never committed, and verification fails if one is.
+Artifacts are never committed, and verification fails if one is — the artifact-commit guard itself
+fails closed when Git state cannot be read, so it cannot silently skip itself.
 
 **3. A green test that checks nothing is the worst outcome.** Locators are checked not to match
 everything, diagnostics capture is checked in both directions, and tests that assert isolation exist
@@ -89,6 +97,7 @@ documentation/   decisions, policies, findings, phase status
 | `documentation/artifact-policy.md` | Artifact sensitivity classes and what may be produced where |
 | `documentation/authentication.md` | What is built, what is missing, and the rules for session state |
 | `documentation/ci.md` | The pipeline, its artifact rules and its unverified claims |
+| `documentation/open-decisions.md` | Resolutions deferred until a real Cohabit connection, CI provider or remote exist |
 
 ## Requirements
 

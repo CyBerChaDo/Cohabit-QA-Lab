@@ -36,12 +36,14 @@ Pointing CI at a real environment is configuration, not restructuring:
 |---|---|
 | `TEST_ENVIRONMENT` (variable) | selects test / staging / beta / production |
 | `COHABIT_BASE_URL` (variable) | overrides the base URL |
-| `COHABIT_ALLOWED_HOSTS` (variable) | optional allowlist; **mandatory** for production |
+| `COHABIT_ALLOWED_HOSTS` (variable) | **mandatory** for every non-local environment (ADR-0006); missing or mismatched is a configuration error |
+| `COHABIT_QA_RUN_SEED` (variable) | deterministic run seed for the synthetic dataset; unset/blank resolves to the documented default |
 
 Unset values expand to an empty string in GitHub Actions, which `configuration/env.ts` treats as unset
 rather than as an invalid value. Production additionally requires `COHABIT_PRODUCTION_ACK`, which is
 deliberately not set here: a pipeline cannot target production by accident, and production runs are
-restricted to the read-only health suite that does not exist yet.
+restricted to the read-only health suite (`HEALTH-001..003`), today exercised only against the
+placeholder origin via `npm run qa:health:prod-dry-run`.
 
 ## Why the browser matrix is here
 

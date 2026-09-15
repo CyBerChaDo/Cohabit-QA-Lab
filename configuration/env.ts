@@ -10,15 +10,19 @@
 import {
   ALLOW_DESTRUCTIVE_ENV_VAR,
   ALLOWED_HOSTS_ENV_VAR,
+  AUTH_REUSE_ENV_VAR,
   BASE_URL_OVERRIDE_ENV_VAR,
   ENVIRONMENTS,
   ENVIRONMENT_NAMES,
   PRODUCTION_ACK_ENV_VAR,
   PRODUCTION_ACK_VALUE,
+  RUN_SEED_ENV_VAR,
+  TEST_ENVIRONMENT_ENV_VAR,
   isEnvironmentName,
   type EnvironmentDefinition,
   type EnvironmentName,
 } from './environments.ts';
+import { REAL_LOGIN_IMPLEMENTED } from '../helpers/cohabit/auth-adapter.ts';
 import {
   ARTIFACT_POLICIES,
   assertPolicyCoherent,
@@ -26,7 +30,14 @@ import {
 } from './artifacts.ts';
 import type { EligibilityOptions } from './risk.ts';
 
-export const TEST_ENVIRONMENT_ENV_VAR = 'TEST_ENVIRONMENT';
+// Re-exported so existing importers can keep loading it from here without change.
+export { TEST_ENVIRONMENT_ENV_VAR };
+
+/**
+ * Default deterministic run seed, used whenever COHABIT_QA_RUN_SEED is unset or blank so
+ * that every default run of a given environment produces the same synthetic dataset.
+ */
+export const DEFAULT_QA_RUN_SEED = 'phase-1-5-default-run';
 
 export interface QaConfig {
   environment: EnvironmentDefinition;
@@ -36,11 +47,15 @@ export interface QaConfig {
   baseUrlHost: string;
   baseUrlSource: 'base-url-override' | 'environment-fallback';
   allowedHosts: string[] | null;
+  /** Deterministic seed for the synthetic QA dataset. Blank input resolves to DEFAULT_QA_RUN_SEED. */
+  runSeed: string;
   artifactPolicy: ArtifactPolicy;
   /** Whether rich evidence (trace/screenshot/console) is permitted for this environment. */
   permitsRichEvidence: boolean;
   riskOptions: EligibilityOptions;
   productionAcknowledged: boolean;
+  /** Explicit opt-in to authenticated session reuse (COHABIT_AUTH_REUSE=true). No effect until the real login is implemented. */
+  authReuseOptIn: boolean;
   /** Whether this looks like an automated pipeline run. Read here so specs and config files never touch process.env. */
   isCi: boolean;
   /** Non-fatal configuration observations, surfaced in the run banner. */
@@ -130,22 +145,28 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): QaConfig {
   }
   const { url: baseUrl, host: baseUrlHost } = stripCredentials(rawBaseUrl);
 
-  // --- Host allowlist: mandatory for production, optional otherwise.
+  // --- Host allowlist: mandatory for every non-local environment, fail-closed.
+  //     Only `local` tolerates a missing or mismatching allowlist (a wrong value there cannot
+  //     reach a real system), and even then it reports the mismatch as a warning.
   const allowedHosts = parseAllowedHosts(source[ALLOWED_HOSTS_ENV_VAR]);
-  if (environment.safetyClass === 'production') {
-    if (allowedHosts === null) {
+  if (allowedHosts === null) {
+    if (environment.safetyClass !== 'mutable' || environment.name !== 'local') {
       throw new ConfigurationError(
-        `production requires ${ALLOWED_HOSTS_ENV_VAR} (comma-separated) so a mistyped base URL cannot aim the suite at an unintended host`,
+        `environment "${environment.name}" requires ${ALLOWED_HOSTS_ENV_VAR} (comma-separated) so a mistyped base URL cannot aim the suite at an unintended host`,
       );
     }
-    if (!allowedHosts.includes(baseUrlHost)) {
+  } else if (!allowedHosts.includes(baseUrlHost)) {
+    if (environment.safetyClass !== 'mutable' || environment.name !== 'local') {
       throw new ConfigurationError(
         `base URL host ${baseUrlHost} is not in ${ALLOWED_HOSTS_ENV_VAR} (${allowedHosts.join(', ')})`,
       );
     }
-  } else if (allowedHosts !== null && !allowedHosts.includes(baseUrlHost)) {
     warnings.push(`base URL host ${baseUrlHost} is not in ${ALLOWED_HOSTS_ENV_VAR} (${allowedHosts.join(', ')})`);
   }
+
+  // --- Deterministic run seed: blank/absent resolves to the documented default.
+  const rawRunSeed = source[RUN_SEED_ENV_VAR];
+  const runSeed = rawRunSeed === undefined || rawRunSeed.trim() === '' ? DEFAULT_QA_RUN_SEED : rawRunSeed.trim();
 
   // --- Artifact policy follows the safety class, and is validated for coherence.
   const permitsRichEvidence = environment.safetyClass === 'mutable';
@@ -166,6 +187,26 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): QaConfig {
     warnings.push('beta is production-adjacent: avoid destructive tests and treat all data as real.');
   }
 
+  // --- Auth reuse is an explicit future opt-in, never implied by the non-local environment.
+  const authReuseRaw = source[AUTH_REUSE_ENV_VAR];
+  const authReuseOptIn = authReuseRaw === 'true';
+  if (authReuseRaw !== undefined && authReuseRaw.trim() !== '') {
+    if (!authReuseOptIn) {
+      warnings.push(
+        `${AUTH_REUSE_ENV_VAR} must be exactly "true" to count as an opt-in; found ${JSON.stringify(authReuseRaw)} — treated as unset.`,
+      );
+    } else if (environment.name === 'local') {
+      warnings.push(
+        `${AUTH_REUSE_ENV_VAR} is set, but "local" already uses placeholder session reuse unconditionally; the flag is a no-op here.`,
+      );
+    } else if (!REAL_LOGIN_IMPLEMENTED) {
+      warnings.push(
+        `${AUTH_REUSE_ENV_VAR} is set, but session reuse is unavailable for "${environment.name}": the real Cohabit login flow ` +
+          'has not been supplied (REAL_LOGIN_IMPLEMENTED is false in helpers/cohabit/auth-adapter.ts).',
+      );
+    }
+  }
+
   return {
     environment,
     environmentName: environment.name,
@@ -174,10 +215,12 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): QaConfig {
     baseUrlHost,
     baseUrlSource,
     allowedHosts,
+    runSeed,
     artifactPolicy,
     permitsRichEvidence,
     riskOptions: { allowDestructive },
     productionAcknowledged,
+    authReuseOptIn,
     warnings,
   };
 }

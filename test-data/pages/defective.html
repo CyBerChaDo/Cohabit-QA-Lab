@@ -1,0 +1,57 @@
+<!doctype html>
+<!--
+  QA Lab defective harness page.
+
+  HARNESS FURNITURE, not Cohabit. Where placeholder.html is deliberately clean and correct, this page
+  contains INTENTIONAL, planted defects so the harness can prove it DETECTS problems rather than only
+  passing against a healthy page. Each defect is static and deterministic:
+
+    1. an input with no accessible name (no label, no aria-label, no placeholder);
+    2. a button with no accessible name (no text, no aria-label, no title);
+    3. a heading-order jump (h1 followed directly by h3, skipping level 2);
+    4. a button whose handler emits a console.error (exercises the diagnostics capture layer).
+
+  A healthy page (placeholder.html) is the positive control: the same detectors must find nothing
+  there. Nothing here imitates Cohabit's UI, routes, or behaviour.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QA Lab defective page</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 2rem;
+        line-height: 1.5;
+        max-width: 48rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>QA Lab defective page</h1>
+
+      <h3>Deliberate heading jump</h3>
+      <p>This section heading skips level 2 to plant the heading-order defect.</p>
+
+      <h4>Form</h4>
+      <form>
+        <label for="named">Named field</label>
+        <input id="named" name="named" type="text" />
+        <input id="unlabeled" name="unlabeled" type="text" />
+      </form>
+
+      <h4>Buttons</h4>
+      <button type="button" id="empty-button"></button>
+      <button type="button" id="cause-console-error">Cause a console error</button>
+    </main>
+
+    <script>
+      document.getElementById('cause-console-error').addEventListener('click', () => {
+        console.error('deliberate console error for INFRA-008');
+      });
+    </script>
+  </body>
+</html>

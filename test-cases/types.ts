@@ -43,7 +43,11 @@ export type Priority = 'P1' | 'P2' | 'P3' | 'P4';
 /** User harm if the behaviour breaks. A property of the failure, not of the scheduling. */
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
 
-/** Whether a test belongs in the growing regression set. */
+/**
+ * Whether a test belongs in the growing regression set.
+ * Roadmap-reserved: not yet consumed by the planner; kept as catalog metadata for the
+ * regression-set build-out (regression/LAB-002 in the roadmap) rather than removed.
+ */
 export type RegressionStatus = 'active' | 'candidate' | 'excluded';
 
 export interface TestCaseDefinition {
@@ -91,6 +95,7 @@ export function toRiskProfile(testCase: TestCaseDefinition): RiskProfile {
     riskClass: testCase.riskClass,
     productionSafe: testCase.productionSafe,
     expectedSideEffects: testCase.expectedSideEffects,
+    environments: testCase.environments,
   };
 }
 

@@ -29,6 +29,7 @@ export const DOMAINS: readonly DomainDefinition[] = [
   { code: 'RESP', title: 'Responsive behaviour', intent: 'Layout and interaction behaviour across viewport profiles.' },
   { code: 'API', title: 'API contracts', intent: 'HTTP/API-level verification of behaviour and authorization.' },
   { code: 'DATA', title: 'Test data', intent: 'Deterministic synthetic data generation and isolation.' },
+  { code: 'HEALTH', title: 'Read-only environment health', intent: 'Reachability and hygiene checks for any environment, including a production-ready read-only health suite.' },
 ];
 
 export const DOMAIN_CODES: readonly string[] = DOMAINS.map((domain) => domain.code);
@@ -45,8 +46,25 @@ export function describeDomain(code: string): string {
 /** Canonical ID shape: 2–8 uppercase alphanumerics, a hyphen, then 3+ digits. */
 export const TEST_ID_PATTERN = /^[A-Z][A-Z0-9]{1,7}-\d{3,}$/;
 
-export function parseTestId(id: string): { domain: string; sequence: string } | null {
-  const match = /^([A-Z][A-Z0-9]{1,7})-(\d{3,})$/.exec(id);
-  if (match?.[1] === undefined || match[2] === undefined) return null;
-  return { domain: match[1], sequence: match[2] };
+/**
+ * Matches catalog IDs as they appear inside tags or prose, e.g. "@INFRA-001".
+ * The single canonical scan used by the verifier and by the guard/reporter helpers below.
+ */
+export const TEST_ID_TAG_SCAN = /@([A-Z][A-Z0-9]{1,7}-\d{3,})/g;
+
+/** Predicate form of TEST_ID_PATTERN: true when the whole string is a canonical ID. */
+export function isTestId(value: string): boolean {
+  return TEST_ID_PATTERN.test(value);
+}
+
+/** Extracts the ID from a tag if the tag is exactly one catalog ID (optionally "@"-prefixed). */
+export function testIdFromTag(tag: string): string | null {
+  const candidate = tag.startsWith('@') ? tag.slice(1) : tag;
+  return isTestId(candidate) ? candidate : null;
+}
+
+/** All distinct catalog IDs declared across a set of tags, in declaration order. */
+export function testIdsInTags(tags: readonly string[]): string[] {
+  const ids = tags.map(testIdFromTag).filter((id): id is string => id !== null);
+  return [...new Set(ids)];
 }

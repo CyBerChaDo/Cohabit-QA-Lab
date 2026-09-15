@@ -57,6 +57,7 @@ export function renderRunBanner(config: QaConfig, plan: RunPlan): string {
     row('Tests planned', String(plan.counts.automatedEligible)),
     row('Est. executions', `${String(plan.counts.estimatedTestExecutions)} (matrix-based)`),
     row('Excluded by policy', String(plan.counts.excludedByPolicy)),
+    row('Not automated', String(plan.counts.nonAutomated)),
     row('Risk classification', mutationState),
     row('Risk mix (planned)', `read-only ${plan.riskSummary.readOnly} | mutating ${plan.riskSummary.mutating} | destructive ${plan.riskSummary.destructive}`),
     row('Artifact policy', `${config.artifactPolicy.name} (trace=${config.artifactPolicy.trace}, screenshot=${config.artifactPolicy.screenshot}, storageState=${config.artifactPolicy.storageState})`),
@@ -69,7 +70,7 @@ export function renderRunBanner(config: QaConfig, plan: RunPlan): string {
   }
 
   if (plan.excluded.length > 0) {
-    lines.push('', `Excluded from this plan (${plan.excluded.length}):`);
+    lines.push('', `Not in this plan (${plan.excluded.length}):`);
     for (const entry of plan.excluded) {
       lines.push(`  - ${entry.testCase.id} [${entry.testCase.status}]: ${entry.decision.reason}`);
     }

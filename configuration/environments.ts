@@ -42,6 +42,9 @@ export interface EnvironmentDefinition {
 /** Universal override; when set it wins for every environment. */
 export const BASE_URL_OVERRIDE_ENV_VAR = 'COHABIT_BASE_URL';
 
+/** Selects the target environment (local | test | staging | beta | production). */
+export const TEST_ENVIRONMENT_ENV_VAR = 'TEST_ENVIRONMENT';
+
 /**
  * Production runs are limited to the read-only health suite, and enabling even that
  * requires this acknowledgement. It cannot unlock mutation: the catalog verifier
@@ -54,8 +57,26 @@ export const PRODUCTION_ACK_VALUE = 'read-only-health';
 /** Destructive tests (drop data, wipe state) additionally require this in mutable environments. */
 export const ALLOW_DESTRUCTIVE_ENV_VAR = 'COHABIT_ALLOW_DESTRUCTIVE';
 
-/** Optional host allowlist; mandatory for production so a typo cannot aim the suite elsewhere. */
+/** Host allowlist; mandatory for every non-local environment so a typo cannot aim the suite elsewhere. */
 export const ALLOWED_HOSTS_ENV_VAR = 'COHABIT_ALLOWED_HOSTS';
+
+/**
+ * Deterministic run seed. Overrides the default QA dataset seed so that a run is
+ * reproducibility bounded: the same seed in the same environment yields the same
+ * synthetic dataset shape. Read and validated in configuration/env.ts.
+ */
+export const RUN_SEED_ENV_VAR = 'COHABIT_QA_RUN_SEED';
+
+/**
+ * Future opt-in before authenticated session reuse is offered to any non-local environment.
+ *
+ * Today it can never unlock anything: the real Cohabit login flow has not been supplied, so
+ * `local` (placeholder session plumbing) does not need it and every other environment refuses it
+ * regardless. It exists so that the day a real flow is implemented the switch is already an
+ * explicit, validated decision rather than a new behaviour appearing silently. Read and validated
+ * in configuration/env.ts.
+ */
+export const AUTH_REUSE_ENV_VAR = 'COHABIT_AUTH_REUSE';
 
 /** The QA Lab's own placeholder origin, used by harness smoke tests. Not Cohabit. */
 export const PLACEHOLDER_ORIGIN = 'http://127.0.0.1:4173';
