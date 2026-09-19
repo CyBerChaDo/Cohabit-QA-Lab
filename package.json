@@ -38,7 +38,8 @@
     "qa:health:prod-dry-run": "TEST_ENVIRONMENT=production COHABIT_BASE_URL=http://127.0.0.1:4173 COHABIT_ALLOWED_HOSTS=127.0.0.1:4173 COHABIT_PRODUCTION_ACK=read-only-health playwright test --project=chromium-desktop",
     "qa:smoke:repeat": "playwright test --project=chromium-desktop --repeat-each=3",
     "qa:auth": "playwright test --project=chromium-desktop-authenticated",
-    "qa:all": "playwright test"
+    "qa:all": "playwright test",
+    "flake:analytics": "node scripts/flake-analytics.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

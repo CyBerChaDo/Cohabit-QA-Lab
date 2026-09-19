@@ -938,7 +938,7 @@ Phase 4 is complete and its baseline is frozen (commit `5a5451a`, run `353726855
 - `verify-catalog.ts` includes check #15 for the failures cluster store (warn-and-skip when unseeded, fail-closed on corruption).
 
 - **BUILD 3 verification:** commit `d4eff89`; GitHub Actions run `35398793006` (SUCCESS). `npm run ci:static`, `npm run failures:cluster`, `npm run qa:all`, `npm run preflight`, and `git diff --check` all passed; the working tree was clean at the candidate commit.
-- **BUILD 4 / flake-rate analytics (AG) is not started.** Phase 5 remains optional enrichment and is **NOT** definition-of-done.
+- **BUILD 4 / flake-rate analytics (AG) is candidate-complete and awaiting the Phase 5 freeze CI run.** Phase 5 remains optional enrichment and is **NOT** definition-of-done.
 
 ---
 
@@ -1149,3 +1149,40 @@ an unintended host with no hard stop — the same hazard the production rule alr
   failure names the missing or mismatched value and why.
 - `.env.example` and `documentation/ci.md` document the mandatory rule with `local` as the stated
   exception, limited to the QA Lab placeholder origin.
+## ADR-0026 — Flake analytics and advisory quarantine (capability AG)
+
+- **Status:** Accepted — candidate complete; awaiting freeze CI
+- **Date:** 2026-09-19
+- **Supersedes:** nothing; complements ADR-0023 and ADR-0025
+- **Enforced by:** `reporting/flake.ts`, `scripts/flake-analytics.ts`, `reporting/flake/quarantine.json`, `tests/smoke/AG-001.spec.ts`, `test-cases/catalog/flake.ts`.
+
+### Context
+
+The QA Lab already records a manifest-level flaky signal: a test execution is marked flaky when it passes after a retry. BUILD 4 turns that signal into deterministic per-catalog analytics while keeping quarantine explicit and advisory.
+
+### Decision
+
+1. **Use the existing passed-after-retry signal.** A catalog entry is considered flaky for an observed execution when at least one test record for that catalog passes with `retry > 0`, provided the run has no hard failure, timeout, or interruption for that catalog.
+2. **Analyze execution history only.** History entries whose manifest has `totals.total === 0` are invocations and are excluded from analytics.
+3. **Use fixed candidate thresholds.** A candidate requires at least 2 flaky runs and a flake rate of at least 20 percent. Thresholds are constants and are smoke-pinned by `AG-001`.
+4. **Preserve evidence.** Analytics retain observed-run counts and sorted evidence run IDs; candidate generation is deterministic and contains no fuzzy inference.
+5. **Keep quarantine explicit and advisory.** `reporting/flake/quarantine.json` is a human-approved registry. Quarantined IDs are reported but are never removed from the run plan automatically.
+6. **Fail closed on malformed quarantine state.** Schema version, IDs, duplicate IDs, reasons, evidence run IDs, approver, and timestamps are validated before analytics consume the registry.
+7. **Make time evaluation explicit.** Expiration is evaluated against an explicit `asOf` timestamp supplied by the caller; the analytics engine does not read the wall clock.
+8. **Keep the capability additive.** `npm run flake:analytics` is on-demand and is not part of `npm run ci`; AG does not reopen or alter the frozen Phase 4 baseline.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Automatically quarantine candidates | Would hide flaky evidence and could manufacture green runs by changing execution eligibility. |
+| Remove quarantined tests from the run plan | Quarantine is an operational signal, not evidence that a test should disappear from regression coverage. |
+| Use the current wall clock for expiry | Makes identical evidence produce different results depending on execution time. |
+| Count invocation-only history entries | Those entries contain no execution evidence and would distort run-level rates. |
+| External telemetry or provider-backed analytics | Violates the standalone, provider-agnostic Phase 5 constraint. |
+
+### Consequences
+
+- `AG-001` pins thresholds, flaky-signal semantics, deterministic candidate generation, and advisory quarantine expiry.
+- The current repository quarantine registry is empty; no test is quarantined.
+- The candidate freeze is ready for the existing Phase 5 commit → GitHub Actions → close-out protocol.
