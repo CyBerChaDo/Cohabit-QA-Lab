@@ -501,7 +501,7 @@ BUILD 2 is complete and verified. Evidence:
 
 Item 2 (Z) is **complete**. The metrics store (`reporting/metrics/`) and alerting hooks (`reporting/metrics/rules.json`, `scripts/eval-alerts.ts`) are implemented, smoke-pinned (`METRICS-001`), and verified against a live CI artifact on the GitHub Actions runner.
 
-**BUILD 3 / failure clustering (AF) is complete and verified.** Phase 5 remains optional enrichment and is **NOT** definition-of-done. BUILD 4 / flake-rate analytics (AG) is candidate-complete and awaiting the Phase 5 freeze CI run.
+**BUILD 3 / failure clustering (AF) is complete and verified.** Phase 5 remains optional enrichment and is **NOT** definition-of-done. BUILD 4 / flake-rate analytics (AG) is complete and freeze-verified.
 
 ### Close-out evidence (BUILD 3 — failure clustering, AF) · COMPLETE
 
@@ -520,4 +520,4 @@ BUILD 3 is complete and verified. Evidence:
 | `git diff --check` | PASS |
 | Working tree | Clean at candidate commit |
 
-Item 3 (AF) is **complete**. BUILD 4 / flake-rate analytics (AG) is candidate-complete and awaiting the Phase 5 freeze CI run.
+Item 3 (AF) is **complete**. BUILD 4 / flake-rate analytics (AG) is complete and freeze-verified.

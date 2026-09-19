@@ -1151,7 +1151,7 @@ an unintended host with no hard stop — the same hazard the production rule alr
   exception, limited to the QA Lab placeholder origin.
 ## ADR-0026 — Flake analytics and advisory quarantine (capability AG)
 
-- **Status:** Accepted — candidate complete; awaiting freeze CI
+- **Status:** Accepted — complete; freeze CI verified
 - **Date:** 2026-09-19
 - **Supersedes:** nothing; complements ADR-0023 and ADR-0025
 - **Enforced by:** `reporting/flake.ts`, `scripts/flake-analytics.ts`, `reporting/flake/quarantine.json`, `tests/smoke/AG-001.spec.ts`, `test-cases/catalog/flake.ts`.
@@ -1185,4 +1185,4 @@ The QA Lab already records a manifest-level flaky signal: a test execution is ma
 
 - `AG-001` pins thresholds, flaky-signal semantics, deterministic candidate generation, and advisory quarantine expiry.
 - The current repository quarantine registry is empty; no test is quarantined.
-- The candidate freeze is ready for the existing Phase 5 commit → GitHub Actions → close-out protocol.
+- The Phase 5 freeze was verified by GitHub Actions run 35405892257 (job 105795459009) for commit f39d18d.
