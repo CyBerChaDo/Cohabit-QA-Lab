@@ -43,7 +43,7 @@ export const healthCases: readonly TestCaseDefinition[] = [
     blockedReason: null,
     retiredReason: null,
     notes:
-      'Verified against the repository-owned placeholder page. Once a real Cohabit URL is supplied the same assertions run against it unchanged; "exactly one level-1 heading" is the honest degenerate-document minimum and is amended in this catalog if the real application legitimately differs.',
+      'Verified against the repository-owned placeholder page. Once a real Cohabit URL is supplied the same assertions run against it unchanged; "exactly one level-1 heading" is the honest degenerate-document minimum and is amended in this catalog if the real application legitimately differs. Every assertion is classified as verified, partially verified, unverified or blocked in documentation/health-readiness.md, which names the two most likely false alarms against a real target.',
   },
 
   {
@@ -77,7 +77,7 @@ export const healthCases: readonly TestCaseDefinition[] = [
     blockedReason: null,
     retiredReason: null,
     notes:
-      'The production-safe counterpart to INFRA-002/INFRA-008 on the same shared diagnostics fixture, so the capture layer is exercised rather than assumed. Local runs verify it against placeholder furniture; a real target gets the same assertions unchanged.',
+      'The production-safe counterpart to INFRA-002/INFRA-008 on the same shared diagnostics fixture, so the capture layer is exercised rather than assumed. Local runs verify it against placeholder furniture; a real target gets the same assertions unchanged. In a restricted environment the captured console and network payload is withheld rather than retained (INFRA-016), so a production failure message can never carry it into the shareable manifest.',
   },
 
   {
@@ -97,10 +97,10 @@ export const healthCases: readonly TestCaseDefinition[] = [
       'Assert the resolved host is the allowlisted one, and that session reuse is refused despite the opt-in flag.',
       'Assert that a missing acknowledgement, a missing allowlist, and a mismatched allowlist each fail configuration with ConfigurationError.',
       'Assert every non-local environment (test, staging, beta, production) resolves when its base URL host is allowlisted and fails configuration when the allowlist is missing or mismatched.',
-      'Assert local is the only environment that tolerates a missing or mismatched allowlist, and that it reports the mismatch as a warning rather than refusing.',
+      'Assert local is the only environment that tolerates a missing or mismatched allowlist, and only while the resolved target is the QA Lab placeholder origin; aimed at any other host it requires a matching allowlist, and at the placeholder it reports the mismatch as a warning rather than refusing.',
     ],
     expected:
-      'The configuration contract is pinned by test for every environment class: valid input resolves to the restricted, no-reuse, allowlisted production contract; the host allowlist is mandatory for every non-local environment and fails fast when missing or wrong; and local is the documented single exception, warning instead of refusing.',
+      'The configuration contract is pinned by test for every environment class: valid input resolves to the restricted, no-reuse, allowlisted production contract; the host allowlist is mandatory for every non-local environment and fails fast when missing or wrong; and local is the documented single exception, and only for the QA Lab placeholder origin — it warns instead of refusing there, and requires a matching allowlist for any other host.',
     tags: ['smoke', 'health', 'read-only', 'configuration'],
     status: 'automated',
     regression: 'active',

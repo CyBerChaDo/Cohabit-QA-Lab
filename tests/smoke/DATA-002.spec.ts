@@ -27,7 +27,7 @@ import { SYNTHETIC_EMAIL_DOMAIN } from '../../test-data/factories/synthetic.ts';
 test(
   'dataset fixture composes namespaced, deterministic synthetic data per worker',
   { tag: ['@DATA-002', '@smoke', '@data', '@read-only', '@fixtures', '@phase15'] },
-  async ({ qaDataset }) => {
+  async ({ qaDataset, qaWorker }) => {
     const first = qaDataset.user();
     const second = qaDataset.user();
 
@@ -46,8 +46,11 @@ test(
     // Reproducibility: the same run seed + worker slot replays the identical sequence.
     expect(qaDataset.reproduce().user()).toEqual(first);
 
-    // Different worker slot ⇒ different values, so parallel workers cannot collide.
-    const otherWorker: QaDataset = createQaDataset(qaConfig.runSeed, 1);
+    // Different worker slot ⇒ different values, so parallel workers cannot collide. The slot is
+    // derived from the fixture's own worker identity rather than a hardcoded index, so the control
+    // stays a different slot even when the run executes with a single worker.
+    const otherWorkerIndex = qaWorker.index === 0 ? 1 : 0;
+    const otherWorker: QaDataset = createQaDataset(qaConfig.runSeed, otherWorkerIndex);
     expect(otherWorker.user().email).not.toBe(first.email);
     expect(otherWorker.user().id).not.toBe(first.id);
     expect(otherWorker.namespace).not.toBe(qaDataset.namespace);

@@ -113,10 +113,15 @@ export function buildRunPlan(config: QaConfig, catalog: readonly TestCaseDefinit
 
   // Auth reuse is only offered where a session can be established honestly; nowhere else does a
   // storage-state-dependent project exist, so no run can silently depend on unimplemented login.
+  // Variants exist for the desktop reference only — the auth-reuse specs assert session plumbing and
+  // are not responsive, so a viewport variant would be a redundant project (Phase 3, decision 6).
+  // The same filter is applied in playwright.config.ts, so what the banner reports is what runs.
   const authReuseAvailable = canEstablishSession(config);
   const setupProjects = authReuseAvailable ? [AUTH_SETUP_PROJECT] : [];
   const authenticatedVariants = authReuseAvailable
-    ? projects.map((project) => `${project.name}${AUTH_REUSE_PROJECT_SUFFIX}`)
+    ? projects
+        .filter((project) => project.profile.name === 'desktop')
+        .map((project) => `${project.name}${AUTH_REUSE_PROJECT_SUFFIX}`)
     : [];
   const nonRetired = catalog.filter(countsTowardTotalCoverage);
   const notes: string[] = [];
@@ -132,13 +137,23 @@ export function buildRunPlan(config: QaConfig, catalog: readonly TestCaseDefinit
     if (deferred !== null) notes.push(deferred);
   }
 
-  if (authenticatedVariants.length > 0) {
+if (authenticatedVariants.length > 0) {
     // The execution estimate assumes an eligible test runs in every enabled browser project. Specs
-    // restricted to a specific project break that assumption, so the estimate is labelled and the
+    // restricted to a particular project break that assumption, so the estimate is labelled and the
     // difference is stated rather than left to be discovered from a surprising test count.
     notes.push(
       'some specs are restricted to particular projects (auth-reuse), so per-project test counts differ ' +
         'from the matrix-based estimate above',
+    );
+  }
+
+  if (projects.some((project) => project.profile.name !== 'desktop')) {
+    // Viewport projects run responsive specs only (decision 6), so allowed tests are NOT multiplied
+    // by every profile. The estimate above is deliberately upper-bound; the real count is available
+    // from the configured matrix in playwright.config.ts, which applies the same rule.
+    notes.push(
+      `viewport projects run responsive specs only (decision 6): total executions are well below the ` +
+        `matrix-based estimate (${String(projects.length)} enabled projects, one of which runs the full suite)`,
     );
   }
 

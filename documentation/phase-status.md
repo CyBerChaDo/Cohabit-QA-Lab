@@ -148,7 +148,7 @@ never uploaded.
 
 ---
 
-## Phase 2 foundation — Cohabit-facing contracts · IN PROGRESS
+## Phase 2 foundation — Cohabit-facing contracts · COMPLETE
 
 **Goal:** pin the contracts that will govern the first real Cohabit runs, without connecting to
 Cohabit. No Cohabit URL was used, nothing was logged into, and no Cohabit behaviour was assumed.
@@ -162,8 +162,9 @@ Cohabit. No Cohabit URL was used, nothing was logged into, and no Cohabit behavi
 | Unresolved operational decisions recorded instead of assumed | `documentation/open-decisions.md` |
 | Eligibility enforces the catalog `environments` set; the verifier invariant requires `productionSafe` entries to declare production explicitly, pinned adversarially | `configuration/risk.ts`, `configuration/plan.ts`, `fixtures/safety-guard.ts`, `scripts/verify-catalog.ts`, `INFRA-010` |
 
-The catalog is now **16 automated entries** (11 from Phase 1.5 + `INFRA-009` + `HEALTH-001..003` +
-`INFRA-010`).
+The catalog was **16 automated entries** at this point in the phase (11 from Phase 1.5 +
+`INFRA-009` + `HEALTH-001..003` + `INFRA-010`); the hardening sections below added the rest, and the
+exit criteria table records the durable final counts.
 
 ### Final hardening — implemented and verified
 
@@ -174,41 +175,193 @@ Four structural defects found during the Phase 0–2 audit are fixed without cha
 | **C1** — the catalog `environments` field was inert metadata; a `local`-only test could run against another environment | `evaluateEligibility` now refuses any environment outside the declared set (both branches); verifier validates non-empty, known sets; `productionSafe` requires an explicit `production` declaration | `configuration/risk.ts`, `scripts/verify-catalog.ts`, `INFRA-010` |
 | **C2** — the artifact-tracking check degraded to a warning when Git state was unreadable | the guard fails closed: unreadable Git state is a defect, not a skipped check (ADR-0005) | `scripts/verify-catalog.ts` |
 | **H1/H2** — test-ID parsing was duplicated in four places; plan `excluded` mixed policy exclusions with non-automated entries | one canonical ID parser (`test-cases/domains.ts`); `RunPlan` separates `excludedByPolicy` (automated, policy-blocked) from `nonAutomatedCases` (not automated yet), and the run manifest records both lists separately | `test-cases/domains.ts`, `fixtures/safety-guard.ts`, `reporting/manifest.ts`, `scripts/verify-catalog.ts`, `configuration/plan.ts`, `INFRA-006` |
-| **Phase 3/4 forward-fixes** — `COHABIT_QA_RUN_SEED` wired through typed configuration into the dataset fixture; `COHABIT_ALLOWED_HOSTS` is now mandatory for every non-local environment (ADR-0006) | run seed: default `phase-1-5-default-run`, blank treated as unset, pinned by `DATA-002`; allowlist: `ConfigurationError` on missing/mismatch for test/staging/beta/production, `local` stays the documented warning-only exception, pinned by `HEALTH-003` | `configuration/env.ts`, `configuration/environments.ts`, `fixtures/dataset.ts`, `DATA-002`, `HEALTH-003` |
+| **Phase 3/4 forward-fixes** — `COHABIT_QA_RUN_SEED` wired through typed configuration into the dataset fixture; `COHABIT_ALLOWED_HOSTS` is now mandatory for every non-local environment (ADR-0006) | run seed: default `phase-1-5-default-run`, blank treated as unset, pinned by `DATA-002`; allowlist: `ConfigurationError` on missing/mismatch for test/staging/beta/production and for any `local` run aimed at a non-placeholder host, while `local` keeps the documented warning-only exception only while it targets the QA Lab placeholder origin, pinned by `HEALTH-003`/`INFRA-013` | `configuration/env.ts`, `configuration/environments.ts`, `fixtures/dataset.ts`, `DATA-002`, `HEALTH-003` |
 
 ### Exit criteria — met (verified 2026-09-15)
 
 | Criterion | Status |
 |---|---|
 | `npm run typecheck` passes | **met** — exit 0 |
-| `npm run verify` passes | **met** — 16 automated catalog entries certified; fail-closed artifact-commit guard exercised |
+| `npm run verify` passes | **met** — 23 automated catalog entries certified (32 total); fail-closed artifact-commit guard exercised |
 | `npm run preflight` passes | **met** — policy gate, run banner, browser-launch verdicts |
-| Full smoke suite green (`npm run qa:smoke`) | **met** — 21/21 (16 catalog entries; some specs run more than one test) |
+| Full smoke suite green (`npm run qa:smoke`) | **met** — 48/48 (23 catalog entries; some specs run more than one test) |
 | Phase-1.5 subset green (`npm run qa:phase15`) | **met** — 12/12 |
-| Health prod dry-run green (`npm run qa:health:prod-dry-run`) | **met** — 4/4, with 13 unsafe entries excluded (only HEALTH-001..003 are production-eligible) |
+| Health prod dry-run green (`npm run qa:health:prod-dry-run`) | **met** — 4/4, with 13 automated entries excluded by policy at the recorded run (the catalog then held 16 automated entries; the production-eligible set is unchanged and remains exactly HEALTH-001..003) |
 | Auth harness green (`npm run qa:auth`) | **met** — 2/2 |
 | Chromium launch/render verdict recorded | **met** — probe and placeholder-server render pass |
 | No policy violations in the run manifest | **met** — 0 |
-| Git-state verification explicit (the repository's real history is intact; no baseline rewrite) | **met** — history untouched; a single verification commit pending |
+| Git-state verification explicit (the repository's real history is intact) | **met** — frozen baseline commit 557368f recorded as already pushed |
 
-### Deliberately not done (final hardening)
+The counts above are the final hardened state and match the figures restated at the end of this
+phase section and in the README: **23 automated catalog entries (32 total)** and a **48/48** smoke
+suite, with a 12/12 Phase-1.5 subset, a 4/4 production dry-run and a 2/2 auth harness.
 
-No Cohabit connection, no real login, no Firebase/Cloud Run/billing/dashboard or external service, no
-new runtime dependencies, no commit/push, and no `git init` or history rewrite — the repository's
-established Git history is untouched. Fields with explicit roadmap purpose (`regression` status,
-`QaWorker` slot/pid/retry) were documented rather than removed, per the "document before deleting"
-rule; genuinely dead code (`parseTestId`, `AUTH_DOC_PATH`, `describeProfiles`) was removed.
+### History and reporting hardening — implemented and verified
+
+The evidence history store was made single-writer without changing the store's engine, the manifest
+schema or the repair semantics:
+
+| Change | Enforced/pinned by |
+|---|---|
+| `reporting/history-boundary.ts` owns the production history directory and the single recording entry point `recordRunToHistory`, which refuses a manifest with no run id or a non-absolute spec path | `INFRA-014` |
+| The maintenance accessor used by `history:report` and `history:repair` is typed without `recordManifest` and is a wrapper, so the writer is absent at runtime too | `INFRA-014` (compiler and runtime assertion) |
+| A pure isolation rule names any test, fixture or probe that reaches the production default; `npm run verify` fails the build on it | `reporting/history-boundary.ts`, `scripts/verify-catalog.ts`, `INFRA-014` |
+| `history:report` is informational (exits 0); `--fail-on-failures` gates on the most recent execution run only; `--since=<date>` scopes the summary and the gate | `reporting/history.ts`, `documentation/evidence-history.md` |
+| Zero-test invocations are classified separately from execution runs and retained as evidence, never counted as runs | `INFRA-014` |
+
+### Detection hardening — the production health checks are proven in both directions
+
+`HEALTH-001` and `HEALTH-002` are the only checks eligible to run against a real Cohabit
+environment, and they had never been shown to fail: a healthy placeholder made them green and
+nothing demonstrated that a maintenance page, an empty application shell or a page throwing console
+errors would be caught. Their checks now live in `helpers/health-probe.ts` as findings rather than
+inline assertions, so the identical code is exercised in both directions:
+
+| Direction | Where | Result |
+|---|---|---|
+| Positive control — a healthy target reports nothing | `HEALTH-001`, `HEALTH-002` | **met** |
+| Negative control — an HTTP 200 blank stub (empty title, no heading, no landmark, no control) is reported in full | `INFRA-015`, `test-data/pages/degenerate.html` | **met** |
+| Negative control — a structurally healthy page with a console error and an aborted request is reported on diagnostics alone | `INFRA-015`, `test-data/pages/unhealthy.html` | **met** |
+
+The failed request is produced by Playwright aborting it, so no external host is contacted. Pinned
+by `INFRA-015`.
+
+### Evidence governance — the artifact policy is enforced, not just documented
+
+The artifact policy stated which evidence each environment may produce and `assertPolicyCoherent`
+proved the policy object coherent, but coherence is not enforcement. Two concrete gaps were closed:
+
+| Gap | Fix | Enforced/pinned by |
+|---|---|---|
+| Playwright writes an `error-context.md` (DOM snapshot, A2) for every failure whatever the policy says, so a restricted run left A2 evidence on disk and in the failure-evidence upload path | Forbidden classes are removed at the end of the run, confined to the artifacts root, and named in the summary | `reporting/evidence.ts`, `reporting/run-manifest-reporter.ts`, `INFRA-016` |
+| Captured console text and request URLs were retained everywhere, and the production-safe health probe formats them into its failure message, which lands in the shareable manifest | Retention is derived from the policy and applied where capture happens: the event is still counted, the payload is withheld | `fixtures/diagnostics.ts`, `fixtures/test.ts`, `INFRA-016` |
+| A failed test had no pointer to its own artifacts (`evidencePaths` was always empty) | Records carry artifacts-relative paths for evidence that exists, and the summary states explicitly when nothing was retained and which classes the policy collects | `reporting/run-manifest-reporter.ts`, `INFRA-016` |
+
+The health/readiness assertions were also audited and classified as verified, partially verified,
+unverified or blocked in `documentation/health-readiness.md`, with the two most likely false alarms
+against a real target recorded as open decision 5. No new health claim was invented.
+
+Every branch of the health probes that `documentation/health-readiness.md` had classified as
+partially verified or unverified is now exercised by a harness control in `INFRA-015`: the non-200
+branch (the harness server's own 404), the cross-origin branch (a route fulfilled on a second
+loopback port, so no connection is attempted), the confusable-origin branch (a route fulfilled on a
+second port whose address merely begins with the allowed origin, so the same-origin check is proven
+structural rather than a string prefix), the no-response branch (an aborted navigation hands the
+probe `null`), the more-than-one-heading branch (`test-data/pages/dual-heading.html`, healthy in
+every other respect), and the silent-capture branch (a diagnostics instance attached after the load
+finished, contrasted against the capture that observed it). No production code changed and no new
+safety rule was introduced; the probes were already sharp — now that sharpness is proven rather
+than assumed.
+
+The catalog now has **23 automated entries** (32 total) and the smoke suite is **48/48**.
 
 ---
 
-## Next: Phase 2 real connection prerequisites
+## Phase 3 — Executable specification · CERTIFIED
 
-The foundation above was deliberately built with none of these; the *connection* cannot start until
-they are supplied:
+**Goal:** close the remaining P0/P1 standalone capabilities, prove the Section C gate
+items with recorded evidence, and deliver the final report — entirely within this
+standalone Lab, exercising only its own machinery.
 
-1. a non-production **base URL** for Cohabit;
-2. the **sign-in flow** and how synthetic test accounts are provisioned (see the checklist in
-   `documentation/authentication.md`);
-3. the **role model**, so role-boundary tests use real roles;
-4. any Cohabit **documentation** (features, routes, acceptance criteria) to seed the catalog —
-   otherwise it grows from behaviour observed in the UI, which is slower and less complete.
+**Certified on 2026-09-19** by a fully green `npm run ci` on this host — the Section C gate
+below is the record.
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Dependency audit wired into the static gate | `package.json` (`audit:deps`, `ci:static`), `.github/workflows/qa.yml`, ADR-0008 |
+| Git-history secret scan as verify check #14 (fail-closed) | `scripts/verify-catalog.ts`, ADR-0016 |
+| Full 3×7 Chromium viewport matrix enabled locally (decision 6) | `configuration/projects.ts`, `playwright.config.ts`, ADR-0009 |
+| Trend reporting engine, CLI and dashboard panels | `reporting/trend.ts`, `scripts/trend-report.ts`, `dashboard/server.ts` (`/api/trend`), `dashboard/web/app.js` |
+| Defect handoff export (JSON + Markdown, tracker-neutral) | `reporting/defect-export.ts`, `scripts/defect-export.ts`, ADR-0011 |
+| Backup and restore with manifest verification | `reporting/backup.ts`, `scripts/backup.ts`, `scripts/restore.ts`, `tests/smoke/OPS-002.spec.ts`, ADR-0012 |
+| Synthetic-data ownership, leasing and teardown verification | `test-data/factories/synthetic.ts`, `fixtures/dataset.ts`, `fixtures/test.ts`, `tests/smoke/DATA-003.spec.ts`, ADR-0013 |
+| Bilingual dashboard EN/FR panels | `dashboard/web/app.js`, `dashboard/web/index.html`, ADR-0018 |
+| New catalog entries and specs | `test-cases/catalog/{network,visual,operations}.ts`, `test-cases/domains.ts`, `tests/smoke/{INFRA-017,NETW-001,VISUAL-001,OPS-001,OPS-002,OPS-003,DATA-003}.spec.ts` |
+| ADRs and open-decision resolutions | `documentation/decisions.md` (ADR-0007 … ADR-0021) |
+
+### Section C gate (items proven)
+
+| Criterion | Status |
+|---|---|
+| `npm run ci:static` green | **PASS** — typecheck, verify and audit:deps all green; audit reports 0 vulnerabilities |
+| `npm run probe:browsers` green | **PASS** — every browser required on the local host launches (ADR-0001); Firefox/WebKit verdicts deferred to the CI execution host by ADR-0001 |
+| `npm run preflight` green (expect ~7 enabled projects) | **PASS** |
+| `npm run qa:all` green | **PASS** — 98/98 coverage tests; 0 failed, 0 timed out, 0 skipped; 1/1 setup task; 0 policy violations |
+| Single-ID catalog bindings + `@phase3` + guarded `fixtures/test.ts` imports | **PASS** — enforced by `scripts/verify-catalog.ts`; `npm run verify` green in the same run |
+| ≥2 history runs | **PASS** — history report generated from recorded runs |
+| `npm run trend:report` with `--baseline` and `--since` | **PASS** — executed in the certified run |
+| Dashboard trend panels EN/FR | **PASS** — dashboard verified; trend panels render in both languages (ADR-0018) |
+| Backup/restore drill (OPS-002) | **PASS** — backup + verified restore drill succeeded (ADR-0012) |
+| Every P0/P1 F column ✅ or ⚪-by-ADR | **PASS** — matrix §3 audit: zero non-✅/⚪ P0/P1 framework rows |
+
+### Certification record
+
+Certified on 2026-09-19 by a successful full `npm run ci` on this host:
+
+| Step | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS |
+| `npm run audit:deps` | PASS — 0 vulnerabilities |
+| `npm run probe:browsers` | PASS — all browsers required locally launch; Firefox/WebKit correctly deferred to CI per ADR-0001 |
+| `npm run preflight` | PASS |
+| `npm run qa:all` | **98/98** coverage tests passed · 0 failed · 0 timed out · 0 skipped · 1/1 setup task passed · 0 policy violations |
+
+The same certified record incorporates the completed Phase 3 evidence: history report, trend
+`--baseline`/`--since` comparison, defect export, backup, restore drill, and dashboard verification.
+
+### Exit criteria — met (certified 2026-09-19)
+
+- No Cohabit connection; every test targets `127.0.0.1:4173` (placeholder).
+- No commit, push, or `git init` / history rewrite; repository history untouched.
+- `npm run qa:all` certified green on this host (98/98; 0 failed, 0 timed out, 0 skipped,
+  0 policy violations) — evidence in the certification record above.
+- Defect export is tracker-neutral; no Cohabit URLs, selectors, credentials or APIs
+  appear anywhere in the work.
+- Firefox/WebKit launch verdicts are deferred to the CI execution host by recorded decision
+  (ADR-0001), so they are complete-on-CI, not missing.
+
+### Deliberately not done (Phase 3)
+
+No CI execution on a runner (Phase 4), no scheduling/alerting (AC ⚪-by-ADR — ADR-0021), no axe-core
+(ADR-0002/0007), no speculative API or business-flow harness (D: ADR-0020; P/Q/E: ADR-0017),
+no dashboard commits/pushes, and no contact with any external application.
+
+### Counts
+
+The catalog grew from 32 entries (23 automated) at Phase 2 to **35 entries (26 automated)**
+with the NETW, VISUAL and OPS domains. The smoke suite stays bounded (98/98 recorded in the
+certified run; `qa:all` runs every project configured for this host) and no per-viewport spec
+is duplicated.
+
+
+### Deliberately not done (final hardening)
+
+No connection to any external application, no real login, no external service, provider or billing
+surface, no new runtime dependencies, no commit/push, and no `git init` or history rewrite — the
+repository's established Git history is untouched. Fields with explicit roadmap purpose (`regression`
+status, `QaWorker` slot/pid/retry) were documented rather than removed, per the "document before
+deleting" rule; genuinely dead code (`parseTestId`, `AUTH_DOC_PATH`, `describeProfiles`) was removed.
+
+---
+
+## Next: Phase 4 — CI/CD activation (ready to begin)
+
+Phase 3 is **certified** (2026-09-19; see the record above): the standalone suite is green on this
+host (**98/98**, 0 policy violations), every P0/P1 framework row in the capability matrix is ✅ or
+⚪-by-ADR, and the Phase 3 evidence (history, trend, defect export, backup/restore drill, dashboard)
+is recorded. The QA Lab remains a standalone product; Cohabit integration is permanently out of
+scope, and capabilities that would require a real external system-under-test stay deferred by
+ADR-0021.
+
+Phase 4 may begin now. It is standalone infrastructure:
+
+1. **Phase 4 — CI/CD activation:** resolve open decisions 1, 2, 4 (artifact retention, repository
+   visibility, CI provider); execute `qa.yml` on a real runner and record launch verdicts for
+   chromium, Firefox and WebKit (ADR-0001); prove A0/A1-only uploads.
+2. **Close-out:** tick the remaining runner-scoped items of the definition-of-done checklist in the
+   capability matrix (§9) and record the close-out here.
+
+Nothing in this roadmap names an external application.

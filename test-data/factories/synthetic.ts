@@ -22,7 +22,23 @@
 /** Reserved for documentation and examples; cannot receive real mail. */
 export const SYNTHETIC_EMAIL_DOMAIN = 'example.test';
 
+/**
+ * Ownership metadata for one generated resource. A lease is not the resource: it is the record that
+ * this dataset created it and is therefore responsible for tearing it down. Keeping it explicit is
+ * what turns "we generate synthetic data" into "we can prove we cleaned up after ourselves".
+ */
+export interface SyntheticLease {
+  /** The namespace that owns the resource; teardown is scoped to its owner. */
+  owner: string;
+  /** Resource category, e.g. `user`. Free-form so entity factories can be added later. */
+  kind: string;
+  /** The generated identifier. */
+  id: string;
+}
+
 export interface SyntheticFactory {
+  /** The slug used to namespace every value this factory generates. */
+  readonly namespace: string;
   /** Stable, namespaced identifier with a caller-chosen prefix, e.g. `usr-qa-run-0001`. */
   id(prefix: string): string;
   /** Unique address under the reserved domain, safe to log (extractability is a design goal). */
@@ -35,6 +51,14 @@ export interface SyntheticFactory {
   pick<T>(values: readonly T[]): T;
   /** Deterministic RFC-4122-shaped identifier (version 4 layout, but derived from the seed). */
   uuid(): string;
+  /** Record that this namespace created a resource, so teardown can account for it. */
+  lease(kind: string, id: string): SyntheticLease;
+  /** Every lease currently held, in creation order. A copy; callers cannot mutate the ledger. */
+  leases(): readonly SyntheticLease[];
+  /** Release one held lease by id. Returns true when it was held. */
+  release(id: string): boolean;
+  /** Release every held lease. Returns how many were released. */
+  releaseAll(): number;
 }
 
 /**
@@ -91,6 +115,7 @@ export function createSyntheticFactory(options: FactoryOptions): SyntheticFactor
   const namespace = slug(options.namespace ?? options.seed);
   const random = createRandomGenerator(hashSeed(`${options.seed}::${namespace}`));
   let sequence = 0;
+  const ledger: SyntheticLease[] = [];
 
   const nextSequence = (): number => {
     sequence += 1;
@@ -98,6 +123,8 @@ export function createSyntheticFactory(options: FactoryOptions): SyntheticFactor
   };
 
   return {
+    namespace,
+
     id(prefix: string): string {
       const safePrefix = slug(prefix) === '' ? 'id' : slug(prefix);
       return `${safePrefix}-${namespace}-${String(nextSequence()).padStart(4, '0')}`;
@@ -133,6 +160,31 @@ export function createSyntheticFactory(options: FactoryOptions): SyntheticFactor
       const hex = (): string => Math.floor(random() * 16).toString(16);
       const run = (length: number): string => Array.from({ length }, hex).join('');
       return `${run(8)}-${run(4)}-4${run(3)}-${['8', '9', 'a', 'b'][Math.floor(random() * 4)] ?? '8'}${run(3)}-${run(12)}`;
+    },
+
+    lease(kind: string, id: string): SyntheticLease {
+      const held = ledger.find((entry) => entry.id === id);
+      if (held !== undefined) return held;
+      const syntheticLease: SyntheticLease = { owner: namespace, kind, id };
+      ledger.push(syntheticLease);
+      return syntheticLease;
+    },
+
+    leases(): readonly SyntheticLease[] {
+      return [...ledger];
+    },
+
+    release(id: string): boolean {
+      const index = ledger.findIndex((entry) => entry.id === id);
+      if (index === -1) return false;
+      ledger.splice(index, 1);
+      return true;
+    },
+
+    releaseAll(): number {
+      const released = ledger.length;
+      ledger.length = 0;
+      return released;
     },
   };
 }

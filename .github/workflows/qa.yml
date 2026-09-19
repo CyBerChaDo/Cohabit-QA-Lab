@@ -3,7 +3,7 @@
 # WHAT THIS RUNS
 #
 # The same pipeline a developer runs locally, composed from the `ci` npm script:
-#   ci:static  typecheck + catalog verification (fast, no browsers)
+#   ci:static  typecheck + catalog verification + dependency audit (fast, no browsers)
 #   ci:gate    record browser launch verdicts, then the policy gate (preflight)
 #   qa:all     the full suite across every enabled project
 #
@@ -90,6 +90,7 @@ jobs:
 
       - name: Typecheck and verify the catalog
         run: npm run ci:static
+
 
       # Records launch verdicts for every browser and fails if one cannot start. Must run before the
       # suite so that the matrix is checked against a verdict from *this* environment.

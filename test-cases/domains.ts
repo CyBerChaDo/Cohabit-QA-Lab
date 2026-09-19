@@ -30,6 +30,9 @@ export const DOMAINS: readonly DomainDefinition[] = [
   { code: 'API', title: 'API contracts', intent: 'HTTP/API-level verification of behaviour and authorization.' },
   { code: 'DATA', title: 'Test data', intent: 'Deterministic synthetic data generation and isolation.' },
   { code: 'HEALTH', title: 'Read-only environment health', intent: 'Reachability and hygiene checks for any environment, including a production-ready read-only health suite.' },
+  { code: 'NETW', title: 'Network resilience', intent: 'Network behaviour under conditioned and degraded links, including the QA Lab\u2019s own conditioning harness.' },
+  { code: 'OPS', title: 'Operations', intent: 'Run, trend, evidence-export and recovery operations of the QA Lab itself.' },
+  { code: 'VISUAL', title: 'Visual regression', intent: 'Pixel-level layout stability across pages and viewports.' },
 ];
 
 export const DOMAIN_CODES: readonly string[] = DOMAINS.map((domain) => domain.code);

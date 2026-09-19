@@ -169,18 +169,23 @@ function executionHostsFor(browser: BrowserName): readonly ExecutionHost[] {
  *
  * Why it differs by host:
  *
- *  - **local** — chromium desktop only. It is the one combination whose availability has been
- *    *established* here (Phase 0: launch 1032 ms, 9/9 repeat runs green). Firefox and WebKit need 84
- *    and 267 additional system packages on this machine, which ADR-0001 assigns to the CI host.
- *  - **ci** — all three browsers at the desktop profile. A Linux x64 runner supports them natively
- *    with `playwright install --with-deps`, and CI records its own launch verdicts before the suite
- *    runs, satisfying the ADR's condition that a browser is enabled only where a verdict exists.
+ *  - **local** — the full chromium viewport matrix (Phase 3, decision 6): all seven viewport
+ *    profiles under chromium. The desktop profile was established in Phase 0; the other profiles
+ *    are viewport-only and need no new browser, whose availability ADR-0001 reserved for CI.
+ *    Firefox and WebKit still need 84 and 267 additional system packages on this machine, so those
+ *    browsers stay assigned to the CI host.
+ *  - **ci** — chromium, Firefox and WebKit at the desktop profile. A Linux x64 runner supports them
+ *    natively with `playwright install --with-deps`, and CI records its own launch verdicts before
+ *    the suite runs, satisfying the ADR's condition that a browser is enabled only where a verdict
+ *    exists.
  *
- * Viewport expansion is a Phase 3 concern and is deliberately host-independent: neither host has
- * earned the viewport matrix yet, and the smoke suite has not established the stability to justify it.
+ * Viewport projects are scoped to responsive-only specs (see playwright.config.ts), so enabling the
+ * matrix multiplies the full suite by nothing: `qa:all` stays bounded while layout behaviour is
+ * pinned across every profile. CI stays at the desktop reference; extending the viewport matrix to
+ * the CI host is a separate, later decision.
  */
 const ENABLED_PROJECT_NAMES_BY_HOST: Readonly<Record<ExecutionHost, readonly string[]>> = {
-  local: [projectName('chromium', 'desktop')],
+  local: VIEWPORT_PROFILE_NAMES.map((profile) => projectName('chromium', profile)),
   ci: [projectName('chromium', 'desktop'), projectName('firefox', 'desktop'), projectName('webkit', 'desktop')],
 };
 
@@ -203,7 +208,7 @@ export function disabledReasonFor(project: ProjectDefinition, host: ExecutionHos
       `${packages === undefined ? '' : `; ${packages} extra system packages would be needed here`}`
     );
   }
-  return 'viewport expansion is scheduled for Phase 3, once functional smoke coverage is stable';
+  return 'the viewport matrix is enabled for local chromium only (Phase 3, decision 6); on this host only the desktop reference is enabled';
 }
 
 export function buildProjectMatrix(): ProjectDefinition[] {

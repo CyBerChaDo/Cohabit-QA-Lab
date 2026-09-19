@@ -10,6 +10,10 @@ import { dataCases } from './catalog/data.ts';
 import { a11yCases } from './catalog/a11y.ts';
 import { respCases } from './catalog/resp.ts';
 import { healthCases } from './catalog/health.ts';
+import { networkCases } from './catalog/network.ts';
+import { visualCases } from './catalog/visual.ts';
+import { operationsCases } from './catalog/operations.ts';
+import { cohabitCases } from './catalog/cohabit.ts';
 import { isAutomated, type TestCaseDefinition } from './types.ts';
 
 export const TEST_CATALOG: readonly TestCaseDefinition[] = [
@@ -18,6 +22,10 @@ export const TEST_CATALOG: readonly TestCaseDefinition[] = [
   ...a11yCases,
   ...respCases,
   ...healthCases,
+  ...networkCases,
+  ...visualCases,
+  ...operationsCases,
+  ...cohabitCases,
 ];
 
 export function findTestCase(id: string): TestCaseDefinition | null {

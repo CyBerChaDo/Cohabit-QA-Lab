@@ -1,0 +1,32 @@
+<!doctype html>
+<!--
+  QA Lab dual-heading harness page.
+
+  HARNESS FURNITURE, not Cohabit. Where degenerate.html is a blank stub, this page is deliberately
+  healthy in every respect EXCEPT ONE: it renders two level-1 headings where the health probe
+  expects exactly one. That isolation is the point — it is the same pattern as unhealthy.html — so
+  any finding either probe reports on this page must come from the heading rule, which proves the
+  "more than one" branch of the single-h1 assertion without the blank-stub findings masking it.
+
+  Planted defect (static and deterministic):
+    1. two level-1 headings (the health contract expects exactly one).
+
+  Nothing here imitates Cohabit's UI, and no external host is ever contacted.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QA Lab dual-heading page</title>
+  </head>
+  <body>
+    <main>
+      <h1>QA Lab dual-heading page</h1>
+      <section>
+        <h1>A second level-1 heading on purpose</h1>
+        <p>Only the heading count is wrong on this page; every other health assertion holds.</p>
+      </section>
+      <button type="button" id="fine-control">A control that works</button>
+    </main>
+  </body>
+</html>

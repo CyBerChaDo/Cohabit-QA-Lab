@@ -1,0 +1,31 @@
+<!doctype html>
+<!--
+  QA Lab late-title harness page.
+
+  HARNESS FURNITURE, not Cohabit. Structurally healthy in every respect HEALTH-001 checks —
+  exactly one level-1 heading, a main landmark, an interactive control — except that its document
+  title is empty until a script assigns it roughly 300ms after load. This is the client-rendered
+  shape the bounded title settle must tolerate: a probe that read the title at navigation time
+  would confuse a late-assigned title with a blank stub.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title></title>
+  </head>
+  <body>
+    <main>
+      <h1>QA Lab late-title page</h1>
+      <p>A structurally healthy page whose title is assigned shortly after load.</p>
+      <button type="button">A control that works</button>
+    </main>
+    <script>
+      window.addEventListener('load', () => {
+        setTimeout(() => {
+          document.title = 'QA Lab late title';
+        }, 300);
+      });
+    </script>
+  </body>
+</html>

@@ -75,4 +75,37 @@ export const dataCases: readonly TestCaseDefinition[] = [
     notes:
       'DATA-001 pins the factory; this pins the layer above it that specs literally depend on, making dataRequirements executable rather than decorative.',
   },
+
+  {
+    id: 'DATA-003',
+    title: 'Synthetic data ownership is leased, torn down, and verified empty after teardown',
+    feature: 'DATA',
+    category: 'smoke',
+    priority: 'P2',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: ['None. Pure dataset logic; no browser, server or external data source.'],
+    dataRequirements: ['Generated in-memory from a run seed and worker index; nothing is persisted.'],
+    steps: [
+      'Assert a leased resource records its owner namespace, kind and id, and that user() leases automatically.',
+      'Assert leasing the same id twice is idempotent rather than double-counted.',
+      'Assert releasing one lease removes only that lease and releaseAll clears the ledger and reports the count.',
+      'Assert teardown releases everything the dataset created and reports zero remaining, and is idempotent.',
+      'Assert a reproduced dataset replays the same sequence and that separate datasets never share ownership.',
+    ],
+    expected:
+      'Whatever a spec generates is owned by its dataset and provably released after the test: ownership is metadata, teardown discharges it, and the fixture fails if anything is left behind, so synthetic resources cannot silently accumulate.',
+    tags: ['smoke', 'data', 'read-only', 'ownership', 'teardown'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/DATA-003.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'The Lab owns only synthetic data, so teardown is bookkeeping plus verification rather than a destructive operation. The qaDataset fixture runs teardown after every test and fails if any lease remains.',
+  },
 ];

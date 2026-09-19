@@ -86,6 +86,24 @@ function main(): void {
   );
   lines.push(...table('by risk class', riskRows));
 
+  const priorityRows: [string, string, string][] = (['P1', 'P2', 'P3', 'P4'] as const).map(
+    (priority): [string, string, string] => [
+      priority,
+      String(live.filter((entry) => entry.priority === priority).length),
+      '',
+    ],
+  );
+  lines.push(...table('by priority', priorityRows));
+
+  const severityRows: [string, string, string][] = (['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'] as const).map(
+    (severity): [string, string, string] => [
+      severity,
+      String(live.filter((entry) => entry.severity === severity).length),
+      '',
+    ],
+  );
+  lines.push(...table('by severity', severityRows));
+
   const unfinished = live.filter((entry) => !isAutomated(entry));
   lines.push('', `not yet automated (${unfinished.length}):`);
   if (unfinished.length === 0) {

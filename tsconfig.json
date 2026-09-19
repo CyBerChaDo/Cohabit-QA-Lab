@@ -32,6 +32,7 @@
     "tests/**/*.ts",
     "reporting/**/*.ts",
     "scripts/**/*.ts",
+    "dashboard/**/*.ts",
     "helpers/**/*.ts",
     "playwright.config.ts"
   ],

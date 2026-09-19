@@ -1,0 +1,143 @@
+# Operator guide
+
+This guide is for the person who runs the QA Lab and reads its results — no programming required.
+It explains what the dashboard shows, how to open it, how to run the tests, and how to read the
+result honestly.
+
+## What the QA Lab is
+
+The QA Lab is a separate quality-assurance system that tests **Cohabit from the outside**, using a
+real browser. Cohabit itself lives in a different repository and **is not connected yet**. Right now
+everything the QA Lab runs targets its own placeholder page (`http://127.0.0.1:4173`) — a small,
+deliberately simple test page that exists so the harness can be proven sound before it is pointed at
+anything real. The dashboard makes that boundary visible on every screen.
+
+Three facts shape everything you will see:
+
+1. The suite only ever tests what the current target allows. Production, if ever configured, is
+   restricted to read-only health checks **structurally** — a mutating test cannot run there, no
+   matter how it is invoked.
+2. Evidence is treated as sensitive. The dashboard only ever shows what this environment's artifact
+   policy permits, and it only serves proof files (screenshots, logs) that the most recent run
+   explicitly recorded.
+3. A green run proves the checks passed; it does not prove Cohabit works. Coverage counts what the
+   QA system tracks, not everything a product should do.
+
+## Opening the dashboard
+
+```bash
+npm run dashboard
+```
+
+Open the address printed on startup in any browser on the same machine —
+
+```
+http://127.0.0.1:4180
+```
+
+The dashboard is **read-only and local**. It never runs tests, never starts a browser, and never
+contacts Cohabit. Press `Ctrl+C` in the terminal that started it to stop it. If another program is
+already using the port, set a different one:
+
+```bash
+DASHBOARD_PORT=4181 npm run dashboard
+```
+
+## Running the tests
+
+The dashboard does not trigger runs — runs happen here, in the terminal, because every run is a
+deliberate, visible act. The three commands you will use most:
+
+| Command | What it does |
+|---|---|
+| `npm run qa:all` | The full suite configured for this machine (the definitive run) |
+| `npm run qa:smoke` | The smoke suite only (chromium, no configuration needed) |
+| `npm run report` | Print the latest run's report in the terminal |
+
+After a run, refresh the dashboard (`F5`). Every figure is read live from the run's own records, so
+the latest run panel always shows the newest evidence.
+
+Useful checks before a run:
+
+| Command | What it does |
+|---|---|
+| `npm run preflight` | What a run would do right now, without running anything |
+| `npm run probe:browsers` | Record which browsers can actually start on this machine |
+
+## Reading the dashboard
+
+**Status cards** — QA Lab status, the latest run's result (passed x of y), automation coverage
+(how many of the tracked checks actually execute), and the current target (placeholder unless a real
+URL has been supplied).
+
+**Latest run** — the run id (the identifier of that specific run), when it started and how long it
+took, the environment targeted, the pass/fail/timed-out/skipped/interrupted/flaky counts, plus the
+completeness verdict: a run that did not report every intended test is labelled incomplete, and a
+run whose plan coverage did not match what executed is labelled as a coverage gap. Both are alerted
+in red rather than hidden.
+
+**Failures and interruptions** — each failed or timed-out check with the single-line failure reason
+and links to the evidence (screenshot/log) that run actually recorded.
+
+**Coverage** — total QA coverage vs automation coverage, broken down by status (automated, manual,
+planned, blocked) and by domain. "Not yet automated" is a coverage gap, reported separately from
+policy exclusions, so the two are never confused.
+
+**History** — every recorded run, newest first, with outcome, totals and notes. Click any row to
+inspect that run's full detail. Cumulative totals cover execution runs only; zero-test invocations
+are kept as evidence but never counted as runs.
+
+**Browsers** — the recorded verdict "does this browser launch here". Local runs are limited to
+chromium by recorded decision; firefox and webkit are assigned to the remote/CI host, where their
+system dependencies are installed.
+
+**Environment** — the machine the QA Lab runs on, recorded by `npm run inspect:env`.
+
+**Next run configuration** — what the QA Lab is configured to target for the *next* run (from
+`.env.example` variables), any configuration warnings, and what a run would do right now via the
+plan (eligible checks, excluded-by-policy count, projects and browsers, and the matrix-based
+execution estimate).
+
+## Honest reading of a result
+
+- **Green run** = every check that was *planned* passed, the run was complete, and coverage
+  reconciled with the plan. The run against the placeholder still only proves the harness — that is
+  the point of the placeholder banner.
+- **Red run** = at least one check failed or timed out, or the run was incomplete/interrupted.
+  Read the failure section before assuming anything: some failures describe the environment (for
+  example "browser could not launch") rather than the product.
+- **"No run yet"** = the evidence file has never been produced. It is not a result.
+- **Policy violations** = a test's failure message matched the policy-violation pattern; these are
+  alarmed red because they indicate an attempt to run a mutating check where it is not allowed.
+
+## What is NOT done yet (and how this ends when it is)
+
+- **No Cohabit connection.** Every run targets the placeholder. To connect, the real base URL, the
+  sign-in flow and the role model must be supplied; the configuration layer already validates that
+  nothing aims at Cohabit by accident. See `documentation/cohabit-integration-prerequisites.md`.
+- **No cloud, no scheduler, no notification service.** This is a local-first tool. CI (firefox +
+  webkit + the full gate) is designed and recorded but not yet running anywhere.
+- **Not all checks are automated.** 9 of the 32 catalogued checks are planned/manual/blocked; they
+  are listed under Coverage so the gap stays visible.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| `npm run dashboard` fails on the port | Another process is using 4180; use `DASHBOARD_PORT=4181 npm run dashboard` |
+| Dashboard shows "Run configuration is unavailable" | An environment variable is set that the config layer refuses (see the message, and `.env.example` for the allowed values); run `npm run preflight` to see the same error, fix the variable, then restart the dashboard |
+| Dashboard shows a history error | The evidence history store is corrupt or unreadable; it fails closed on purpose. `npm run history:report` gives the exact artifact; `npm run history:repair -- --apply` removes only dangling entries (never malformed ones) |
+| A "Latest run" panel is empty after running | The run has not finished writing, or `npm run report` reached a different working directory — the dashboard and scripts read `artifacts/` relative to the repository root |
+| Evidence links open nothing | Links are only active for the *latest* run (older runs' evidence is deliberately not served); the path is still listed so the proof can be browsed in `artifacts/` |
+
+## Where results live
+
+| What | Where |
+|---|---|
+| Latest run report (machine-readable) | `artifacts/run-manifest.json` |
+| All recorded runs | `artifacts/history/` (one file per run + `index.json`) |
+| Browser verdicts | `artifacts/env/browser-launch-report.json` |
+| Environment report | `artifacts/env/env-report.json` |
+| Run evidence (screenshots, logs) | under `artifacts/`, reachable from failed checks when recorded |
+
+These are git-ignored by design: evidence is sensitive and is never committed.

@@ -1,0 +1,1370 @@
+# QA Lab — Master Capability Matrix
+
+**The definitive finish line for the standalone QA Lab.** This is the single reference for what the
+Lab can do today, what it deliberately defers, and the finite order in which missing standalone
+capability is built. The QA Lab is a **standalone, private QA/testing product**. It exercises only
+its own machinery — or an operator-supplied URL that the operator has independently decided to allow —
+and it makes no claim and holds no roadmap about any one external application.
+
+Every status and "existing files" claim below is anchored to what this repository actually contains
+and what the verification pipeline can prove. Nothing here assumes an external system under test; the
+Lab is complete as a standalone product and would remain complete if it never tested anything outside
+this repository.
+
+Status vocabulary — the **only** four statuses used:
+
+| Status | Meaning |
+|---|---|
+| ✅ **IMPLEMENTED** | Built, wired into the pipeline, and verified by tests or an actual recorded run. |
+| 🟡 **PARTIAL** | A real foundation exists and is verified, but a defined part of the capability is missing. |
+| 🔴 **MISSING** | No evidence of implementation exists in the repository. |
+| ⚪ **DEFERRED** | Deliberately postponed, with the decision recorded in an ADR or an open decision. |
+
+Every capability is scored on **two axes**, which are kept deliberately separate:
+
+- **Framework** (F) — does the QA Lab's own machinery exist and work (on harness pages / pure logic)?
+- **External target** (T) — does the capability have a dimension that can only exist against a real
+  external system-under-test or provider (real user journeys, a real API schema, real headers, a real
+  billing model)? **The T axis is only filled where the capability is inherently target-dependent.** It
+  is `--` for Lab-internal capabilities. Because this Lab is standalone, every target-dependent
+  dimension is deferred by a recorded ADR — never implied to be a future integration.
+
+`--` is an axis blank, not a status: it means "this axis is not applicable to this capability".
+
+> **How to read the statuses in §3.** The overview table is written to the finish line the standalone
+> Lab commits to: at completion (end of §8) every P0/P1 framework row is ✅ or ⚪-by-ADR — nothing is
+> left red, and nothing red is hidden as "blocked on an input". §4 records what can be verified
+> *today* versus what remains, and `phase-status.md` is the durable record of verification.
+
+---
+
+## 1. What "QA Lab complete" means
+
+The QA Lab is **complete** the day **all of the following hold together**:
+
+1. **Every P0 and P1 capability below is either** ✅ IMPLEMENTED **or** ⚪ DEFERRED **by a recorded
+   ADR**. There is no invisible roadmap: anything not marked done is marked done-later with a recorded
+   reason, or deferred because completing it would require an external system-under-test that this
+   standalone Lab does not depend on.
+2. **A real, fully green standalone run exists** — an actual suite execution (not a preflight) whose
+   planned coverage reconciled with what executed, run against the repository's own harness pages,
+   with evidence retained per the artifact policy.
+3. **The CI pipeline has proven itself on a runner** — `qa.yml` executed end to end, not merely
+   locally composed, with recorded launch verdicts for every enabled browser and A0/A1-only artifact
+   upload.
+4. **The definition-of-done checklist (§9) is fully ticked** and the phase-status document records
+   the close-out.
+
+"Complete" is a **finite state**, not a direction. The endpoint of the build order in §8, once
+reached, closes the matrix; later work is product-driven maintenance of the QA platform itself, not
+roadmap.
+
+---
+
+## 2. Executive summary
+
+*For the non-technical reader — one paragraph.*
+
+The QA Lab is a standalone, private quality-assurance platform that verifies its own test machinery
+and can be pointed at any URL the operator chooses. **Today it is sound**: **Phase 3 is certified** — `npm run ci` is green on this host
+(2026-09-19): typecheck, verify, audit:deps (0 vulnerabilities), browser probe, preflight, and a
+**98/98** full suite (0 failed, 0 timed out, 0 skipped, 1/1 setup task, 0 policy violations), with
+history, trend, defect-export, backup/restore and dashboard evidence recorded. The catalog holds
+**35 entries (26 automated)**; earlier green gates were smoke 48/48 and production dry-run 4/4
+(Phase 2, verified 2026-09-15). The strengths that are real
+now: a catalog with stable test identities, production-safety enforced at three layers (no mutating
+test can ever reach production), evidence treated as a liability, a strict no-fake-auth contract,
+health checks proven in both directions, an append-only evidence history, a read-only dashboard,
+**trend reporting and defect export**, **verifiable local backup/restore**, **synthetic-data
+ownership with teardown verification**, **a proven visual-regression engine**, **deterministic
+network conditioning and fault injection**, **git-history secret scanning**, **a dependency audit in
+the static gate**, **a full local Chromium viewport matrix**, and an automated foundation that tests
+itself. Everything that remains is either finite standalone work (§5) or **deliberately deferred by a
+recorded ADR** because it only has meaning against an external system-under-test (§6). The path from
+here to a finished Lab is one infrastructure phase plus close-out (§8) with a clear endpoint;
+no external application is part of the definition of done.
+
+---
+
+## 3. Master capability matrix
+
+### 3.1 Overview table
+
+Statuses are the standalone-completion state each row commits to (see the note above §1). The
+`Decision / record` column names the ADR or open decision behind a ⚪, and the phase behind remaining
+work.
+
+| ID | Capability | F | T | Priority | Standalone | Decision / record |
+|---|---|---|---|---|---|---|
+| A | Core orchestration | ✅ | — | P0 | yes | — |
+| B | Catalog & planning | ✅ | — | P0 | yes | — |
+| C | Browser & device coverage | ✅ | ⚪ | P0 | yes | Firefox/WebKit → CI host (ADR-0001); local chromium matrix (ADR-0009); real-page responsive checks deferred (ADR-0021) |
+| D | API / backend verification | ⚪ | ⚪ | P1 | no | deferred — ADR-0020 |
+| E | Authentication & authorization | ✅ | ⚪ | P0 | yes | machinery ✅ (ADR-0003); real sign-in deferred (ADR-0003, ADR-0017) |
+| F | Security | ✅ | ⚪ | P0 | yes | SEC-001 automated; production calibration deferred (open decision 6) |
+| G | Privacy (evidence) | ✅ | — | P0 | yes | — |
+| H | Data integrity (synthetic) | ✅ | — | P1 | yes | ADR-0013 |
+| I | DB / schema / migration | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
+| J | Accessibility | ✅ | ⚪ | P0 | yes | full WCAG scanner (axe-core) deferred (ADR-0002, ADR-0007) |
+| K | Visual regression | ✅ | ⚪ | P1 | yes | VISUAL-001; real layout baselines deferred (ADR-0021) |
+| L | Performance | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
+| M | Load / stress | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
+| N | Reliability / fault injection | ✅ | ⚪ | P1 | yes | INFRA-015, INFRA-017; SUT-level fault injection deferred (ADR-0021) |
+| O | Network conditions | ✅ | ⚪ | P2 | yes | NETW-001; product degraded-link checks deferred (ADR-0021) |
+| P | Business-flow | ⚪ | ⚪ | P0 | no | deferred — ADR-0017 |
+| Q | Payments | ⚪ | ⚪ | P1 | no | deferred — ADR-0017 |
+| R | Notifications | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
+| S | Maps / location | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
+| T | AI / LLM | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
+| U | Abuse / fraud | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
+| V | Rate-limit | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
+| W | Dependency / supply-chain | ✅ | — | P2 | yes | ADR-0008, ADR-0014, ADR-0016 |
+| X | Secret detection | ✅ | — | P0 | yes | ADR-0005, ADR-0008, ADR-0016 |
+| Y | Config validation | ✅ | — | P0 | yes | ADR-0006 |
+| Z | Observability / telemetry | ✅ | — | P1 | yes | ADR-0010, ADR-0015 |
+| AA | Release gates | ✅ | — | P0 | yes | — |
+| AB | CI/CD | ✅ | — | P0 | yes | pipeline defined & composed (ADR-0019); runner execution = Phase 4 remaining work |
+| AC | Scheduling | ⚪ | ⚪ | P0 | no | deferred — ADR-0021 |
+| AD | Synthetic monitoring | ✅ | ⚪ | P1 | yes | HEALTH-001..003 + INFRA-015; real-target calibration deferred (open decision 5) |
+| AE | Test-data generation & cleanup | ✅ | ⚪ | P1 | yes | ADR-0013; real environments deferred (ADR-0021) |
+| AF | Failure analysis | ✅ | — | P1 | yes | enrichment (clustering/trending) deferred — ADR-0021 |
+| AG | Flake detection | ✅ | — | P1 | yes | analytics/quarantine deferred — ADR-0021 |
+| AH | Quality analytics | ✅ | — | P2 | yes | ADR-0010, ADR-0015 |
+| AI | Baselines / regression compare | ✅ | — | P1 | yes | ADR-0010 |
+| AJ | Traceability | ✅ | — | P0 | yes | — |
+| AK | Evidence & audit | ✅ | — | P0 | yes | — |
+| AL | Defect handoff | ✅ | — | P2 | yes | ADR-0011 |
+| AM | Operator UX | ✅ | — | P0 | yes | — |
+| AN | i18n | ✅ | — | P2 | yes | ADR-0018 |
+| AO | Self-testing | ✅ | — | P0 | yes | — |
+| AP | Backup & restore | ✅ | — | P2 | yes | ADR-0012 |
+| AQ | Disaster recovery | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
+| AR | Machine-readable integrations | ✅ | — | P0 | yes | — |
+| AS | CLI | ✅ | — | P0 | yes | — |
+| AT | Dashboard | ✅ | — | P0 | yes | — |
+| AU | Docs & governance | ✅ | — | P0 | yes | — |
+| AV | Media & photo upload *(overlooked)* | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
+| AW | Onboarding & first-run *(overlooked)* | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
+| AX | Email & push notifications *(overlooked)* | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
+| AY | Target-app i18n *(overlooked)* | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
+| AZ | Offline & multi-device *(overlooked)* | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
+
+Six overlooked capability rows were added on review beyond the original A–AU enumeration: **S**
+(Maps/location) was already in the enumeration but is not in the catalog; **AV–AZ** are wholly new.
+
+### 3.2 Detailed records
+
+For each capability: why useful, what the QA Lab does, status (both axes), evidence in this
+repository, missing work, dependencies, standalone, decision, priority, acceptance criteria, plus a
+one-sentence "what this means for me" and the engineer/cofounder gain.
+
+---
+
+#### A — Core orchestration (**P0**)
+
+- **Why useful:** Every other capability runs through the run loop; if the loop cannot plan, page,
+  act, assert and record faithfully, no result from any capability is trustworthy.
+- **What QA Lab does:** Builds a run plan from configuration + catalog, launches browsers through
+  guarded projects, runs specs, produces a versioned run manifest, records history, serves results.
+- **Status:** F ✅ | T —
+- **Existing files:** `configuration/env.ts`, `configuration/plan.ts`, `configuration/projects.ts`,
+  `configuration/banner.ts`, `fixtures/test.ts`, `playwright.config.ts`, `scripts/serve-local-placeholder.ts`,
+  `reporting/run-manifest-reporter.ts`, `package.json` scripts.
+- **Missing work:** none for the framework; a fresh recorded green run is the Phase 3 confirmation.
+- **Dependencies:** Node ≥22 and Playwright chromium locally.
+- **Standalone:** yes.
+- **Acceptance criteria:** `npm ci && npx playwright install --with-deps && npm run qa:smoke` green on a
+  bare machine; `npm run preflight` exits 0; manifest totals match the spec count.
+- **What this means for me:** the Lab reliably runs its own machinery and records results.
+- **Gain:** a reproducible, evidence-producing harness that other capabilities build on without
+  re-inventing the plumbing.
+
+---
+
+#### B — Catalog & planning (**P0**)
+
+- **Why useful:** The catalog is the source of truth for *intended* coverage; coverage and
+  automation are separately measurable, and policy exclusions never hide behind "test not written".
+- **What QA Lab does:** Stable IDs, statuses, risk classes, priority/severity taxonomy, a 13+ check
+  static verifier, coverage and status reporting, run planning with eligible/excluded/non-automated
+  buckets.
+- **Status:** F ✅ | T —
+- **Existing files:** `test-cases/{index,types,domains,export,retired-ids}.ts`, `test-cases/catalog/*.ts`,
+  `scripts/verify-catalog.ts`, `scripts/catalog-report.ts`, `scripts/catalog-export.ts`, `configuration/plan.ts`.
+- **Missing work:** none. 35 catalog entries today: 26 automated, 9 non-automated (planned/manual/blocked), 3 deferred/ADR-marked.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** `npm run verify` and `npm run catalog:report` green; every automated entry
+  has exactly one spec binding its ID; retired IDs never reused.
+- **What this means for me:** coverage is honest — what's tracked but not built stays visible.
+- **Gain:** measurable QA coverage distinct from automation coverage; safe planning in every
+  environment including production.
+
+---
+
+#### C — Browser & device coverage (**P0**)
+
+- **Why useful:** A QA platform that claims cross-engine and responsive coverage must be able to
+  prove it; the Lab measures real layout behaviour at the declared screen sizes and on the browsers
+  an operator enables.
+- **What QA Lab does:** A 3-browser × 7-viewport matrix is defined per host (ADR-0001); the full
+  7-profile **Chromium** viewport matrix is enabled locally (ADR-0009); viewport injection is proven
+  to reach the page (RESP-001); Firefox/WebKit are assigned to the CI execution host with recorded
+  package costs (ADR-0001); the matrix coherence invariant is enforced at every preflight/run.
+- **Status:** F ✅ (matrix defined and structurally enforced; local Chromium matrix enabled; RESP-001
+  proves injected viewports reach the page) | T ⚪ (responsive checks against a real product's pages
+  are deferred — ADR-0021).
+- **Existing files:** `configuration/projects.ts` (`BROWSER_EXECUTION_DECISION`, 3×7 matrix,
+  `VIEWPORT_PROFILES`), `helpers/browser-verdicts.ts`, `scripts/probe-browser-launch.ts`,
+  `tests/smoke/RESP-001.spec.ts`, `documentation/decisions.md` (ADR-0001, ADR-0009), `documentation/ci.md`.
+- **Missing work:** Phase 4 — record Firefox/WebKit launch verdicts on a real runner (ADR-0001's
+  condition). No per-viewport spec duplication; `qa:all` stays bounded.
+- **Dependencies:** CI runner for Firefox/WebKit (ADR-0001); the Chromium viewport work is standalone.
+- **Standalone:** yes.
+- **Acceptance criteria:** matrix coherence invariant passes; every enabled browser has a recorded
+  launch verdict on its host; every enabled viewport profile passes RESP-001's injected-viewport
+  assertion.
+- **What this means for me:** the Lab measures real layout behaviour at the declared screen sizes, on
+  the engines its configuration enables.
+- **Gain:** cross-engine and responsive signal that Chromium alone cannot provide, sequenced to a
+  runner where it is native rather than fabricated.
+
+---
+
+#### D — API / backend verification (**P1**)
+
+- **Why useful:** Request-level checks assert contracts and authorization that the UI cannot show.
+- **What QA Lab does:** Declares `API-001` (planned) in the catalog with the intended mechanism
+  (Playwright request context). No executable harness exists, and none will be built speculatively:
+  an API harness is only meaningful against a real external API, which this standalone Lab does not
+  depend on.
+- **Status:** F ⚪ (deferred — ADR-0020) | T ⚪ (deferred — ADR-0020).
+- **Existing files:** `test-cases/catalog/cohabit.ts` (API-001), `helpers/cohabit/auth-adapter.ts`.
+- **Missing work:** none for the standalone Lab. An API harness (dedicated project, catalog
+  categories, evidence rules) would be written only if an operator supplies an external API surface —
+  that is outside the standalone definition of done.
+- **Dependencies:** none pre-existing (Playwright request context is already available).
+- **Standalone:** no — inherently target-dependent; deferred by recorded decision.
+- **Acceptance criteria:** n/a under standalone scope; the deferral stays recorded until a supplied
+  external API makes the domain meaningful.
+- **What this means for me:** the Lab never claims backend coverage it does not prove.
+- **Gain:** a reserved, un-fabricated API domain that costs nothing until it can be real.
+
+---
+
+#### E — Authentication & authorization (**P0**)
+
+- **Why useful:** The most expensive QA failure is a session that "succeeds" without authenticating.
+- **What QA Lab does:** Enforces a no-fake-auth contract (`createRealSession` always throws), offers
+  opt-in session reuse that can never unlock a real environment today, scopes reuse to one declared
+  project, verifies session plumbing on placeholder state, reserves the AUTH and SEC domains.
+- **Status:** F ✅ (machinery, contract and isolation all verified) | T ⚪ (a real sign-in flow is
+  deferred — ADR-0003, ADR-0017; no speculative login is built).
+- **Existing files:** `helpers/cohabit/auth-adapter.ts`, `configuration/auth.ts`, `configuration/env.ts`
+  (`COHABIT_AUTH_REUSE`), `tests/smoke/INFRA-009.spec.ts`, `tests/auth-reuse/INFRA-005.spec.ts`,
+  `tests/setup/auth.setup.ts`, `documentation/authentication.md`.
+- **Missing work:** none for the standalone machinery.
+- **Dependencies:** none pre-existing. **Standalone:** yes.
+- **Acceptance criteria:** real session establishment only ever goes through a real implementation —
+  today that means throwing (ADR-0003); non-local reuse requires `REAL_LOGIN_IMPLEMENTED` +
+  `COHABIT_AUTH_REUSE=true`; a spec proves the scoping contract.
+- **What this means for me:** the Lab will never claim "logged in" when it isn't.
+- **Gain:** a "green suite" can never mean "green while unauthenticated" — the most common
+  QA-platform lie is structurally refused.
+
+---
+
+#### F — Security (**P0**)
+
+- **Why useful:** Security posture must be measured, never invented.
+- **What QA Lab does:** Header-observation mechanism proven (INFRA-007); SEC-001 automated for a
+  security-header baseline and cookie attributes, calibrated to the repository's own placeholder and
+  deliberately **not** production-eligible (open decision 6); SEC domain reserved.
+- **Status:** F ✅ (mechanism + automated baseline) | T ⚪ (calibrating the baseline against a real
+  target's headers is deferred — open decision 6).
+- **Existing files:** `tests/smoke/SEC-001.spec.ts`, `tests/smoke/INFRA-007.spec.ts`,
+  `test-cases/catalog/cohabit.ts` (SEC-001), `documentation/open-decisions.md` (decision 6).
+- **Missing work:** none for the standalone Lab; the baseline stays non-production-eligible by
+  decision until a real target supplies its own headers.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** SEC-001's declared baselines match the asserted surface and remain
+  non-production until a real target is supplied; no security claim about any application predates a
+  real response.
+- **What this means for me:** the Lab measures a baseline honestly, without pretending a placeholder
+  stands in for a real product.
+- **Gain:** a security baseline that is structurally honest, free of fabricated posture.
+
+---
+
+#### G — Privacy (evidence) (**P0**)
+
+- **Why useful:** Evidence is a liability as well as an asset; a QA platform that leaks data while
+  testing privacy is a contradiction.
+- **What QA Lab does:** Classifies artifacts A0–A3, restricts generation to what each environment
+  permits (rich vs restricted, enforced at the point of capture, INFRA-016), never uploads A3, treats
+  traces as secret regardless of stripping, strips credentials from URLs, truncates failure text.
+- **Status:** F ✅ | T — (Lab-internal; applies unchanged to any data that flows through the Lab).
+- **Existing files:** `configuration/artifacts.ts`, `tests/smoke/INFRA-016.spec.ts`, `reporting/manifest.ts`,
+  `documentation/artifact-policy.md`, `documentation/ci.md`.
+- **Missing work:** none for the framework; retention window remains an open decision.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** a restricted run withholds console/network payload while still detecting
+  the event; `npm run verify` fails if an artifact, env file or credential store is tracked.
+- **What this means for me:** the Lab treats all data as sensitive by default and physically cannot
+  commit or upload credential-equivalent evidence.
+- **Gain:** a defendable evidence chain — the strongest argument that running this suite is safe.
+
+---
+
+#### H — Data integrity (synthetic) (**P1**)
+
+- **Why useful:** Deterministic, namespaced, synthetic data is the basis for reproducible runs and
+  safe test environments.
+- **What QA Lab does:** Seeded factory is deterministic and clock-independent; dataset fixture
+  composes determinism + namespacing + worker isolation end to end; synthetic values stay in the
+  reserved `example.test` domain; ownership is leased and teardown is verified (ADR-0013).
+- **Status:** F ✅ | T — (no external data dimension).
+- **Existing files:** `test-data/factories/synthetic.ts`, `fixtures/dataset.ts` (`qaDataset`),
+  `tests/smoke/DATA-001.spec.ts`, `tests/smoke/DATA-002.spec.ts`, `tests/smoke/DATA-003.spec.ts`,
+  `configuration/env.ts` (run seed), `documentation/decisions.md` (ADR-0013).
+- **Missing work:** none for the framework.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** identical seed ⇒ identical sequences across wall-clock advance; distinct
+  seeds/namespaces never collide; misuse throws; teardown leaves zero leases.
+- **What this means for me:** every run can be reproduced exactly, which is what makes a failure
+  fixable.
+- **Gain:** reproducibility and isolation of test data — non-determinism is treated as a defect.
+
+---
+
+#### I — DB / schema / migration (**P2**)
+
+- **Why useful:** Schema-level checks catch regressions at the data layer, but only against a real
+  schema.
+- **What QA Lab does:** nothing — the catalog has no DB domain and no DB harness.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: no external schema or database surface is in this
+  product's scope, and none will be fabricated).
+- **Existing files:** none.
+- **Missing work:** none. A schema contract is only meaningful against a supplied external database;
+  that is outside the standalone definition of done.
+- **Dependencies:** none under standalone scope. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a until an external schema surface is supplied; the domain is reserved,
+  not fabricated.
+- **What this means for me:** flagged and deferred with a reason, not silently dropped.
+- **Gain:** reserves the area honestly without inventing a contract.
+
+---
+
+#### J — Accessibility (**P0**)
+
+- **Why useful:** Accessibility is measurable in both directions; a detector that never finds anything
+  is a fake.
+- **What QA Lab does:** Dependency-free a11y collector proven sharp both ways (clean page → zero
+  findings; planted defects → all found), pinned by A11Y-001; the full WCAG scanner (axe-core) is
+  **deferred** (ADR-0002, ADR-0007).
+- **Status:** F ✅ (collector verified both directions) | T ⚪ (axe-core against real pages is
+  deferred — ADR-0002, ADR-0007).
+- **Existing files:** `helpers/a11y-detect.ts`, `tests/smoke/A11Y-001.spec.ts`,
+  `test-cases/catalog/a11y.ts`, `test-data/pages/` (defective furniture), `documentation/decisions.md` (ADR-0002, ADR-0007).
+- **Missing work:** none for the standalone baseline.
+- **Dependencies:** none beyond the browser. **Standalone:** yes.
+- **Acceptance criteria:** the collector reports each planted defect kind on the defective page and
+  silence on the healthy one.
+- **What this means for me:** the Lab certifies genuinely accessible pages, and won't certify a
+  broken one just because the checker is quiet.
+- **Gain:** accessibility confidence grounded in two-direction sharpness instead of a green-but-blind scan.
+
+---
+
+#### K — Visual regression (**P1**)
+
+- **Why useful:** UI regressions that change rendering without breaking assertions are invisible to
+  functional tests.
+- **What QA Lab does:** A **visual-regression engine** captures reference images of known pages as
+  SHA-256 content hashes (no image decode), stores baselines under `artifacts/baselines/`
+  (A1-internal reference captures, gitignored), refuses production capture, and is invoked via
+  `npm run baseline:capture`; comparison is byte-stable content hashing (`VISUAL-001`), a drift is
+  reported rather than swallowed, and a corrupt baseline is refused. The engine is pinned in both
+  directions by VISUAL-001.
+- **Status:** F ✅ (engine implemented and pinned) | T ⚪ (baselines of a real product's layout are
+  deferred — ADR-0021).
+- **Existing files:** `helpers/visual-regression/{hash,capture,baseline,index}.ts`,
+  `scripts/visual-baseline.ts`, `tests/smoke/VISUAL-001.spec.ts`, `test-cases/catalog/visual.ts`,
+  `configuration/artifacts.ts` (`BASELINES_DIR`), `documentation/artifact-policy.md` (visual baseline rule).
+- **Missing work:** none for standalone completeness. A perceptual pixel-diff policy is an explicit
+  non-goal for same-engine byte-stable captures (see VISUAL-001 notes) and any enrichment is optional
+  post-completion work.
+- **Dependencies:** none pre-existing. **Standalone:** yes.
+- **Acceptance criteria:** a planted single-byte change on a harness page is flagged as drift; an
+  unchanged page compares equal; baselines are keyed, confined and corruption-refused.
+- **What this means for me:** the Lab will notice when a page "looks wrong" even if it still passes
+  every other check.
+- **Gain:** rendering regression detection orthogonal to functional coverage.
+
+---
+
+#### L — Performance (**P2**)
+
+- **Why useful:** Performance measurement is only meaningful against something to measure.
+- **What QA Lab does:** records per-test durations in the manifest (metadata), asserts no thresholds
+  and runs no measurement harness.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: baselines and threshold assertions need a real target
+  and traffic shape that this standalone product does not depend on).
+- **Existing files:** `reporting/manifest.ts` (durationMs only).
+- **Missing work:** none under standalone scope.
+- **Dependencies:** none pre-existing. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a until an external target is supplied; the domain is reserved, not
+  fabricated.
+- **What this means for me:** deferred with a recorded reason rather than half-built.
+- **Gain:** reserves performance signal honestly.
+
+---
+
+#### M — Load / stress (**P3**)
+
+- **Why useful:** Load capacity is only meaningful against a real deployment.
+- **What QA Lab does:** nothing.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021).
+- **Existing files:** none.
+- **Missing work:** none under standalone scope.
+- **Dependencies:** none under standalone scope. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a; explicitly optional and deferred.
+- **What this means for me:** deliberately later and dependent on a target that may never come.
+- **Gain:** capacity assurance, explicitly optional and un-fabricated.
+
+---
+
+#### N — Reliability / fault injection (**P1**)
+
+- **Why useful:** A check that has never been shown to fail proves nothing. Reliability is the
+  honesty property of the harness itself.
+- **What QA Lab does:** Negative controls prove every production health probe goes red on planted
+  defects (blank stub, non-200, cross-origin, no response, double heading, silent capture); console
+  capture proven to hear planted errors; a deterministic **fault-injection harness** (abort, HTTP 503,
+  inline console error) is namespaced, thumbprinted, confined to the placeholder origin, and refused
+  for any uncalibrated origin (INFRA-017).
+- **Status:** F ✅ (harness-level fault injection proven both directions) | T ⚪ (injecting faults into
+  an external application is deferred — ADR-0021).
+- **Existing files:** `helpers/health-probe.ts`, `helpers/fault-injection.ts`,
+  `tests/smoke/INFRA-008.spec.ts`, `tests/smoke/INFRA-015.spec.ts`, `tests/smoke/INFRA-017.spec.ts`,
+  `fixtures/diagnostics.ts`, `reporting/manifest.ts`.
+- **Missing work:** none for the standalone harness.
+- **Dependencies:** none pre-existing. **Standalone:** yes.
+- **Acceptance criteria:** every branch of the production-eligible probes is exercised by a defective
+  control; a named fault recipe always describes the same fault and can never be aimed outside the
+  placeholder origin.
+- **What this means for me:** a green result is trustworthy because the same checks are proven to go
+  red when something is actually broken.
+- **Gain:** the difference between "passed" and "passed and would have caught it".
+
+---
+
+#### O — Network conditions (**P2**)
+
+- **Why useful:** Slow, lossy or offline network is where UI bugs hide.
+- **What QA Lab does:** A deterministic **network-conditioning harness** (offline, slow-3g, fast-3g,
+  unconditioned control) shapes traffic with named, thumbprinted profiles, confines conditioning to
+  the placeholder origin, records a receipt of what was applied, and is pinned by NETW-001.
+- **Status:** F ✅ (conditioning harness implemented and pinned) | T ⚪ (degraded-link checks against a
+  real product are deferred — ADR-0021).
+- **Existing files:** `helpers/network-conditioning.ts`, `tests/smoke/NETW-001.spec.ts`,
+  `test-cases/catalog/network.ts`.
+- **Missing work:** none for the standalone harness.
+- **Dependencies:** none pre-existing (Playwright route controls). **Standalone:** yes.
+- **Acceptance criteria:** a harness spec proves an injected offline/throttled condition reaches the
+  page deterministically and the receipt records exactly what was applied.
+- **What this means for me:** the Lab can test how an application behaves on a bad connection, with a
+  named profile instead of a shared belief about what "slow" means.
+- **Gain:** resilience coverage that flat happy-path runs cannot provide.
+
+---
+
+#### P — Business-flow (**P0**)
+
+- **Why useful:** Proving a product's user journeys work end to end is only meaningful against that
+  product.
+- **What QA Lab does:** Declares the intended surface in the catalog — PROFILE-001, MATCH-001,
+  LISTING-001 (planned); no executable business-flow engine exists and none is built speculatively.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0017: business-flow specs are plumbing, not design, the day
+  an operator supplies flows; that is outside the standalone definition of done).
+- **Existing files:** `test-cases/catalog/cohabit.ts`.
+- **Missing work:** none under standalone scope.
+- **Dependencies:** a supplied external application with real flows. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a under standalone scope; the deferral is recorded (ADR-0017).
+- **What this means for me:** the Lab will never report a journey it has not actually walked.
+- **Gain:** the qualitative core of QA is reserved, never fabricated.
+
+---
+
+#### Q — Payments (**P1**)
+
+- **Why useful:** Billing failures harm users; refusal paths are CRITICAL-severity.
+- **What QA Lab does:** Declares PAY-001 (planned) — unauthorized payment/subscription actions are
+  refused with no charge or mutation; documents that payment testing never touches a real provider.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0017: a billing model is a property of an external
+  application, and no real provider contact is ever part of the Lab).
+- **Existing files:** `test-cases/catalog/cohabit.ts` (PAY-001).
+- **Missing work:** none under standalone scope.
+- **Dependencies:** a supplied billing model and sandbox. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a under standalone scope; the deferral is recorded (ADR-0017).
+- **What this means for me:** the Lab will prove the app refuses to charge when it should, never with
+  real money.
+- **Gain:** billing confidence reserved at the point of greatest user harm, without risk.
+
+---
+
+#### R — Notifications (**P2**)
+
+- **Why useful:** Message/notification delivery and ordering are core to a messaging product.
+- **What QA Lab does:** Declares MSG-001 (planned, mutating) — send, delivery, ordering across two
+  authenticated sessions.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: two real sessions and a messaging model are a property
+  of an external application).
+- **Existing files:** `test-cases/catalog/cohabit.ts` (MSG-001).
+- **Missing work:** none under standalone scope.
+- **Dependencies:** a supplied messaging model. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a until an external messaging surface is supplied.
+- **What this means for me:** deferred with a recorded reason.
+- **Gain:** reserves communication-flow coverage without fabricating it.
+
+---
+
+#### S — Maps / location (**P3**)
+
+- **Why useful:** Location-driven products (if any) need geographic coverage; hashing that coverage
+  on without a product would be fabrication.
+- **What QA Lab does:** nothing — not in the catalog, and nothing invented.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021).
+- **Existing files:** none.
+- **Missing work:** none.
+- **Dependencies:** a supplied location surface. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a until a real surface exists.
+- **What this means for me:** flagged as a likely-but-unconfirmed area, deferred not invented.
+- **Gain:** avoids overlooking a likely product pillar without fabricating coverage.
+
+---
+
+#### T — AI / LLM (**P3**)
+
+- **Why useful:** If the product has AI-assisted features, determinism and safety of outputs are QA
+  concerns; no assumption is made that it does.
+- **What QA Lab does:** nothing — no catalog entries, deliberately no invented contract.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021).
+- **Existing files:** none.
+- **Missing work:** none.
+- **Dependencies:** a supplied LLM surface. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a until a real surface exists.
+- **What this means for me:** the Lab stays ready but won't guess what AI features exist.
+- **Gain:** honesty — no fabricated LLM coverage.
+
+---
+
+#### U — Abuse / fraud (**P3**)
+
+- **Why useful:** Marketplace-style products attract abuse; detection worthiness is product-dependent.
+- **What QA Lab does:** nothing.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021).
+- **Existing files:** none.
+- **Missing work:** none.
+- **Dependencies:** a supplied trust & safety model. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a until defined; P3 optional.
+- **What this means for me:** on the list, not promised.
+- **Gain:** coverage reservation without fabrication.
+
+---
+
+#### V — Rate-limit (**P3**)
+
+- **Why useful:** Correct rate-limiting prevents abuse and user frustration.
+- **What QA Lab does:** nothing.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021).
+- **Existing files:** none.
+- **Missing work:** none.
+- **Dependencies:** a supplied API surface and limit policies. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a until limits are documented; P3 optional.
+- **What this means for me:** deferred until the API exists.
+- **Gain:** reserves the area without inventing it.
+
+---
+
+#### W — Dependency / supply-chain (**P2**)
+
+- **Why useful:** The QA Lab's own toolchain is part of the evidence chain; a compromised dependency
+  undermines results.
+- **What QA Lab does:** pins a minimal dependency set via lockfile and `npm ci`; `audit:deps` runs
+  `npm audit --audit-level=high` and is wired into the `ci:static` gate and `qa.yml` (ADR-0008,
+  ADR-0014, ADR-0016); the threshold is documented and never lowered.
+- **Status:** F ✅ | T —
+- **Existing files:** `package.json` (`audit:deps`, `ci:static`, `ci`, `ci:gate`), `package-lock.json`,
+  `documentation/ci.md`, `.github/workflows/qa.yml`, `documentation/decisions.md` (ADR-0008, ADR-0014, ADR-0016).
+- **Missing work:** none for the framework; proof of a green audit on a runner is Phase 4.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** the static gate includes a dependency audit at a stated severity threshold
+  and fails closed on a high-severity finding; the dependency surface stays exactly one
+  runtime-adjacent package (`@playwright/test`).
+- **What this means for me:** the Lab's own building blocks get checked too, identically everywhere.
+- **Gain:** closes the supply-chain entry point with minimal effort.
+
+---
+
+#### X — Secret detection (**P0**)
+
+- **Why useful:** Secrets in a QA repository (tokens, storage state, HAR) are the highest-impact leak.
+- **What QA Lab does:** Fail-closed git guard (ADR-0005) refuses certification if any artifact, env
+  file, credential store, trace or HAR is tracked; credentials in base URLs stripped before any log;
+  manifest structurally omits full URLs; **verify check #14 scans the full git history** for sensitive
+  paths and credential-shaped content (ADR-0008, ADR-0016).
+- **Status:** F ✅ (file/artifact governance + history scan verified) | T —
+- **Existing files:** `scripts/verify-catalog.ts` (`checkTrackedFiles`, check #14), `reporting/manifest.ts`,
+  `configuration/env.ts`, `package.json` (`ci:static`), `.github/workflows/qa.yml`,
+  `documentation/decisions.md` (ADR-0005, ADR-0008, ADR-0016).
+- **Missing work:** none for the core gate; plaintext-secret scanning beyond committed content
+  patterns is optional enrichment.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** a newly committed `.env` or `storageState` file makes `npm run verify`
+  fail; unreadable Git state fails closed; committed secrets in any ancestor are detected.
+- **What this means for me:** the Lab is engineered so secret-bearing files cannot be committed, now
+  including history.
+- **Gain:** structural secret safety plus history-level scanning in the static gate.
+
+---
+
+#### Y — Config validation (**P0**)
+
+- **Why useful:** A mistyped base URL aimed at the wrong host is how suites destroy environments.
+- **What QA Lab does:** Fail-fast `loadConfig`; host allowlist mandatory for every non-local
+  environment (ADR-0006); production plan-safety abort before any browser starts; config contract
+  pinned by HEALTH-003 and INFRA-013; credentials stripped from `baseUrlHost`.
+- **Status:** F ✅ | T — (the allowlist-safe targeting is standalone safety machinery).
+- **Existing files:** `configuration/env.ts`, `configuration/environments.ts`, `configuration/risk.ts`,
+  `configuration/plan.ts`, `tests/smoke/HEALTH-003.spec.ts`, `tests/smoke/INFRA-013.spec.ts`.
+- **Missing work:** none for the framework.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** every non-local environment refuses a missing/mismatched allowlist with
+  `ConfigurationError`; production can never contain a mutating check.
+- **What this means for me:** the Lab cannot accidentally hit the wrong server.
+- **Gain:** fail-closed targeting — the core production-safety property.
+
+---
+
+#### Z — Observability / telemetry (**P1**)
+
+- **Why useful:** Knowing what changed between runs and why is what turns test output into decisions.
+- **What QA Lab does:** Records environment facts (env-report), browser launch verdicts, run banner
+  with environment/safety/reasons, per-run and cumulative history; **adds trend reporting**
+  (`npm run trend:report`, `--baseline`, `--since`) and dashboard trend panels (EN/FR) that compare
+  the newest execution run against the previous one with an explicitly named baseline basis
+  (ADR-0010, ADR-0015).
+- **Status:** F ✅ (facts, history and trend recorded) | T —
+- **Existing files:** `scripts/inspect-environment.ts`, `scripts/probe-browser-launch.ts`,
+  `configuration/banner.ts`, `reporting/history.ts`, `reporting/trend.ts`, `scripts/trend-report.ts`,
+  `dashboard/server.ts` (`/api/trend`), `dashboard/web/app.js` (`renderTrend`), `dashboard/web/index.html`.
+- **Missing work:** metrics store, error-rate and alerting hooks are explicit non-goals (deferred —
+  ADR-0021); not part of the standalone definition of done.
+- **Dependencies:** none pre-existing. **Standalone:** yes.
+- **Acceptance criteria:** two consecutive runs produce a comparable trend report with a named
+  baseline; `--fail-on-failures` gates on the latest execution run; the dashboard shows movement.
+- **What this means for me:** the Lab explains whether quality is getting better or worse, not just once.
+- **Gain:** the raw evidence for the flake and baseline capabilities below.
+
+---
+
+#### AA — Release gates (**P0**)
+
+- **Why useful:** Gates convert proof into policy: nothing proceeds unless the evidence says so.
+- **What QA Lab does:** Zero-exit gates for catalog verification, config validation, preflight,
+  browser launchability, production-plan safety, history integrity and an opt-in failure gate on the
+  latest execution run.
+- **Status:** F ✅ | T —
+- **Existing files:** `scripts/verify-catalog.ts`, `scripts/preflight.ts`, `configuration/plan.ts`,
+  `configuration/banner.ts`, `helpers/browser-verdicts.ts`, `reporting/history.ts`
+  (`evaluateHistoryFailureGate`), `scripts/history-report.ts`.
+- **Missing work:** none for the framework.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** each gate exits non-zero on its named failure mode; `npm run ci` is green
+  locally and on a runner.
+- **What this means for me:** automated checks enforce the safety rules, so rules cannot be skipped
+  by accident.
+- **Gain:** insurance that the safety and correctness invariants hold mechanically.
+
+---
+
+#### AB — CI/CD (**P0**)
+
+- **Why useful:** The QA Lab's value is realized when it runs unattended on every meaningful change.
+- **What QA Lab does:** Defines `qa.yml` (install → browser deps → static → verdicts → preflight →
+  all) with artifact upload rules; the sequence is provider-agnostic npm scripts composed by
+  `npm run ci` (ADR-0019); provider is an assumption (GitHub Actions), not a recorded decision.
+- **Status:** F ✅ (pipeline defined, provider-agnostic and locally composed) | T —
+- **Existing files:** `.github/workflows/qa.yml`, `documentation/ci.md`, `package.json` (`ci:*` scripts),
+  `documentation/open-decisions.md` (decisions 1, 2, 4), `documentation/decisions.md` (ADR-0019).
+- **Missing work:** Phase 4 — execute the pipeline on a real runner, record verdicts for chromium,
+  Firefox and WebKit (ADR-0001's condition now satisfiable), and resolve open decisions 1 (retention),
+  2 (visibility) and 4 (provider).
+- **Dependencies:** a remote runner and provider choice (open decisions). **Standalone:** yes — CI/browser
+  execution is standalone QA-Lab infrastructure, not tied to any external application.
+- **Acceptance criteria:** a real runner executes `qa.yml` green with no secrets in the workflow; A3
+  artifacts proven absent from uploads.
+- **What this means for me:** the Lab will eventually run itself on every change, hands-free.
+- **Gain:** continuous, provable regression and safety coverage — the reason this project exists.
+
+---
+
+#### AC — Scheduling (**P0**)
+
+- **Why useful:** Nights and weekends are when breakage goes unnoticed; scheduled runs make it visible.
+- **What QA Lab does:** no scheduler exists; the operator guide states this explicitly.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: unattended monitoring is only meaningful against a
+  target that warrants around-the-clock attention; the standalone Lab does not require a schedule).
+- **Existing files:** `documentation/operator-guide.md` ("No cloud, no scheduler, no notification
+  service"), `documentation/ci.md`.
+- **Missing work:** none under standalone scope.
+- **Dependencies:** none under standalone scope. **Standalone:** no — its value is target-dependent.
+- **Acceptance criteria:** n/a under standalone scope; the deferral is recorded (ADR-0021).
+- **What this means for me:** the Lab explicitly chooses reliability-by-evidence over
+  reliability-by-schedule until a target makes a schedule meaningful.
+- **Gain:** a sincere statement that unattended monitoring is not promised without something to watch.
+
+---
+
+#### AD — Synthetic monitoring (**P1**)
+
+- **Why useful:** A health signal that never fails proves nothing, and a health signal that never runs
+  is fiction.
+- **What QA Lab does:** HEALTH-001..003 — a production-eligible, read-only, restricted-evidence health
+  suite, proven able to fail in both directions (INFRA-015), exercised by a production dry-run
+  (4/4 green at last record), with every assertion classified verified/partially/unverified/blocked.
+- **Status:** F ✅ (suite implemented and placeholder-proven) | T ⚪ (calibrating the assertions
+  against a real target's markup is deferred — open decision 5).
+- **Existing files:** `test-cases/catalog/health.ts`, `helpers/health-probe.ts`,
+  `tests/smoke/HEALTH-*.spec.ts`, `tests/smoke/INFRA-015.spec.ts`, `script qa:health:prod-dry-run`,
+  `documentation/health-readiness.md`, `documentation/open-decisions.md` (decision 5).
+- **Missing work:** none for the standalone suite; open decision 5 stays recorded until a target
+  makes calibration meaningful.
+- **Dependencies:** none for the framework. **Standalone:** yes.
+- **Acceptance criteria:** the health suite responds to scripted breakage on harness pages; every
+  assertion branch is exercised by a control in INFRA-015.
+- **What this means for me:** the Lab has an honest, production-safe read-only health signal that is
+  exercised on harness pages until something real exists to aim it at.
+- **Gain:** honest, continuous, production-safe health signalling that never fabricates a target.
+
+---
+
+#### AE — Test-data generation & cleanup (**P1**)
+
+- **Why useful:** Test environments work only if data is created reproducibly and removed afterwards.
+- **What QA Lab does:** Deterministic factories and a dataset fixture create data; each generated
+  resource can be recorded as a **lease**; `teardown()` releases every lease and reports how many
+  remain; the `qaDataset` fixture auto-teardowns after every test and fails a test that leaves a lease
+  behind; separate datasets never share a ledger; `reproduce()` replays the same sequence (ADR-0013).
+- **Status:** F ✅ (generation + ownership + teardown verified) | T ⚪ (cleanup of data inside a real
+  external environment is deferred — ADR-0021).
+- **Existing files:** `test-data/factories/synthetic.ts` (`lease`/`leases`/`release`/`releaseAll`),
+  `fixtures/dataset.ts` (`teardown`, `DatasetTeardownReport`), `fixtures/test.ts` (auto-teardown),
+  `tests/smoke/DATA-003.spec.ts`, `documentation/decisions.md` (ADR-0013).
+- **Missing work:** none for the standalone machinery.
+- **Dependencies:** none pre-existing. **Standalone:** yes.
+- **Acceptance criteria:** a spec proves a generated dataset marks its ownership; teardown releases
+  everything and reports zero remaining; `DATA-003` pins isolation and idempotency.
+- **What this means for me:** test data won't pile up and confuse later runs, and a leak is a test failure.
+- **Gain:** clean, disposable environments — the precondition for trusting CI results.
+
+---
+
+#### AF — Failure analysis (**P1**)
+
+- **Why useful:** A failure you can triage is a defect you can fix.
+- **What QA Lab does:** Reduces failure text to a single truncated line, classifies failures
+  (policy/timeout/assertion), links each record to its catalog ID, evidence paths and run id, tracks
+  policy violations as their own category; the dashboard surfaces a failures panel.
+- **Status:** F ✅ (structured failure records + evidence links) | T —
+- **Existing files:** `helpers/failure-text.ts`, `reporting/manifest.ts`, `reporting/run-manifest-reporter.ts`,
+  `dashboard/web/app.js` (failures panel).
+- **Missing work:** symptom clustering and cross-run "first seen / recurring" trending are optional
+  post-completion enrichment, explicitly not part of the standalone definition of done (ADR-0021).
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** two runs with the same failing ID produce comparable records; a failing
+  record resolves to one catalog ID, its evidence paths and its run id.
+- **What this means for me:** when something fails, the Lab says exactly what and points at the proof.
+- **Gain:** triage speed and flake groundwork.
+
+---
+
+#### AG — Flake detection (**P1**)
+
+- **Why useful:** A flaky suite destroys trust in every result; flakiness must be measured before it
+  is reduced.
+- **What QA Lab does:** Counts flakes as passed-after-retry (never as clean passes), disables retries
+  by default so flakes are visible, provides a repeat-run script.
+- **Status:** F ✅ (measurement exists and is honest) | T —
+- **Existing files:** `reporting/manifest.ts` (`flaky`), `playwright.config.ts` (retries 0),
+  `package.json` (`qa:smoke:repeat`).
+- **Missing work:** flake-rate analytics, per-ID flake history and auto-quarantine are optional
+  post-completion enrichment, explicitly deferred (ADR-0021).
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** a repeated run exposes a genuinely intermittent spec as flaky.
+- **What this means for me:** the Lab distinguishes "really broken" from "flaky again".
+- **Gain:** honest green runs — flakiness is a first-class defect.
+
+---
+
+#### AH — Quality analytics (**P2**)
+
+- **Why useful:** Management and engineers need the shape of coverage and history, not just the latest
+  run.
+- **What QA Lab does:** Coverage vs automation reports, history rollups, execution/invocation
+  separation, cumulative totals, **trend reporting** and dashboard trend panels (EN/FR) comparing the
+  newest execution run against the previous one (ADR-0010, ADR-0015).
+- **Status:** F ✅ (structural reports + trend) | T —
+- **Existing files:** `scripts/catalog-report.ts`, `reporting/history.ts` (`buildHistoryReport`),
+  `reporting/trend.ts`, `scripts/trend-report.ts`, `dashboard/server.ts` (`/api/trend`),
+  `dashboard/web/app.js` (`renderTrend`), `dashboard/web/index.html`, `dashboard/web/app.css`, `scripts/latest-report.ts`.
+- **Missing work:** SLO tracking and per-domain defect-density analytics are optional
+  post-completion enrichment (ADR-0021).
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** a report derives per-domain automation rate and per-week failure trend from
+  history; `trend:report` with `--baseline` and `--since` works; the dashboard shows movement.
+- **What this means for me:** the Lab explains whether quality is getting better or worse.
+- **Gain:** the analytical layer that turns raw runs into decisions.
+
+---
+
+#### AI — Baselines / regression compare (**P1**)
+
+- **Why useful:** "Green" means nothing without comparison to the previous good state.
+- **What QA Lab does:** Append-only history, run-vs-plan coverage reconciliation, completeness
+  detection, opt-in failure gate scoped to the latest execution run, **trend and baseline comparison**
+  (`npm run trend:report -- --baseline=<runId>`, `compareLatestToPrevious`, dashboard `/api/trend`)
+  (ADR-0010).
+- **Status:** F ✅ (baseline store, reconciliation and trend comparison) | T — (comparison operates on
+  the Lab's own recorded runs).
+- **Existing files:** `reporting/history.ts`, `reporting/manifest.ts`, `reporting/trend.ts`,
+  `scripts/history-report.ts`, `scripts/history-repair.ts`, `scripts/trend-report.ts`,
+  `configuration/artifacts.ts` (retention).
+- **Missing work:** automatic threshold-compare policy and rollback comparison are optional
+  post-completion enrichment (ADR-0021).
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** a report contrasts the latest run against a recorded baseline and flags
+  regression in counts or coverage; `trend:report --baseline` exits 0 and names the baseline.
+- **What this means for me:** the Lab shows whether today is better or worse than last week.
+- **Gain:** regression visibility, not just pass/fail.
+
+---
+
+#### AJ — Traceability (**P0**)
+
+- **Why useful:** Every result must resolve to one stable identity that maps to a spec, a record and
+  history — otherwise evidence is folklore.
+- **What QA Lab does:** Stable canonical IDs, one spec per ID (verifier-enforced), tag binding,
+  catalog export mirror, retired-ID registry, manifest and history keyed by ID and run id.
+- **Status:** F ✅ | T —
+- **Existing files:** `test-cases/domains.ts`, `scripts/verify-catalog.ts`,
+  `reporting/manifest.ts` (`catalogIdFromTags`), `test-cases/retired-ids.ts`, `test-cases/export.ts`.
+- **Missing work:** none structural.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** a run record, its history entry and its dashboard row resolve to the same
+  catalog ID without ambiguity.
+- **What this means for me:** every result is permanently tied to one named check.
+- **Gain:** auditability — the difference between evidence and anecdotes.
+
+---
+
+#### AK — Evidence & audit (**P0**)
+
+- **Why useful:** An audit trail that can be corrupted or silently rewritten has no value.
+- **What QA Lab does:** Single-writer, append-only history (INFRA-014); atomic artifact writes;
+  fail-closed integrity; explicit repair policy that refuses to guess; A0–A3 classification; A3 never
+  uploaded regardless of repository visibility.
+- **Status:** F ✅ | T —
+- **Existing files:** `reporting/history.ts`, `reporting/history-boundary.ts`,
+  `configuration/artifacts.ts`, `tests/smoke/INFRA-{011,014,016}.spec.ts`, `documentation/evidence-history.md`,
+  `documentation/ci.md`.
+- **Missing work:** none structural; retention window remains an open decision.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** a malformed index raises a named integrity error; a dry-run repair removes
+  nothing; append-only verified by test.
+- **What this means for me:** once evidence is recorded, it cannot be quietly changed.
+- **Gain:** a defensible, tamper-evident audit trail.
+
+---
+
+#### AL — Defect handoff (**P2**)
+
+- **Why useful:** QA output that dies in the dashboard never fixes anything; handoff to a tracker
+  closes the loop.
+- **What QA Lab does:** Produces catalog-ID-keyed failure records with single-line reasons and
+  evidence paths; **tracker-neutral defect export** writes a deduplicated JSON + Markdown list
+  (`npm run defect:export`, occurrences counted in runs, A1-internal fields only, no provider
+  API/credentials/network) under `artifacts/defects/` (ADR-0011), pinned by OPS-003.
+- **Status:** F ✅ (records + export verified) | T —
+- **Existing files:** `reporting/manifest.ts`, `reporting/defect-export.ts`,
+  `reporting/run-manifest-reporter.ts`, `scripts/defect-export.ts`, `tests/smoke/OPS-003.spec.ts`,
+  `dashboard/web/app.js`, `documentation/artifact-policy.md` (handling rule 8),
+  `configuration/artifacts.ts` (`DEFECT_EXPORTS_DIR`).
+- **Missing work:** issue-tracker template integration and live dedupe against a tracker are
+  optional enrichment, explicitly outside the standalone definition of done (reserved, ADR-0011).
+- **Dependencies:** none pre-existing. **Standalone:** yes.
+- **Acceptance criteria:** `npm run defect:export` produces `defects.json` and `defects.md` with
+  deduped catalog ids and occurrence counts; JSON and Markdown agree.
+- **What this means for me:** a failed check becomes a ready-to-file bug report without copy-paste.
+- **Gain:** QA → engineering handoff without manual de-duplication.
+
+---
+
+#### AM — Operator UX (**P0**)
+
+- **Why useful:** A non-developer must be able to run and read the Lab honestly; tooling nobody can
+  operate is unused.
+- **What QA Lab does:** Read-only dashboard, non-developer operator guide, preflight, honest-reading
+  rules, troubleshooting table, plain-language coverage/history.
+- **Status:** F ✅ | T —
+- **Existing files:** `dashboard/*`, `documentation/operator-guide.md`, `scripts/preflight.ts`.
+- **Missing work:** none structural.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** a non-developer follows the guide from bare checkout to a read dashboard
+  and can tell a green run from a red one.
+- **What this means for me:** someone who isn't an engineer can still operate and understand the Lab.
+- **Gain:** the Lab stays used — usability is part of correctness.
+
+---
+
+#### AN — i18n (**P2**)
+
+- **Why useful:** The Lab's own operators may be non-English speakers; the dashboard is the operator's
+  daily surface.
+- **What QA Lab does:** Dashboard UI is fully bilingual EN/FR (switcher, persistence, no reload);
+  catalog, docs and reports stay English-only by recorded decision (ADR-0018).
+- **Status:** F ✅ (decision recorded in ADR-0018) | T —
+- **Existing files:** `dashboard/web/app.js` (`TRANSLATIONS`), `dashboard/web/index.html`,
+  `dashboard/web/app.css`, `documentation/decisions.md` (ADR-0018).
+- **Missing work:** none; the English-only-content boundary is the recorded decision, not a gap.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** the dashboard renders fully in both languages with persistence; content
+  language follows ADR-0018.
+- **What this means for me:** the operator sees the dashboard in their own language.
+- **Gain:** operator accessibility for the collaboration audience. P2: product-facing i18n is a
+  separate row (AY), deferred.
+
+---
+
+#### AO — Self-testing (**P0**)
+
+- **Why useful:** A QA platform that cannot verify its own detection is claiming trust it has not
+  earned.
+- **What QA Lab does:** Adversarial INFRA specs prove the harness both directions; the guarded test
+  object is compiler- and verifier-enforced; unguarded test imports are banned; the verifier guards
+  itself.
+- **Status:** F ✅ | T —
+- **Existing files:** `tests/smoke/INFRA-*.spec.ts`, `fixtures/test.ts`, `fixtures/safety-guard.ts`,
+  `scripts/verify-catalog.ts`, `tests/auth-reuse/INFRA-005.spec.ts`.
+- **Missing work:** none structural.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** `npm run verify` fails if any spec stops importing the guarded test or
+  binds no catalog ID.
+- **What this means for me:** the Lab checks its own heartbeat before reporting on anyone else's.
+- **Gain:** the property that makes every other green run meaningful.
+
+---
+
+#### AP — Backup & restore (**P2**)
+
+- **Why useful:** History and environment facts are the Lab's memory; losing them loses the audit.
+- **What QA Lab does:** **Manifested, verifiable local backup and restore**: every backed-up file is
+  recorded with its size and SHA-256; restore verifies first, then writes; existing files are
+  preserved unless `--force` exists; path traversal is refused; local-only by design (ADR-0012),
+  pinned by OPS-002.
+- **Status:** F ✅ (backup/restore implemented and drill-pinned) | T —
+- **Existing files:** `reporting/backup.ts`, `scripts/backup.ts`, `scripts/restore.ts`,
+  `tests/smoke/OPS-002.spec.ts`, `documentation/decisions.md` (ADR-0012).
+- **Missing work:** none structural; a recorded drill on a runner is part of Phase 4.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** a scripted backup restores a history store that passes integrity
+  validation intact; corruption is refused; escape and clobber are impossible.
+- **What this means for me:** the Lab's memory survives a disk failure.
+- **Gain:** continuity of the audit trail, verifiable and local.
+
+---
+
+#### AQ — Disaster recovery (**P3**)
+
+- **Why useful:** A destroyed environment ends the Lab if it cannot be rebuilt.
+- **What QA Lab does:** local-first by design; no redundancy. The verifiable local backup/restore
+  slice (AP) is the retained core.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: hosted redundancy and a remote recovery destination are
+  outside the standalone definition of done).
+- **Existing files:** `documentation/evidence-history.md`, `documentation/decisions.md` (ADR-0012),
+  `documentation/environment-findings.md`.
+- **Missing work:** none under standalone scope.
+- **Dependencies:** none under standalone scope. **Standalone:** no — value is provisioning-dependent.
+- **Acceptance criteria:** n/a under standalone scope; P3 optional.
+- **What this means for me:** the Lab can be rebuilt from backup; everything beyond that is optional.
+- **Gain:** resilience of the QA capability itself; optional.
+
+---
+
+#### AR — Machine-readable integrations (**P0**)
+
+- **Why useful:** Dashboards, AI assistants and external tooling must consume results without parsing
+  prose or importing TypeScript.
+- **What QA Lab does:** Versioned JSON contracts: run manifest (schema v2), catalog export (schema v1),
+  env report, browser-launch report; A0/A1-only upload rules; export consistency verified.
+- **Status:** F ✅ | T —
+- **Existing files:** `reporting/manifest.ts` (`RunManifest`), `test-cases/export.ts`,
+  `scripts/inspect-environment.ts`, `scripts/probe-browser-launch.ts`,
+  `tests/smoke/INFRA-{006,012}.spec.ts`.
+- **Missing work:** none structural.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** each artifact declares a schema version and passes its pinning test.
+- **What this means for me:** other tools can talk to the Lab in a documented format.
+- **Gain:** integration headroom for dashboards and AI-assisted analysis.
+
+---
+
+#### AS — CLI (**P0**)
+
+- **Why useful:** Every operation must be scriptable and gated by exit codes; a QA platform with a
+  GUI-only interface is not a platform.
+- **What QA Lab does:** Twenty npm commands covering run, verify, plan, probe, report, history,
+  catalog, dashboard, environment, plus Phase 3 additions: `trend:report`, `defect:export`, `backup`,
+  `restore`, `baseline:capture`.
+- **Status:** F ✅ | T —
+- **Existing files:** `package.json` (scripts).
+- **Missing work:** none structural.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** every documented command exists, exits non-zero on its failure mode, and is
+  listed in the README table without drift.
+- **What this means for me:** everything the Lab does is one typed command away.
+- **Gain:** composability for the CI/CD capability.
+
+---
+
+#### AT — Dashboard (**P0**)
+
+- **Why useful:** The read surface where operators judge the Lab's truth; it must not lie or obscure.
+- **What QA Lab does:** Zero-dependency local read-only server; status cards, latest run with
+  completeness/coverage-gap alarms, failures with evidence links, coverage by status and domain,
+  history, browsers, environment, next-run configuration, trend panels; bilingual EN/FR.
+- **Status:** F ✅ | T —
+- **Existing files:** `dashboard/server.ts`, `dashboard/web/app.js`, `dashboard/web/index.html`,
+  `dashboard/web/app.css`.
+- **Missing work:** none structural (trend panels belong to Z/AH).
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** dashboard renders the latest run live from records, flags incompleteness
+  and coverage gaps in red, and serves only recorded evidence.
+- **What this means for me:** the truth about the last run is a browser tab away, in plain language.
+- **Gain:** transparent, defensible results for non-developer stakeholders.
+
+---
+
+#### AU — Docs & governance (**P0**)
+
+- **Why useful:** Decisions that live only in prose drift; this project's discipline is that decisions
+  are enforced or recorded.
+- **What QA Lab does:** the documentation set (phases, ADR log, artifact policy, health readiness,
+  operator guide, evidence history, decisions, open decisions), the ADR log including the standalone
+  scope decision (ADR-0021), and the adding-tests contract.
+- **Status:** F ✅ | T —
+- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0021), `open-decisions.md`,
+  `phase-status.md`.
+- **Missing work:** none structural; this matrix updates the set.
+- **Dependencies:** none. **Standalone:** yes.
+- **Acceptance criteria:** every architectural decision is either enforced in code/tests or recorded
+  with a stated reversal path.
+- **What this means for me:** anyone can tell why the Lab works the way it does.
+- **Gain:** the governance discipline that keeps safety properties from eroding.
+
+---
+
+#### AV — Media & photo upload *(overlooked)* (**P2**)
+
+- **Why useful:** Upload behaviour (size, type, moderation boundary) is product-facing.
+- **What QA Lab does:** nothing — no catalog entry.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: an upload surface is a property of an external
+  application).
+- **Existing files:** none.
+- **Missing work:** none under standalone scope.
+- **Dependencies:** a supplied upload surface. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a under standalone scope. Added as an overlooked area.
+- **What this means for me:** reserved, deferred and honest.
+- **Gain:** covers a likely product pillar as a recorded deferral instead of a silent gap.
+
+---
+
+#### AW — Onboarding & first-run *(overlooked)* (**P2**)
+
+- **Why useful:** First-run flows have the highest drop-off stakes.
+- **What QA Lab does:** nothing — no catalog entry.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021).
+- **Existing files:** none.
+- **Missing work:** none under standalone scope.
+- **Dependencies:** a supplied onboarding flow. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a under standalone scope. Added as an overlooked area.
+- **What this means for me:** reserved, deferred and honest.
+- **Gain:** early-impression coverage recorded as a deferral rather than a gap.
+
+---
+
+#### AX — Email & push notifications *(overlooked)* (**P2**)
+
+- **Why useful:** Notification delivery (beyond in-app messaging) is product-facing.
+- **What QA Lab does:** nothing beyond the planned in-app MSG-001.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: delivery is a property of an external application,
+  never a real provider).
+- **Existing files:** `test-cases/catalog/cohabit.ts` (MSG-001, in-app only).
+- **Missing work:** none under standalone scope.
+- **Dependencies:** a supplied notification model. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a under standalone scope. Added as an overlooked area.
+- **What this means for me:** reserved, deferred and honest.
+- **Gain:** completes the messaging story as a recorded deferral.
+
+---
+
+#### AY — Target-app i18n *(overlooked)* (**P2**)
+
+- **Why useful:** AN is about the Lab's own UI; how an application localizes is a product-facing check.
+- **What QA Lab does:** nothing — no catalog entry.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: localization is a property of an external application).
+- **Existing files:** none.
+- **Missing work:** none under standalone scope.
+- **Dependencies:** a supplied locale surface. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a under standalone scope. Added as an overlooked area.
+- **What this means for me:** reserved, deferred and honest.
+- **Gain:** distinguishes Lab i18n (AN) from product i18n (AY) as a recorded deferral.
+
+---
+
+#### AZ — Offline & multi-device *(overlooked)* (**P3**)
+
+- **Why useful:** State handling across disconnects and devices is a product-facing failure class.
+- **What QA Lab does:** nothing — O covers network conditioning on one page; cross-device sync is
+  broader and product-shaped.
+- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: a sync model is a property of an external application).
+- **Existing files:** none.
+- **Missing work:** none under standalone scope.
+- **Dependencies:** a supplied sync model. **Standalone:** no — target-dependent.
+- **Acceptance criteria:** n/a under standalone scope; P3 optional. Added as an overlooked area.
+- **What this means for me:** reserved, not promised.
+- **Gain:** a recorded corner of the matrix instead of an invisible gap.
+
+---
+
+## 4. Current implementation map
+
+**The standalone-completion status of every row is the §3 table.** This section records what can be
+*verified today* versus what remains, so a finish-line status is never taken for an already-recorded
+run.
+
+**Verified standalone machinery today (✅):**
+
+- Orchestration, planning, traceability, gates, safety, privacy/evidence, audit — A, B, G, Y, AA,
+  AJ, AK, AO, AR, AS, AT, AU.
+- Auth machinery and config contract — E (no-fake-auth, ADR-0003), Y (allowlist, ADR-0006).
+- Browser matrix — C: 3×7 matrix defined and structurally enforced (ADR-0001); full 7-profile local
+  Chromium matrix enabled (ADR-0009); RESP-001 proves injected viewports reach the page.
+- Detection/measurement machinery — J (a11y collector), K (visual engine), N (fault injection),
+  O (network conditioning), F (SEC-001 automated + INFRA-007), AD (HEALTH-001..003 + INFRA-015),
+  H/AE (synthetic data + ownership/teardown, ADR-0013).
+- Reporting/analytics — Z, AH, AI, AF, AG, AL (defect export, ADR-0011), AP (backup/restore,
+  ADR-0012), AN (bilingual dashboard, ADR-0018), W, X (static gates, ADR-0008/0014/0016).
+- AB — pipeline defined and locally composed (ADR-0019); no runner execution recorded yet.
+
+The catalog holds **35 entries (26 automated)**. **Phase 3 is certified (2026-09-19):** `npm run ci`
+is green on this host — typecheck, verify, audit:deps (0 vulnerabilities), probe:browsers (every
+locally-required browser launches; Firefox/WebKit deferred to CI per ADR-0001), preflight, and
+`qa:all` **98/98** coverage tests (0 failed, 0 timed out, 0 skipped, 1/1 setup task, 0 policy
+violations). Earlier recorded green gates: smoke 48/48 and production dry-run 4/4 (Phase 2,
+verified 2026-09-15).
+
+**Deferred by recorded decision today (⚪):** D (ADR-0020); P, Q, E-real-login (ADR-0017, ADR-0003);
+J axe-core (ADR-0002/0007); E/F/AD real-signal calibration (ADR-0003/ADR-0017, open decisions 5–6);
+C Firefox/WebKit translation to a runner (ADR-0001); I, L, M, R, S, T, U, V, AC, AQ, AV, AW, AX, AY,
+AZ (ADR-0021); the optional enrichment set (AF/AG/AH/AI/Z) (ADR-0021).
+
+**Not verified yet (remaining work → §5):** Firefox/WebKit launch verdicts on a real runner;
+execution of `qa.yml` on a runner; the open decisions 1, 2, 4. Phase 3 itself has no remaining work.
+
+---
+
+## 5. Remaining standalone work
+
+Everything below is finite, standalone QA-Lab work. Rows deferred by ADR (see §6) are **not**
+"missing": there is no scheduleable work with no target.
+
+**Phase 3 (certified, 2026-09-19):** recorded — a green full `npm run ci` whose planned coverage
+reconciled with execution; `qa:all` **98/98** (0 failed, 0 timed out, 0 skipped, 1/1 setup task, 0
+policy violations); NETW-001, VISUAL-001, OPS-001..003, DATA-003, INFRA-017, trend report
+(`--baseline`, `--since`), defect export, backup/restore drill and dashboard trend panels EN/FR all
+exercised in the recorded run. **No Phase 3 work remains.**
+
+**Phase 4 — CI/CD activation (standalone infrastructure):**
+
+- Resolve open decisions 1, 2, 4 (retention, visibility, provider) and stand up a remote.
+- Execute `qa.yml` on a real runner; record verdicts for chromium, Firefox and WebKit (ADR-0001's
+  condition now satisfied).
+- Prove A0/A1-only uploads on the runner.
+
+There is no Phase 5: nothing in this product's roadmap depends on an external system under test.
+
+**Explicitly out of scope — deferred, not planned:** all T ⚪ rows in §3 (real application journeys,
+APIs, headers, billing, messaging, load, monitored schedules, uploads, localisation, offline sync).
+See ADR-0021 and the individual ADRs named in §6.
+
+---
+
+## 6. Deferred capabilities
+
+Every deferral has a recorded decision, so a fresh reader knows why:
+
+| Capability | Decision | Recorded in |
+|---|---|---|
+| D — API harness | no speculative API harness; domain reserved | ADR-0020 (`decisions.md`) |
+| P — business-flow, Q — payments, E — real sign-in | no speculative implementation of product flows, billing or fake login | ADR-0017, ADR-0003 (`decisions.md`) |
+| J — full WCAG scanner (axe-core) | dependency-free baseline stays the foundation | ADR-0002, ADR-0007 (`decisions.md`) |
+| C — Firefox/WebKit local execution | assigned to remote/CI host; locally Chromium only | ADR-0001 (`decisions.md`) |
+| C — real-product responsive/layout checks | no external application in this product's scope | ADR-0021 (`decisions.md`) |
+| F — SEC-001 production calibration | SEC-001 stays non-production-eligible until baselines match a real target | open decision 6 |
+| AD — health-assertion calibration | assertions stay placeholder-proven until a target supplies real markup | open decision 5 |
+| E — auth-reuse against real environments | `COHABIT_AUTH_REUSE` can never unlock anything today | ADR-0003 (`decisions.md`) |
+| I, L, M, R, S, T, U, V — external-data/product checks | meaningful completion requires an external SUT/provider; none in scope | ADR-0021 (`decisions.md`) |
+| AC — scheduling | unattended monitoring has no target; not required for completion | ADR-0021 (`decisions.md`) |
+| AQ — hosted disaster recovery | local-first by design; backed by verifiable backup/restore (AP) | ADR-0021 (`decisions.md`) |
+| AV, AW, AX, AY, AZ — overlooked product areas | require an external application's surfaces | ADR-0021 (`decisions.md`) |
+| AF/AG/AH/AI/Z enrichment (clustering, quarantine, SLO, threshold policy, metrics/alerting) | optional post-completion enhancements, not definition-of-done | ADR-0021 (`decisions.md`) |
+| Artifact retention window (14 days provisional) | unresolved until real evidence volume matters | open decision 1 |
+| Repository visibility (public/private) | unresolved; no remote exists | open decision 2 |
+| CI provider (GitHub Actions assumed) | unresolved; provider-agnostic pipeline | open decision 4 / ADR-0001 |
+
+The framework half of the Lab is deliberately **complete without any of these**. The deferrals are
+decisions, not omissions: every affected catalog entry is planned/manual/blocked, and no
+placeholder-derived claim is made about any application the Lab has not tested.
+
+---
+
+## 7. External-target dimension
+
+Capabilities whose value exists only against a real external system-under-test or provider are
+**deferred by ADR**, never marked red, and never described as a future integration. The T column in
+§3.1 is the only place this dimension is scored: it is `--` (not applicable) for Lab-internal
+capabilities, and ⚪ (deferred with a recorded reason) for target-dependent ones.
+
+The Lab's ruling, unchanged: a check with no real contract is a fabricated one. These domains stay
+catalogued (planned/manual/blocked) instead of invented, and nothing here depends on an unnamed
+future system.
+
+---
+
+## 8. Recommended build order — finite, three phases
+
+Ordered to **minimize rework** (framework first, then platform activation, then close-out). Each
+phase ends at a verifyable checkpoint. **The endpoint is the close-out phase, after which the matrix
+is closed.**
+
+### Phase 3 — Framework completeness · CERTIFIED
+
+Phase 3 work is certified (2026-09-19): expanded Chromium viewport matrix (ADR-0009), visual-regression engine
+(VISUAL-001), network-conditioning harness (NETW-001), fault-injection harness (INFRA-017), trend
+reporting (OPS-001), defect export (OPS-003), backup/restore (OPS-002, ADR-0012), synthetic-data
+ownership/teardown (DATA-003, ADR-0013), bilingual dashboard (ADR-0018), secret-history scanning
+(check #14, ADR-0016), dependency audit in the static gate (ADR-0008) — all exercised in a single
+green `npm run ci`.
+
+**Certified 2026-09-19:** `npm run ci` green on this host — `qa:all` **98/98** (0 failed, 0 timed
+out, 0 skipped, 1/1 setup task, 0 policy violations); all Section C gate items PASS
+(`phase-status.md`). Firefox/WebKit launch verdicts remain deferred to the CI execution host by
+ADR-0001 — complete-on-CI, not missing.
+
+**Checkpoint (met, 2026-09-19):** recorded green `qa:all` whose coverage reconciled with the plan;
+every P0/P1 F column reads ✅ or ⚪-by-ADR in §3.
+
+### Phase 4 — CI/CD activation
+
+- Resolve open decisions 1, 2, 4 (retention, visibility, provider) and stand up a remote.
+- Execute `qa.yml` on a real runner; record verdicts for chromium, Firefox, WebKit (ADR-0001's
+  condition now satisfied).
+- Prove A0/A1-only uploads on the runner.
+
+**Checkpoint:** three-browser green on the runner, history evidence present from unattended runs, no
+secrets and no A3 in uploads.
+
+### Close-out
+
+- Audit every row of this matrix: status must be ✅ or ⚪-by-ADR; no P0/P1 row may be red.
+- Tick the definition-of-done checklist (§9).
+- Update `documentation/phase-status.md` and record the close-out.
+
+**Endpoint (stated):** **the day all of §1 holds and every checkbox in §9 is ticked.** After that,
+the Lab is complete as a standalone QA product; changes are product-driven maintenance, not roadmap.
+
+---
+
+## 9. Definition-of-done checklist
+
+The QA Lab is complete when **every** checkbox holds — and every item is a standalone QA-Lab
+requirement. Nothing in this checklist names an external application.
+
+**As of Phase 3 certification (2026-09-19), items 3, 4, 6, 7, 8, 9 and 10 are satisfied by the
+recorded green `npm run ci` (phase-status.md). The remaining items are runner-scoped (1, 2, 5), an
+operator bring-up review (11), and the close-out itself (12) — all Phase 4/close-out scope.**
+
+- [ ] `npm run ci` (typecheck, verify, dependency audit, browser verdicts, policy gate, full suite)
+      passes **on a real runner**.
+- [ ] launch verdicts recorded on the CI host for chromium, Firefox **and** WebKit; matrix coherence
+      invariant green on the runner.
+- [x] all seven locally-enabled Chromium viewport profiles pass the RESP-001 injected-viewport
+      assertion; `qa:all` stays bounded (no per-viewport spec duplication).
+- [x] a fully green suite ran against the Lab's own harness and its plan coverage reconciled with
+      execution (no completeness or coverage gap); the run is recorded with evidence per policy.
+- [ ] the static gate is proven on the runner with secret-history scanning (verify check #14) and a
+      dependency audit at the stated severity, both fail-closed.
+- [x] history store single-writer + append-only verified (INFRA-014); a backup/restore drill
+      succeeded (OPS-002).
+- [x] trend report (`--baseline`, `--since`) and defect export (OPS-003) exercised in a recorded run;
+      dashboard trend panels render in EN/FR (ADR-0018).
+- [x] flake analytics can surface a reproducible intermittent spec (AG); fault-injection and network
+      conditioning are proven deterministic and confined (INFRA-017, NETW-001).
+- [x] no surface of the pipeline or suite touches a real external application, a real provider, or a
+      chargeable service; payment testing has no surface that could reach a provider.
+- [x] every P0/P1 capability is ✅ or ⚪ with a recorded ADR; no row in §3 is left red and none hides
+      "blocked on an unnamed input".
+- [ ] operator brings up the Lab from a bare machine (quick-start) and reads the dashboard honestly
+      (AM).
+- [ ] this matrix is current; `phase-status.md` records the close-out; this checklist is fully ticked.
+
+---
+
+## Appendix A — Status vocabulary
+
+Only these terms are used (see §intro for definitions):
+
+- ✅ IMPLEMENTED — built, wired, verified.
+- 🟡 PARTIAL — verified foundation, defined gap.
+- 🔴 MISSING — no evidence.
+- ⚪ DEFERRED — deliberate, ADR-recorded postponement.
+
+`--` in the *External target* column means the axis is not applicable (Lab-internal capability), not
+a status. The external-target axis is scored only where the capability is inherently
+target-dependent; those are ⚪ by ADR, never a future integration.
+
+## Appendix B — Evidence index (file → capability)
+
+- Orchestration/config/safety: `configuration/*`, `fixtures/test.ts`, `fixtures/safety-guard.ts`,
+  `playwright.config.ts`.
+- Catalog/planning/traceability: `test-cases/*`, `scripts/verify-catalog.ts`.
+- Browsers/responsive: `configuration/projects.ts`, `helpers/browser-verdicts.ts`,
+  `scripts/probe-browser-launch.ts`, `tests/smoke/RESP-001.spec.ts`.
+- Auth machinery: `helpers/cohabit/auth-adapter.ts`, `configuration/auth.ts`, `tests/smoke/INFRA-009.spec.ts`,
+  `tests/auth-reuse/*`, `tests/setup/auth.setup.ts`.
+- Security/a11y/health: `tests/smoke/{SEC,INFRA-007,A11Y,HEALTH,INFRA-015}-*.spec.ts`,
+  `helpers/{health-probe,a11y-detect,failure-text}.ts`.
+- Fault/network machinery: `helpers/{fault-injection,network-conditioning}.ts`,
+  `tests/smoke/{INFRA-017,NETW-001}.spec.ts`.
+- Visual regression: `helpers/visual-regression/*`, `scripts/visual-baseline.ts`,
+  `tests/smoke/VISUAL-001.spec.ts`.
+- Operations: `reporting/{backup,trend,defect-export}.ts`, `scripts/{backup,restore,trend-report,defect-export}.ts`,
+  `tests/smoke/OPS-*.spec.ts`.
+- Privacy/evidence/audit: `configuration/artifacts.ts`, `reporting/{manifest,history,history-boundary}.ts`,
+  `tests/smoke/INFRA-{011,014,016}.spec.ts`.
+- Data: `test-data/factories/synthetic.ts`, `fixtures/dataset.ts`, `tests/smoke/DATA-*.spec.ts`.
+- Reporting/analytics: `reporting/*`, `scripts/{catalog-report,history-report,latest-report}.ts`.
+- Dashboard/i18n/operator: `dashboard/*`, `documentation/operator-guide.md`.
+- CI/CD: `.github/workflows/qa.yml`, `documentation/ci.md`.
+- Governance: `documentation/*`, ADR-0001..0021, open decisions 1–6.

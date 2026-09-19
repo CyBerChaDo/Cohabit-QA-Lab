@@ -35,7 +35,8 @@ export type TestCategory =
   | 'performance'
   | 'reliability'
   | 'visual'
-  | 'exploratory';
+  | 'exploratory'
+  | 'network';
 
 /** Run cadence and urgency — deliberately independent of severity. */
 export type Priority = 'P1' | 'P2' | 'P3' | 'P4';

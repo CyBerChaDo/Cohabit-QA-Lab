@@ -32,6 +32,8 @@ browser storage.
 | **storageState** | **A3** | **session cookies, bearer tokens, refresh tokens — credential-equivalent** |
 | HAR / network bodies | A3 | request and response bodies, tokens, PII |
 | video | A3 | everything visible during the session, including authenticated screens |
+| visual baseline image (reference capture) | A1 | repository-owned harness page layout, viewport size, catalog subject/profile identifiers |
+| defect export (JSON / Markdown) | A1 | catalog IDs, truncated failure summaries, run IDs, environment host, occurrence counts |
 
 ## Policy per environment
 
@@ -54,6 +56,30 @@ benefit, because production is not where debugging happens.
 ever requests evidence an environment forbids, so the matrix above cannot silently drift from the
 code.
 
+## How the matrix is enforced, not just declared
+
+A coherent policy object is not the same as an enforced one. Two mechanisms close that gap, both in
+`reporting/evidence.ts` (pinned by `INFRA-016`):
+
+1. **Retention at the point of capture.** Console text, page-error messages, request URLs, request
+   failure detail and response status codes are withheld the moment they are captured whenever the
+   environment's policy forbids that class. The event is still counted, so detection is never
+traded away for retention — a production health check still fails on a console error, it just
+   cannot carry the error's text into a retained artifact. `fixtures/diagnostics.ts` is the only
+   channel through which a spec receives captured payload, and every spec must import
+   `fixtures/test.ts` (the catalog verifier enforces that), so there is no way round it.
+2. **Removal of evidence the policy forbids.** Playwright writes an `error-context.md` attachment —
+   a page/DOM snapshot, class A2 — for **every** failure regardless of the configured trace,
+   screenshot or video settings. A restricted run would therefore leave A2 evidence on disk and in
+   the failure-evidence upload path while claiming to produce text-only outcomes. Forbidden classes
+   are now deleted at the end of the run, confined to the artifacts root, and the summary names
+exactly what was deleted.
+
+A failed test's record in `run-manifest.json` carries the **artifacts-relative** paths of the
+evidence that actually exists (never absolute machine paths), and the run summary states explicitly
+when nothing was retained and which classes the environment collects, so missing evidence is visible
+rather than inferred from an empty list.
+
 ## Handling rules
 
 1. **Never commit artifacts.** `artifacts/`, `test-results/`, `playwright-report/`, `blob-report/`,
@@ -72,3 +98,14 @@ code.
 6. **Retention is explicit, not indefinite.** Artifact retention (how many runs, where stored, who
    may read them) is an open decision — see the architecture §G. Until it is decided, treat
    `artifacts/` as local and disposable.
+7. **Visual baselines are reference captures (A1), never failure evidence.** The visual-regression
+   engine stores a baseline image plus a metadata record under `artifacts/baselines/`, which is
+   gitignored like every other artifact, and a drift report cites only the two content hashes and the
+   viewport. Baselines are captured from repository-owned pages while Cohabit pages do not exist; the
+   engine takes an injectable store directory so tests use a temp directory and never write the
+   default store. A production environment is refused outright by `scripts/visual-baseline.ts`,
+   because screenshots are forbidden evidence there.
+8. **Defect exports are tracker-neutral summaries (A1), not evidence bundles.** `npm run defect:export`
+   writes a deduplicated defect list as JSON and Markdown under `artifacts/defects/`, derived only from
+   manifest fields (catalog id, truncated failure summary, run id, environment host). It carries no
+   evidence payloads, contacts no tracker and uses no credentials; attach it to an issue by hand.

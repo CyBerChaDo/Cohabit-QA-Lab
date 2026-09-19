@@ -16,6 +16,7 @@ import { getWorkerIndex, type QaWorker } from '../helpers/worker.ts';
 import { assertTestIsEligible, type GuardResult } from './safety-guard.ts';
 import { attachDiagnostics, type Diagnostics } from './diagnostics.ts';
 import { createQaDataset, type QaDataset } from './dataset.ts';
+import { retentionFor } from '../reporting/evidence.ts';
 
 /**
  * Resolves the catalog entry for a test. Pure and cheap, so the auto guard and the `qaCase`
@@ -65,11 +66,29 @@ export const test = base.extend<QaFixtures>({
   },
 
   diagnostics: async ({ page }, use) => {
-    await use(attachDiagnostics(page));
+    // Retention follows the resolved artifact policy, so no spec can retain captured payload that
+    // this environment forbids. See fixtures/diagnostics.ts.
+    await use(attachDiagnostics(page, retentionFor(qaConfig.artifactPolicy)));
   },
 
   qaDataset: async ({ qaWorker }, use) => {
-    await use(createQaDataset(qaConfig.runSeed, qaWorker.index));
+    const dataset = createQaDataset(qaConfig.runSeed, qaWorker.index);
+    let failed = false;
+    try {
+      await use(dataset);
+    } catch (error) {
+      // A failing test keeps its own error; teardown still runs, but must not mask it.
+      failed = true;
+      throw error;
+    } finally {
+      const report = dataset.teardown();
+      if (!failed && report.remaining > 0) {
+        throw new Error(
+          `qaDataset teardown left ${report.remaining} synthetic resource(s) owned by ${report.namespace}; ` +
+            'teardown must release everything it created',
+        );
+      }
+    }
   },
 });
 

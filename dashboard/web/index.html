@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Cohabit QA Lab — Dashboard</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+
+    <div class="banner-min-height" aria-hidden="false">
+      <div id="banner" class="banner banner-warn" role="status" hidden>
+        <span class="banner-glyph" aria-hidden="true">!</span>
+        <div class="banner-copy"></div>
+      </div>
+    </div>
+
+    <header class="site-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">QA</span>
+        <div class="brand-text">
+          <p class="brand-kicker" data-i18n="brand.kicker">Independent quality assurance</p>
+          <h1>Cohabit QA Lab</h1>
+          <p class="brand-sub" data-i18n="brand.sub">Tests Cohabit from the outside. The application under test lives in a separate repository.</p>
+        </div>
+      </div>
+      <div class="header-controls">
+        <div class="lang-switcher" id="lang-switcher" role="group" aria-label="Language / Langue">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">
+            <span class="lang-flag" aria-hidden="true">🇬🇧</span>
+            <span>EN</span>
+            <span class="lang-check" aria-hidden="true">✓</span>
+          </button>
+          <button type="button" class="lang-btn" data-lang="fr" aria-pressed="false">
+            <span class="lang-flag" aria-hidden="true">🇫🇷</span>
+            <span>FR</span>
+            <span class="lang-check" aria-hidden="true">✓</span>
+          </button>
+        </div>
+        <div id="top-status" class="status-pill" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <span data-i18n="status.loading">Loading status…</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <div id="loading" class="loading" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <span data-i18n="loading.text">Loading the QA Lab dashboard…</span>
+      </div>
+
+      <section class="section hero" aria-labelledby="h-overview">
+        <div class="section-head">
+          <h2 class="section-title" id="h-overview" data-i18n="sec.status.title">Status</h2>
+          <p class="section-desc" data-i18n="sec.status.desc">At a glance — is the QA Lab healthy, what ran last, how much is automated, and against what.</p>
+        </div>
+        <div id="overview" class="section-body"></div>
+      </section>
+
+      <div id="guidance" class="guidance-band" aria-live="polite"></div>
+
+      <section class="section" aria-labelledby="h-run">
+        <div class="section-head">
+          <h2 class="section-title" id="h-run" data-i18n="sec.run.title">Latest run</h2>
+          <p class="section-desc" data-i18n="sec.run.desc">The most recent suite execution, its result and recorded evidence.</p>
+        </div>
+        <div id="run" class="section-body"></div>
+      </section>
+
+      <section id="failures-wrap" class="section section-danger" aria-labelledby="h-failures" hidden>
+        <div class="section-head">
+          <h2 class="section-title" id="h-failures" data-i18n="sec.failures.title">Failures and interruptions</h2>
+          <p class="section-desc" data-i18n="sec.failures.desc">What needs attention from the latest run, with the evidence recorded for it.</p>
+        </div>
+        <div id="failures" class="section-body"></div>
+      </section>
+
+      <section id="tests-wrap" class="section" aria-labelledby="h-tests" hidden>
+        <div class="section-head">
+          <h2 class="section-title" id="h-tests" data-i18n="sec.tests.title">Run detail</h2>
+          <p id="tests-title" class="section-desc" data-i18n="tests.title">Every recorded entry of the selected run.</p>
+        </div>
+        <div id="tests" class="section-body"></div>
+      </section>
+
+      <section class="section" aria-labelledby="h-coverage">
+        <div class="section-head">
+          <h2 class="section-title" id="h-coverage" data-i18n="sec.coverage.title">Coverage</h2>
+          <p class="section-desc" data-i18n="sec.coverage.desc">How much of the tracked QA catalogue actually executes, and where the gaps are.</p>
+        </div>
+        <div id="coverage" class="section-body"></div>
+      </section>
+
+      <section class="section" aria-labelledby="h-history">
+        <div class="section-head">
+          <h2 class="section-title" id="h-history" data-i18n="sec.history.title">History</h2>
+          <p class="section-desc" data-i18n="sec.history.desc">Every recorded run, newest first. Select any row to inspect it.</p>
+        </div>
+        <div id="history" class="section-body"></div>
+      </section>
+
+      <section class="section" aria-labelledby="h-trend">
+        <div class="section-head">
+          <h2 class="section-title" id="h-trend" data-i18n="sec.trend.title">Trend</h2>
+          <p class="section-desc" data-i18n="sec.trend.desc">How the suite is moving run over run, and what changed since the previous execution run.</p>
+        </div>
+        <div id="trend" class="section-body"></div>
+      </section>
+
+      <section class="section section-quiet" aria-labelledby="h-browsers">
+        <div class="section-head">
+          <h2 class="section-title" id="h-browsers" data-i18n="sec.browsers.title">Browsers</h2>
+          <p class="section-desc" data-i18n="sec.browsers.desc">Which browsers can actually start on this machine, as measured by the probe.</p>
+        </div>
+        <div id="browsers" class="section-body"></div>
+      </section>
+
+      <section class="section section-quiet" aria-labelledby="h-environment">
+        <div class="section-head">
+          <h2 class="section-title" id="h-environment" data-i18n="sec.environment.title">Environment</h2>
+          <p class="section-desc" data-i18n="sec.environment.desc">The machine the QA Lab runs on, recorded by the environment report.</p>
+        </div>
+        <div id="environment" class="section-body"></div>
+      </section>
+
+      <section class="section section-quiet" aria-labelledby="h-config">
+        <div class="section-head">
+          <h2 class="section-title" id="h-config" data-i18n="sec.config.title">Next run configuration</h2>
+          <p class="section-desc" data-i18n="sec.config.desc">What the QA Lab is configured to target for the next run.</p>
+        </div>
+        <div id="config" class="section-body"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p id="footer-note"></p>
+      <p class="site-footer-meta"><span id="refreshed-at"></span></p>
+    </footer>
+
+    <noscript>
+      <div class="noscript" data-i18n="noscript">Enable JavaScript to view the QA Lab dashboard.</div>
+    </noscript>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

@@ -6,9 +6,15 @@
  * assertions that mean "the thing answered and is not a blank stub". Locally they run against the
  * repository's own placeholder page; once a real Cohabit URL is supplied the same assertions run
  * against it unchanged, and they make no claim about any Cohabit feature.
+ *
+ * The checks themselves live in helpers/health-probe.ts so they can be exercised in both
+ * directions: this spec is the positive control, and INFRA-015 is the negative control which proves
+ * the same code reports a degenerate document. A check that has never failed is an assumption, and
+ * this is the one check that will run against production.
  */
 
 import { test, expect } from '../../fixtures/test.ts';
+import { findDocumentHealthViolations } from '../../helpers/health-probe.ts';
 
 test(
   'target origin is reachable and renders a non-degenerate document',
@@ -16,13 +22,10 @@ test(
   async ({ page, baseURL }) => {
     const response = await page.goto('/');
 
-    expect(response, 'navigation produced no response; the target may be unreachable').not.toBeNull();
-    expect(response?.status()).toBe(200);
-    expect(response?.url().startsWith(baseURL ?? '')).toBe(true);
+    const violations = await findDocumentHealthViolations(page, response, baseURL);
 
-    const title = await page.title();
-    expect(title.trim()).not.toBe('');
-
-    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    // Reported as a complete list rather than one assertion at a time, so a broken target says
+    // everything that is wrong with it in a single failure.
+    expect(violations, `read-only health violations for the target origin:\n${violations.join('\n')}`).toEqual([]);
   },
 );

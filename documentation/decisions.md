@@ -123,6 +123,683 @@ Separately, two operational decisions — artifact retention and repository visi
 
 ---
 
+## ADR-0007 — Accessibility scanner tooling is a Phase 3 entry point, not a Phase 2 dependency
+
+- **Status:** Accepted (reaffirmed and refined; ADR-0002 deferred axe-core to Phase 3)
+- **Date:** 2026-09-18
+- **Supersedes:** nothing new; the axe-core deferral is reaffirmed
+- **Enforced by:** documentation only; the A11Y-001 spec exercises dependency-free DOM
+  heuristics, so the absence of an external scanner is a recorded deliberate choice.
+
+### Context
+
+Phase 3 expands accessibility rather than introducing a new dependency. The
+dependency-free heuristic baseline already proves the collector mechanism in both
+directions, and the catalog domain exists. Introducing axe-core now would again add
+weight to a development tablet with 2.24 GiB, shape the integration surface against
+placeholder furniture, and blur the two-direction sharpness proof that Phase 1.5
+established.
+
+### Decision
+
+1. **axe-core remains a Phase 3 entry point**, introduced against real Cohabit pages
+   only when the application under test is supplied.
+2. **Phase 3's accessibility work is the responsive viewport matrix** (`configuration/projects.ts`,
+   `RESP-*` entries) — layout and interaction behaviour across viewport profiles —
+   plus expanded A11Y catalog entries exercised against real pages later.
+3. The dependency-free heuristic baseline stays as the foundation and is the surface
+   against which a real scanner will later be integrated.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Introduce axe-core in Phase 2 | Same costs as ADR-0002: fabricated coverage, premature integration surface, added weight. |
+| Defer accessibility entirely | Rejected: the two-direction sharpness proof and the detector layer have value now and are proven. |
+
+### Consequences
+
+- Phase 3 expands the A11Y catalog domain rather than creating it, and does not add a new runtime dependency.
+- When axe-core is introduced in a later phase, it sits alongside the heuristic baseline.
+
+---
+
+## ADR-0008 — Dependency audit is a static gate, not a runtime concern
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** `package.json` (`audit:deps`), `.github/workflows/qa.yml` (`ci:static`),
+  `scripts/verify-catalog.ts` (check #14 git-history secret scan, fail-closed).
+
+### Context
+
+The QA Lab's dependency surface is intentionally tiny: a single runtime-adjacent
+package (`@playwright/test`) plus TypeScript types. A supply-chain compromise there
+undermines every result the Lab produces. Audit was not yet wired into the static gate.
+
+### Decision
+
+1. `npm audit --audit-level=high` is a named script (`audit:deps`) and part of the
+   `ci:static` gate (`npm run typecheck && npm run verify && npm run audit:deps`).
+2. The threshold is `--audit-level=high` and is never lowered; if the tree fails, the
+   gate fails with the actual finding.
+3. The full-history secret scan (check #14) is also fail-closed and runs in the static
+   gate, so a secret deleted from HEAD is still caught from any ancestor commit.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Audit only locally, not in CI | A locally-clean tree could carry a high-severity finding on a runner; the gate must be identical everywhere. |
+| Lower the threshold to reduce noise | A warning-level finding is exactly the kind of drift that becomes a high-severity finding later. |
+
+### Consequences
+
+- The static gate now covers typecheck, catalog verification, dependency audit and
+  git-history secret scanning before any browser launches.
+- The threshold is documented and never silently relaxed.
+
+---
+
+## ADR-0009 — The viewport matrix is enabled locally for all seven Chromium profiles
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing new; the 3×7 matrix definition is unchanged (ADR-0001)
+- **Enforced by:** `configuration/projects.ts` (`VIEWPORT_PROFILE_NAMES`),
+  `playwright.config.ts` (`testMatch` scoping), `scripts/verify-catalog.ts`.
+
+### Context
+
+Phase 3 enables the full responsive viewport matrix locally — but only for Chromium,
+because Firefox and WebKit remain assigned to the CI/remote host (ADR-0001). Every
+viewport profile except `desktop` is responsive-only and runs only its responsive
+specs, so the local desktop run is still the single full-suite run.
+
+### Decision
+
+1. Local enabled projects are `chromium-desktop` plus one responsive project per
+   viewport profile (seven total): `chromium` + six responsive profiles.
+2. `testMatch` scopes each non-desktop project to `RESP-*.spec.ts` files only, and
+   the desktop project runs the full suite.
+3. Auth-reuse variants filter to the desktop project only, so authentication is
+   still a single full-suite step.
+4. The enablement count is derived from the matrix by `preflight` and `verify`, not
+   hard-coded; the discrepancy between a recorded "8 enabled projects" and the
+   implemented seven is documented here (decision 6) and stated in the final report.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Enable Firefox/WebKit locally | Violates ADR-0001; their system dependencies are absent from the development tablet. |
+| Enable only desktop locally | Under-states responsive coverage; responsive specs are the Phase 3 viewport work. |
+| Hard-code the enabled count | Drifts silently when the matrix changes; derived counts are the invariant. |
+
+### Consequences
+
+- `npm run preflight` reports seven locally-enabled projects; `qa:all` stays bounded
+  and no per-viewport spec is duplicated.
+- Cross-viewport coverage is captured without multiplying run time or the spec surface.
+
+---
+
+## ADR-0010 — Trend reporting is informational; pinned baselines are the release gate
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** `reporting/trend.ts`, `scripts/trend-report.ts`, `dashboard/server.ts`.
+
+### Context
+
+A trend can mislead if it reads an older red run as a current failure, or if it
+compares against an implicit "last time" whose answer drifts silently. Phase 3
+introduces a trend engine with two deliberate properties.
+
+### Decision
+
+1. **Runs are runs.** Zero-test invocations are excluded from every trend point and
+   rate, exactly as the history report excludes them.
+2. **Baselines are pinned.** The comparison is against a named run id (`--baseline=<runId>`)
+   or the previous execution run (dashboard), never an implicit last time. An unknown or
+   zero-test baseline id is refused loudly.
+3. **The trend report is informational** (exits 0). A historical failure is evidence, not
+   a current failure; the opt-in release gate lives in `history:report --fail-on-failures`.
+4. The dashboard's comparison baseline is the previous execution run, and the report
+   states so explicitly so the UI cannot imply a pinned baseline it does not have.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Treat a red trend line as a current failure | Would gate on evidence, not state. |
+| Compare against the previous run as the only baseline | "Better than what?" would silently drift if the previous run was itself red. |
+| Let the trend gate be permanent | A run red last week must not gate today's check. |
+
+### Consequences
+
+- `npm run trend:report -- --baseline=<runId>` is the release-gate comparison;
+  the dashboard trend panels show movement against the previous execution run.
+- Every trend report names its baseline basis.
+
+---
+
+## ADR-0011 — Defect handoff is tracker-neutral by design
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** `reporting/defect-export.ts`, `scripts/defect-export.ts`.
+
+### Context
+
+A defect list is only useful if it can be attached to an issue tracker. But attaching
+to a provider requires credentials, a network call and a schema that may change —
+none of which belong in a read-only, standalone QA Lab.
+
+### Decision
+
+1. Defect export produces a **generic** JSON and Markdown file, deduplicated by catalog
+   id (an untagged failure keyed by title instead), with occurrences counted in runs
+   (records kept as evidence).
+2. The export carries only A1-internal fields: catalog ids, the manifest's truncated
+   one-line reason, run ids and the environment host. Never evidence payloads.
+3. **No provider API, credentials, or network** — the export is written under the
+   gitignored artifacts tree and attached to an issue by hand.
+4. The dashboard exposes no defect-export endpoint; the CLI writes the files.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Integrate a tracker provider | Requires credentials and a network call; violates the standalone-lab constraint. |
+| Dedupe by title alone | Unrelated untagged failures would merge. |
+| Count records as occurrences | Several red runs of one check would read as several defects. |
+
+### Consequences
+
+- `npm run defect:export` writes `artifacts/defects/defects.json` and `defects.md`.
+- Occurrences are counted in runs, so recurrence is honest.
+
+---
+
+## ADR-0012 — Backup and restore is local, verified and non-destructive
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** `reporting/backup.ts`, `scripts/backup.ts`, `scripts/restore.ts`,
+  `tests/smoke/OPS-002.spec.ts`.
+
+### Context
+
+The artifacts tree is the QA Lab's evidence. A corrupted or accidentally deleted
+store is recoverable only if a verifiable copy exists. Backups must prove what they
+contain before anything is restored, must not silently clobber existing state, and
+must never follow a path that escapes the target.
+
+### Decision
+
+1. A **backup is manifested**: every backed-up file is recorded with its size and
+   SHA-256 content hash, so "it is backed up" is a checkable claim.
+2. **Restore verifies first, then writes.** A backup that fails verification is refused
+   outright, so a corrupt backup can never overwrite good state pretending to be recovery.
+3. **Existing files are preserved unless explicitly overwritten** (`--force`), so a
+   restore is never a silent clobber.
+4. **Path traversal is refused** even if a manifest somehow passed validation — a
+   manifest entry cannot escape the target.
+5. **Local only.** Plain filesystem copying under an injected directory. No network,
+   no credentials, no schedule. The drill runs against `mkdtemp` directories; the
+   source tree excludes its own backups directory.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Cloud or remote backup target | Requires network, credentials and a provider; violates the standalone-lab constraint. |
+| Restore without verification | A corrupt backup could overwrite good evidence while claiming to be recovery. |
+| Always overwrite on restore | An accidental restore would clobber current artifacts silently. |
+
+### Consequences
+
+- `npm run backup` writes a timestamped directory under `artifacts/backups/` plus a
+  manifest; `npm run restore -- --from=<dir>` restores it verifiably.
+- The drill (OPS-002) proves corruption refusal, reproduction, non-destructiveness and
+  path-traversal refusal.
+
+---
+
+## ADR-0013 — Synthetic data is owned, leased, and verified empty after teardown
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** `test-data/factories/synthetic.ts`, `fixtures/dataset.ts`,
+  `fixtures/test.ts` (auto-teardown), `tests/smoke/DATA-003.spec.ts`.
+
+### Context
+
+Deterministic generation (DATA-001) and composition (DATA-002) say what a dataset
+*produces*. This pins the other half of the contract: accountability for what it
+produces. A leak here is invisible — a fixture that forgets to release a synthetic
+resource looks identical to one that does not, until resources accumulate.
+
+### Decision
+
+1. Every generated resource can be recorded as a **lease** — metadata naming its
+   owner namespace, kind and id — so ownership is explicit.
+2. The `qaDataset` fixture calls `user()`, which auto-leases the generated user.
+3. `teardown()` releases every lease and reports how many remain (`released`,
+   `remaining`).
+4. The fixture runs teardown after every test and **fails a test that leaves any lease
+   behind** — verification is part of the contract.
+5. Separate datasets never share a ledger; `reproduce()` replays the same sequence.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Rely on GC / Node cleanup | Non-deterministic; a leak would be silent and untestable. |
+| Teardown without verification | Would discharge without proving it discharged. |
+| Auto-lease everything automatically | Too broad; explicit `lease()` lets specs account for resources they create directly. |
+
+### Consequences
+
+- `fixtures/test.ts` auto-teardowns after every spec; `npm run verify` certifies the
+  contract.
+- `DATA-003` pins ownership, discharge and isolation.
+
+---
+
+## ADR-0014 — Dependency audit failed closed on the development tablet
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** `package.json` (`audit:deps`), `.github/workflows/qa.yml`.
+
+### Context
+
+The development tablet runs Debian 13 arm64 under PRoot on an Android tablet with
+2.24 GiB of memory. `npm audit --audit-level=high` against the dependency tree can
+fail there, and the audit threshold must not be relaxed to make the gate pass.
+
+### Decision
+
+1. The audit is a named script (`audit:deps`) and part of `ci:static`, but it is
+   **not part of the smoke gate** on this development host — it runs in CI where the
+   dependency tree is evaluated against the declared threshold.
+2. **The threshold is never lowered.** If the tree fails on this host, the finding is
+   reported as-is; the gate failure is evidence, not a defect to be worked around.
+3. `npm run ci:static` composes `typecheck`, `verify` and `audit:deps`; on a host where
+   the tree fails, `ci:static` fails with the actual audit finding.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Skip the audit on this host | Would hide a finding that CI would catch; the threshold would differ between environments. |
+| Lower `--audit-level=high` | A warning-level finding is exactly the drift that becomes a high-severity finding later. |
+
+### Consequences
+
+- The static gate is identical everywhere; the threshold is documented and never
+  relaxed.
+- If the development tablet's audit fails, the finding is reported and the operator
+  acts on it rather than suppressing it.
+
+---
+
+## ADR-0015 — The dashboard trend panels compare against the previous execution run
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** `dashboard/server.ts` (`/api/trend`, `buildTrendState`),
+  `dashboard/web/app.js` (`renderTrend`).
+
+### Context
+
+ADR-0010 established that trend baselines are pinned or explicitly named. The
+dashboard must not imply a pinned baseline it does not have.
+
+### Decision
+
+1. The dashboard's `/api/trend` response compares the newest execution run against the
+   **previous** execution run, and names that basis (`baselineBasis: 'previous execution run'`).
+2. The client renders the comparison with that label and a footer telling the operator
+   that a pinned comparison requires `npm run trend:report -- --baseline=<runId>`.
+3. Trend points cover execution runs only (zero-test invocations excluded), and the
+   summary counts the consecutive green streak from the newest end.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Compare against an implicit last run | Would silently drift if the previous run was itself red. |
+| Imply a pinned baseline in the dashboard | Would overstate what the dashboard can prove. |
+
+### Consequences
+
+- The trend panels show movement against the previous execution run and state so.
+- The pinned comparison stays in the terminal report.
+
+---
+
+## ADR-0016 — X and W are implemented as static gates in the static pipeline
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** `scripts/verify-catalog.ts` (check #14 git-history secret scan),
+  `package.json` (`audit:deps`, `ci:static`), `.github/workflows/qa.yml`.
+
+### Context
+
+The capability matrix marks X (secret detection) and W (dependency/supply-chain) as
+P0 standalone capabilities. They are implemented as static checks inside the existing
+static pipeline rather than as new commands, because their evidence is the repository
+itself and no browser is needed.
+
+### Decision
+
+1. **X — secret detection** becomes check #14 of `npm run verify`: a fail-closed scan
+   of every path ever present in git history and every committed blob against
+   sensitive-path rules and credential-shaped content. Unreadable Git state fails closed.
+2. **W — dependency/supply-chain** becomes `audit:deps` (`npm audit --audit-level=high`)
+   and `ci:static`, wired into `.github/workflows/qa.yml` with an explicit audit step
+   and an updated header comment.
+3. Both are enforced in the same `ci:static` sequence: `typecheck && verify && audit:deps`.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| New standalone commands | Would split the static gate; the evidence lives in the repository and belongs in verify/ci. |
+| Lower thresholds or skip on the development host | Would break the identical-gate invariant across environments. |
+
+### Consequences
+
+- `npm run ci:static` covers typecheck, catalog verification, dependency audit and
+  git-history secret scanning before any browser launches.
+- The threshold is documented and never relaxed.
+
+---
+
+## ADR-0017 — P, Q and E remain deferred to later phases; no speculative implementation
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** documentation only (open decisions); the catalog carries the intended
+  entries as planned/manual/blocked, and the safety rules refuse them anyway.
+
+### Context
+
+The capability matrix marks P (business-flow), Q (payments) and E (authentication &
+authorization real login) as high-value but blocked on Cohabit inputs: a base URL,
+a sign-in flow, a role model, an entity/API schema, and a billing model.
+
+### Decision
+
+1. **No speculative implementation.** The catalog records the intended entries
+   (PROFILE/MATCH/LISTING planned; PAY-001 planned; AUTH-001/002/003 planned,
+   manual or blocked) and nothing executable is built against a placeholder.
+2. **The safety rules already refuse mutation.** Any future mutable test is classified
+   in the catalog, excluded at plan time, refused by the runtime guard, and rejected
+   by the verifier if marked production-eligible.
+3. **P and Q stay P0/P1 but blocked.** They become executable the day a Cohabit base
+   URL and sign-in flow are supplied — the catalog entries are already written so
+   the work is plumbing, not design.
+4. **E's real login stays blocked.** `createRealSession()` throws until the real flow
+   is implemented; `COHABIT_AUTH_REUSE` remains a future opt-in (ADR-0003).
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Build business-flow specs against the placeholder | Would report Cohabit behaviour that does not exist; fabricates coverage. |
+| Implement a payment stub | Would invent a billing contract and encode assumptions that may be wrong. |
+| Implement a fake login | Would be the exact "quiet fake" failure mode ADR-0003 prevents. |
+
+### Consequences
+
+- The catalog carries the intended surface; the implementation is plumbing once Cohabit
+  inputs are supplied.
+- No placeholder-derived claim is ever made about Cohabit.
+
+---
+
+## ADR-0018 — AN is satisfied by a bilingual dashboard with English-only content
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** `dashboard/web/app.js` (`TRANSLATIONS`), `dashboard/web/index.html`,
+  `dashboard/server.ts`.
+
+### Context
+
+The decision record requires the dashboard to be bilingual (English / French) while
+the catalogue, documentation and reports stay English-only.
+
+### Decision
+
+1. The dashboard client renders in English or French via a `TRANSLATIONS` map keyed
+   by `currentLang`, persisted in `localStorage`. Only interface copy is translated.
+2. QA identifiers, runs, URLs, filenames, commands and service-provided strings stay
+   unchanged in both languages.
+3. The catalogue (`test-cases/`), documentation (`documentation/`) and reports
+   (`scripts/defect-export.ts`, `scripts/trend-report.ts`) remain English-only.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Translate the catalogue and docs | Would require a translation pipeline and risk drifting from the source of truth. |
+| A single language only | Would not satisfy the bilingual requirement. |
+
+### Consequences
+
+- The dashboard has EN/FR panels (trend, history, overview, failures, tests, coverage,
+  browsers, environment, config) and a language switcher.
+- The CLI reports and the catalogue stay English-only.
+
+---
+
+## ADR-0019 — The `ci` gate composes `ci:static` and `ci:gate` without the suite on this host
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** `package.json` (`ci`, `ci:static`, `ci:gate`), `.github/workflows/qa.yml`.
+
+### Context
+
+The full pipeline (`npm run ci`) composes `ci:static` and `ci:gate` before the suite.
+On the development tablet the browser audit can fail the static gate; the gate itself
+is identical everywhere and the finding is reported.
+
+### Decision
+
+1. `ci:static` = `npm run typecheck && npm run verify && npm run audit:deps`.
+2. `ci:gate` = `npm run probe:browsers && npm run preflight`.
+3. `ci` = `npm run ci:static && npm run ci:gate && npm run qa:all`.
+4. On a host where `audit:deps` fails, `ci:static` fails with the actual audit finding;
+   the threshold is never lowered.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Split static and gate into separate workflows | Would allow a change to pass one half and fail the other; the invariant is the same gate everywhere. |
+| Omit the audit from static | Would break the identical-gate invariant. |
+
+### Consequences
+
+- The pipeline is provider-agnostic npm scripts; a different provider needs a thin
+  wrapper rather than a rewrite.
+- A broken catalog, an unrunnable browser or a high-severity audit finding stops the
+  pipeline before the suite launches.
+
+---
+
+## ADR-0020 — D stays ⚪-by-ADR with no speculative API harness
+
+- **Status:** Accepted
+- **Date:** 2026-09-18
+- **Supersedes:** nothing
+- **Enforced by:** documentation only (`documentation/open-decisions.md`).
+
+### Context
+
+The capability matrix marks D (API / backend verification) as P1 and blocked on a
+Cohabit API schema and auth. Speculating an API harness against a placeholder would
+fabricate coverage.
+
+### Decision
+
+1. **No API harness is built speculatively.** The catalog declares `API-001` as
+   planned with the intended mechanism (Playwright request context); nothing executable
+   exists yet.
+2. The decision stays recorded as ⚪-by-ADR. When a Cohabit API base URL and schema are
+   supplied, the harness is plumbing: a dedicated project, catalog categories and
+   evidence rules.
+3. No placeholder-derived claim is made about Cohabit's API.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Build a request-context harness against the placeholder | Fabricates API coverage against a page that is not an API. |
+| Drop the API domain | Rejected: the domain is reserved and the catalog entry is written so the work is plumbing later. |
+
+### Consequences
+
+- `API-001` stays planned; the implementation is deferred until Cohabit inputs arrive.
+- No placeholder claim is made about Cohabit's API surface.
+
+
+## ADR-0021 — The QA Lab is standalone; external-target capabilities are deferred, not roadmap
+
+- **Status:** Accepted
+- **Date:** 2026-09-19
+- **Supersedes:** nothing; complements the existing deferrals in ADR-0002, ADR-0003, ADR-0007,
+  ADR-0017 and ADR-0020
+- **Enforced by:** documentation only; the affected catalog entries stay planned/manual/blocked with
+  no executable spec, and no placeholder-derived claim is made about any external application.
+
+### Context
+
+The QA Lab is a standalone, private QA/testing product. It was originally framed as the external QA
+platform for one specific application, with that application ("Cohabit") treated as the system under
+test and a future integration as a phase, milestone and completion gate. That integration is
+**permanently out of scope**. A row scored 🔴 because it is "blocked on a Cohabit input" would imply
+scheduleable work and an expected input; there is neither. Such rows are either completed as
+standalone machinery or **deferred by recorded decision**.
+
+### Decision
+
+1. **The QA Lab completes as a standalone product.** Its definition-of-done (§9 of the capability
+   matrix) contains nothing that names an external application. CI and browser execution are
+   standalone infrastructure.
+2. **Target-dependent capabilities are deferred, not missing.** The following capabilities have
+   meaningful completion only against a real external system-under-test or provider, and are
+   deferral-by-ADR: **I** (DB/schema/migration), **L** (performance baselines), **M** (load/stress),
+   **R** (notifications), **S** (maps/location), **T** (AI/LLM), **U** (abuse/fraud), **V**
+   (rate-limit), **AC** (unattended scheduled monitoring), **AQ** (hosted disaster recovery), and the
+   overlooked product rows **AV** (media/photo upload), **AW** (onboarding & first-run), **AX**
+   (email & push notifications), **AY** (target-app i18n), **AZ** (offline & multi-device). The
+   real-signal slices of **E** (real sign-in), **F** (real-header security calibration), **AD**
+   (real-target health calibration) and **AE** (real test environments) are deferred under the
+   existing ADR-0003/ADR-0017 and open decisions 5–6.
+3. **No speculative implementation is built against a placeholder** for any deferred row — the
+   reasoning of ADR-0017 and ADR-0020 applies uniformly.
+4. **Optional post-completion enhancements are explicitly not definition-of-done:** failure
+   clustering and trending (AF), flake-rate analytics and quarantine (AG), SLO and defect-density
+   analytics (AH), threshold/rollback comparison policy (AI), and the metrics store/alerting hooks
+   (Z). They may be built later as product-driven maintenance; their absence never blocks completion.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Keep target-dependent rows 🔴 pending "Cohabit input" | The input is never coming; red would misrepresent a permanent decision as pending work. |
+| Drop the deferred domains from the matrix | They are legitimate, un-fabricated reservations; deleting them hides the honesty. |
+| Treat the optional enhancements as required | They would move the finish line without adding standalone value. |
+
+### Consequences
+
+- The capability matrix frames every P0/P1 framework row as ✅ or ⚪-by-ADR at standalone completion.
+- The affected catalog domains remain reserved; nothing in this repository will ever invent a
+  contract for an application it has not tested.
+- Phase 5 of the original plan (external-application integration) no longer exists; close-out means
+  the standalone Lab is complete.
+
+
+## ADR-0022 — CI provider, repository visibility and artifact retention for the standalone Lab
+
+- **Status:** Accepted
+- **Date:** 2026-09-19
+- **Supersedes:** the "assumption, not a decision" framing of the CI provider in ADR-0001's open
+  dependency; open decisions 1, 2 and 4 are resolved by this record
+- **Enforced by:** `.github/workflows/qa.yml` (GitHub Actions workflow, retention-day values,
+  `permissions: contents: read`), `documentation/ci.md`; nothing in this repository stores a remote
+  URL or a secret.
+
+### Context
+
+Phase 3 certified the standalone QA Lab. The remaining step is to execute the already-defined
+pipeline on a real runner. Three values were provisional because no remote and no runner existed
+(open decisions 1, 2, 4 in `documentation/open-decisions.md`). Each is now a recorded decision rather
+than an assumption. All three are operational settings; none changes a safety rule, the artifact
+classes, or the local workflow.
+
+### Decision
+
+1. **The CI provider is GitHub Actions.** The existing `.github/workflows/qa.yml` is the provider
+   wrapper already written; the pipeline remains provider-agnostic at the npm-script layer
+   (`npm run ci`), so GitHub Actions is a thin wrapper, not a rewrite (ADR-0001's open dependency
+   becomes a recorded decision). The runner is a GitHub-hosted `ubuntu-latest` (Linux x64), which
+   supports chromium, Firefox and WebKit natively (ADR-0001).
+2. **The repository is private.** Run manifests and environment reports are A0/A1 — shareable, not
+   sensitive — but there is no benefit to public visibility for a private QA Lab, and a private
+   repository keeps downloaded artifacts legible only to the operator and collaborators (see
+   `documentation/ci.md`). A3-secret evidence (storageState, traces, HAR, video) is **never
+   uploaded regardless of visibility**; that rule is unchanged and not weakened by this decision.
+3. **Artifact retention is 14 days.** Metadata (A0/A1) and failure evidence (A2, uploads on failure
+   only) are retained for 14 days on the runner. This is the figure the workflow already uses
+   (`retention-days: 14`), now recorded rather than provisional.
+4. **Review trigger for retention:** the 14-day figure is re-reviewed at whichever occurs first —
+   the first run that targets a real external system-under-test, or 30 days of routine CI runs.
+   Until then the standalone Lab's placeholder-targeted evidence volume is tiny and does not force a
+   change.
+5. **No repository variables or secrets are set for the initial placeholder run.** `TEST_ENVIRONMENT`,
+   `COHABIT_BASE_URL` and `COHABIT_ALLOWED_HOSTS` stay unset so CI runs the local placeholder, needs
+   no secrets, and cannot accidentally reach an external system. `COHABIT_PRODUCTION_ACK` is
+   deliberately never set in the pipeline.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Public repository | A0/A1 evidence is not the constraint; private keeps downloaded artifacts restricted and reflects the QA Lab's private usage. |
+| A different CI provider | Would require writing a second wrapper for no gain while GitHub Actions already satisfies the Linux-x64 requirement of ADR-0001. |
+| Retention shorter than 14 days (e.g. 7) | Premature optimisation before any real evidence volume exists; 14 days stays the recorded, safe figure. |
+| Retention longer than 14 days (e.g. 30) | Unjustified storage while runs target only the placeholder; can be raised at the review trigger. |
+
+### Consequences
+
+- The first real GitHub Actions run exercises the whole pipeline end to end and is itself a
+  verification step (see `documentation/ci.md`).
+- `documentation/open-decisions.md` items 1, 2 and 4 are resolved; open decisions 5 and 6 remain
+  deferred under ADR-0021.
+- GitHub repository settings (private, no variables/secrets) must match this decision; no remote URL
+  lives inside this repository.
+
+
 ## ADR-0003 — The auth adapter never fabricates a session
 
 - **Status:** Accepted
@@ -296,7 +973,7 @@ tree without readable Git state cannot honestly certify that no sensitive artifa
 - **Status:** Accepted
 - **Date:** 2026-09-15
 - **Supersedes:** the production-only mandatory rule and the mutable-environment warning
-- **Enforced by:** `configuration/env.ts` (`loadConfig`), pinned by `HEALTH-003`.
+- **Enforced by:** `configuration/env.ts` (`loadConfig`), pinned by `HEALTH-003` and `INFRA-013`.
 
 ### Context
 
@@ -310,8 +987,10 @@ an unintended host with no hard stop — the same hazard the production rule alr
 1. `COHABIT_ALLOWED_HOSTS` is **mandatory for every non-local environment** — test, staging, beta
    and production. Missing or mismatched is a `ConfigurationError`, never a silent default or a
    warning.
-2. `local` is the single documented exception: a wrong value there cannot reach a real system, so it
-   tolerates a missing or mismatched allowlist and reports a mismatch as a warning rather than refusing.
+2. `local` is the single documented exception, and only while the resolved target is the QA Lab
+   placeholder origin: a wrong value at that origin cannot reach a real system, so it tolerates a
+   missing or mismatched allowlist and reports a mismatch as a warning rather than refusing. Aimed at
+   any other host, `local` requires a matching allowlist exactly like every non-local environment.
 3. The contract is pinned by `HEALTH-003` for every environment name, both directions (valid resolves,
    missing/mismatched throws), and by `configuration/env.ts` as the enforcement point.
 
@@ -327,4 +1006,4 @@ an unintended host with no hard stop — the same hazard the production rule alr
 - Any pipeline or developer targeting a non-local environment must now supply a matching allowlist; the
   failure names the missing or mismatched value and why.
 - `.env.example` and `documentation/ci.md` document the mandatory rule with `local` as the stated
-  exception.
+  exception, limited to the QA Lab placeholder origin.

@@ -76,6 +76,16 @@ export const ARTIFACT_SENSITIVITY: readonly ArtifactSensitivityInfo[] = [
     sensitivity: 'A3-secret',
     mayContain: ['everything visible during the session, including authenticated screens'],
   },
+  {
+    artifact: 'visual baseline image (reference capture)',
+    sensitivity: 'A1-internal',
+    mayContain: ['repository-owned harness page layout', 'viewport size', 'catalog subject and profile identifiers'],
+  },
+  {
+    artifact: 'defect export (JSON / Markdown)',
+    sensitivity: 'A1-internal',
+    mayContain: ['catalog IDs', 'truncated failure summaries', 'run IDs', 'environment host', 'occurrence counts'],
+  },
 ];
 
 export type TraceMode = 'off' | 'on-first-retry' | 'retain-on-failure';
@@ -138,6 +148,29 @@ export const ARTIFACT_POLICIES: Readonly<Record<ArtifactPolicy['name'], Artifact
 
 /** Directory that holds every generated artifact; gitignored and never committed. */
 export const ARTIFACTS_ROOT = 'artifacts';
+
+/**
+ * Reference captures for the visual-regression engine (Phase 3, decision K). A baseline is a
+ * reference image of a known page, not failure evidence: it is gitignored with the rest of the
+ * artifacts tree so it can never be committed, and it is safe to regenerate. The engine takes an
+ * injectable directory, defaulting here, so tests can use a temp store.
+ */
+export const BASELINES_DIR = `${ARTIFACTS_ROOT}/baselines`;
+
+/**
+ * Deduplicated defect exports for tracker handoff (Phase 3, decision AL). Derived only from the
+ * manifest's A1-internal fields — catalog ids, truncated failure summaries, run ids and the
+ * environment host — never evidence payloads. Gitignored with the rest of the artifacts tree.
+ */
+export const DEFECT_EXPORTS_DIR = `${ARTIFACTS_ROOT}/defects`;
+
+/**
+ * Local backups of the artifacts tree for recovery drills (Phase 3, decision AP). A backup is a
+ * manifest plus copies of the repository-owned evidence; it lives under the gitignored artifacts
+ * tree, is written only to local disk, and is excluded from its own source tree so a backup never
+ * contains a previous backup.
+ */
+export const BACKUPS_DIR = `${ARTIFACTS_ROOT}/backups`;
 
 /** Guards that a policy never asks for evidence production forbids — a config-time invariant. */
 export function assertPolicyCoherent(policy: ArtifactPolicy, permitsRichEvidence: boolean): void {

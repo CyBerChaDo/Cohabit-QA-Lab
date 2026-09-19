@@ -27,10 +27,13 @@ kept separate so a failing test run is distinguishable from a failing preconditi
 ## Why CI needs no secrets
 
 Phase 1 tests target the QA Lab's own placeholder server on `127.0.0.1:4173`, which Playwright starts
-automatically via the `webServer` setting. There is no Cohabit URL, no credential and no external
-dependency, so CI is green from its first run without any repository secrets.
+automatically via the `webServer` setting. This is the standalone default: there is no external URL,
+no credential and no external dependency, so CI is green from its first run without any repository
+secrets.
 
-Pointing CI at a real environment is configuration, not restructuring:
+Pointing CI at a real external system is configuration, not restructuring. Under the standalone scope
+(ADR-0021) that targeting is deferred, but the mechanism is unchanged and documented here so the
+configuration surface stays honest:
 
 | Repository setting | Effect when set |
 |---|---|
@@ -85,10 +88,18 @@ Uploads are explicitly scoped, and the exclusions are the important part:
 leave the runner. Traces, video and HAR are not produced at all under the configured policy, so there
 is nothing to exclude.
 
-Retention is set to 14 days, which is **provisional** pending the open artifact-retention decision
-(architecture §G). For a **public** repository, downloaded artifacts are readable by anyone with
-repository access — harmless for placeholder data, but it must be reconsidered before this pipeline
-targets a real Cohabit environment.
+Two things make that claim enforced rather than assumed. Captured console and network payload is
+withheld where the policy forbids it, so a failure message cannot carry it into the uploaded run
+manifest; and evidence Playwright writes regardless of the policy — the `error-context` DOM snapshot
+attached to every failure — is removed at the end of a restricted run and named in the summary. In a
+production run the failure-evidence upload step therefore finds nothing to upload, which is the
+intended outcome, not a gap.
+
+Retention is set to 14 days — a recorded decision for the standalone Lab (ADR-0022), re-reviewed at
+the first run that targets a real external system-under-test or after 30 days of routine CI runs,
+whichever occurs first. The repository is **private** (ADR-0022), so downloaded artifacts are legible
+only to the operator and collaborators; A3-secret evidence (storageState, traces, HAR, video) is
+never uploaded regardless of visibility.
 
 ## Unverified claims
 

@@ -15,7 +15,8 @@ import { defineConfig } from '@playwright/test';
 import { qaConfig } from './configuration/env.ts';
 import { enabledProjects, executionHostFor } from './configuration/projects.ts';
 import { ARTIFACTS_ROOT } from './configuration/artifacts.ts';
-import { PLACEHOLDER_ORIGIN } from './configuration/environments.ts';
+import { isPlaceholderOrigin } from './helpers/origin.ts';
+import { placeholderServerFor } from './configuration/web-server.ts';
 import { buildRunPlan } from './configuration/plan.ts';
 import {
   AUTH_REUSE_PROJECT_SUFFIX,
@@ -26,7 +27,7 @@ import {
 import { TEST_CATALOG } from './test-cases/index.ts';
 
 /** The placeholder server is only started when we are actually aiming at it. */
-const usePlaceholderServer = qaConfig.baseUrl.startsWith(PLACEHOLDER_ORIGIN);
+const usePlaceholderServer = isPlaceholderOrigin(qaConfig.baseUrl);
 
 const runPlan = buildRunPlan(qaConfig, TEST_CATALOG);
 
@@ -112,6 +113,11 @@ export default defineConfig({
     // Only projects permitted on this host are configured at all (ADR-0001).
     ...enabledProjects(executionHostFor(qaConfig.isCi)).map((project) => ({
       name: project.name,
+      // Execution surface equals the verified surface: only catalog-verified *.spec.ts files run here.
+      // The desktop reference runs everything. Viewport projects run responsive specs only, so the
+      // matrix pins layout behaviour across every profile without multiplying the whole suite per
+      // viewport (Phase 3, decision 6) — qa:all stays bounded by construction.
+      testMatch: project.profile.name === 'desktop' ? /tests\/.*\.spec\.ts/ : /RESP-.*\.spec\.ts$/,
       // Session-requiring specs belong to the authenticated variant, never to the plain project.
       testIgnore: [/tests\/auth-reuse\//, /tests\/setup\//],
       use: {
@@ -123,8 +129,12 @@ export default defineConfig({
       },
     })),
 
+    // Auth-reuse variants are desktop-only: the auth-reuse specs assert session plumbing and are not
+    // responsive, so a viewport variant of them would add nothing but redundant projects (decision 6).
     ...(canEstablishSession(qaConfig)
-      ? enabledProjects(executionHostFor(qaConfig.isCi)).map((project) => ({
+      ? enabledProjects(executionHostFor(qaConfig.isCi))
+          .filter((project) => project.profile.name === 'desktop')
+          .map((project) => ({
           name: `${project.name}${AUTH_REUSE_PROJECT_SUFFIX}`,
           testMatch: /tests\/auth-reuse\/.*\.spec\.ts/,
           dependencies: [AUTH_SETUP_PROJECT],
@@ -141,14 +151,7 @@ export default defineConfig({
       : []),
   ],
 
-  webServer: usePlaceholderServer
-    ? {
-        command: 'node scripts/serve-local-placeholder.ts',
-        url: PLACEHOLDER_ORIGIN,
-        reuseExistingServer: !qaConfig.isCi,
-        timeout: 30_000,
-        stdout: 'ignore',
-        stderr: 'pipe',
-      }
-    : undefined,
+  // The frozen origin gate above decides whether the placeholder server exists at all; the server
+  // configuration itself — including the never-reuse decision — lives in configuration/web-server.ts.
+  webServer: usePlaceholderServer ? placeholderServerFor(qaConfig) : undefined,
 });

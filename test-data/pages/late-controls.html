@@ -1,0 +1,33 @@
+<!doctype html>
+<!--
+  QA Lab late-controls harness page.
+
+  HARNESS FURNITURE, not Cohabit. Structurally healthy in every respect HEALTH-002 checks — a
+  visible main landmark, an exactly-one level-1 heading — except that its only interactive control
+  is not part of the initial markup: a script inserts a button roughly 300ms after load. This is
+  the client-rendered shape the bounded structural settle must tolerate: a probe that counted
+  controls at landmark-settle time would confuse late-attached controls with a static stub.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QA Lab late-controls page</title>
+  </head>
+  <body>
+    <main>
+      <h1>QA Lab late-controls page</h1>
+      <p>A structurally healthy page whose only control is attached shortly after load.</p>
+    </main>
+    <script>
+      window.addEventListener('load', () => {
+        setTimeout(() => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = 'A late control that works';
+          document.querySelector('main')?.appendChild(button);
+        }, 300);
+      });
+    </script>
+  </body>
+</html>

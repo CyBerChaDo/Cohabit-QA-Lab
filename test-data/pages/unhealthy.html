@@ -1,0 +1,35 @@
+<!doctype html>
+<!--
+  QA Lab unhealthy harness page.
+
+  HARNESS FURNITURE, not Cohabit. Structurally this page is HEALTHY — a non-empty title, one level-1
+  heading, a main landmark and a button — so only the diagnostics half of HEALTH-002 can be the
+  reason it is reported. That separation is the point: it proves the console/network detectors have
+  teeth without confusing them with the structural checks.
+
+  Planted defects (each static and deterministic):
+    1. a script whose request the test aborts, producing a requestfailed event with no real network
+       involved (see INFRA-015, which routes /**qa-lab-deliberate-failure.js to abort);
+    2. an inline script that emits a console error on load.
+
+  Nothing here imitates Cohabit's UI, and no external host is ever contacted.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QA Lab unhealthy page</title>
+  </head>
+  <body>
+    <main>
+      <h1>QA Lab unhealthy page</h1>
+      <p>This page is structurally healthy on purpose; only the diagnostics capture should complain.</p>
+      <button type="button" id="fine-control">A control that works</button>
+    </main>
+
+    <script src="/qa-lab-deliberate-failure.js"></script>
+    <script>
+      console.error('deliberate console error for INFRA-015');
+    </script>
+  </body>
+</html>

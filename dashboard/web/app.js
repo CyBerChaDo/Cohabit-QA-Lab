@@ -1,0 +1,1990 @@
+/**
+ * QA Lab dashboard client.
+ *
+ * Renders /api/state and, for last-run detail, /api/run/*. Everything is built with
+ * DOM APIs and textContent, so nothing from the artifacts is ever injected as HTML.
+ *
+ * The interface is bilingual (English / French). Only interface copy is translated;
+ * QA identifiers, runs, URLs, filenames, commands and service-provided strings are
+ * shown unchanged.
+ */
+
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'cohabit-qa-lang';
+  var state = null;
+  var currentLang = 'en';
+
+  /* ------------------------------------------------------------ translations */
+
+  var TRANSLATIONS = {
+    en: {
+      'doc.title': 'Cohabit QA Lab — Dashboard',
+      skip: 'Skip to content',
+      'brand.kicker': 'Independent quality assurance',
+      'brand.sub': 'Tests Cohabit from the outside. The application under test lives in a separate repository.',
+      'status.loading': 'Loading status…',
+      'loading.text': 'Loading the QA Lab dashboard…',
+      noscript: 'Enable JavaScript to view the QA Lab dashboard.',
+      'lang.group': 'Language / Langue',
+
+      'sec.status.title': 'Status',
+      'sec.status.desc': 'At a glance — is the QA Lab healthy, what ran last, how much is automated, and against what.',
+      'sec.run.title': 'Latest run',
+      'sec.run.desc': 'The most recent suite execution, its result and recorded evidence.',
+      'sec.failures.title': 'Failures and interruptions',
+      'sec.failures.desc': 'What needs attention from the latest run, with the evidence recorded for it.',
+      'sec.tests.title': 'Run detail',
+      'sec.tests.desc': 'Every recorded entry of the selected run.',
+      'sec.coverage.title': 'Coverage',
+      'sec.coverage.desc': 'How much of the tracked QA catalogue actually executes, and where the gaps are.',
+      'sec.history.title': 'History',
+      'sec.history.desc': 'Every recorded run, newest first. Select any row to inspect it.',
+      'sec.browsers.title': 'Browsers',
+      'sec.browsers.desc': 'Which browsers can actually start on this machine, as measured by the probe.',
+      'sec.environment.title': 'Environment',
+      'sec.environment.desc': 'The machine the QA Lab runs on, recorded by the environment report.',
+      'sec.config.title': 'Next run configuration',
+      'sec.config.desc': 'What the QA Lab is configured to target for the next run.',
+
+      'status.noRun': 'No run yet',
+      'status.passing': 'Latest run passing',
+      'status.attention': 'Latest run needs attention',
+
+      'banner.placeholder.title': 'NOT COHABIT — placeholder target',
+      'banner.placeholder.body':
+        'The current target is the QA Lab’s own test page ({origin}). There is no real Cohabit connection yet, so every result on this page describes the harness and the placeholder, not the partner application.',
+      'banner.configured.title': 'Configured target: {baseUrl}',
+      'banner.configured.body':
+        'Target environment “{environment}” — this is NOT the QA Lab placeholder. The dashboard itself has connected to nothing; running the suite must be done deliberately from the terminal.',
+      'banner.recorded.title': 'Recorded target: {host} ({environment})',
+      'banner.recorded.body': 'This is the most recent recorded run. The dashboard itself has not connected to Cohabit.',
+      'banner.none.title': 'No run recorded yet',
+      'banner.none.body': 'The QA Lab’s own scaffolding is shown until a real Cohabit URL is supplied. Nothing on this page is a Cohabit result.',
+
+      'overview.qaStatus.label': 'QA Lab status',
+      'overview.qaStatus.noteOk': 'Harness, catalogue and evidence store are readable.',
+      'overview.qaStatus.noteBad': 'See the sections below.',
+      'overview.latestRun.label': 'Latest run',
+      'overview.latestRun.valueInvocation': '0 tests (invocation)',
+      'overview.latestRun.valueNoRun': 'No run yet',
+      'overview.latestRun.valuePassed': '{passed} of {total} passed',
+      'overview.latestRun.noteRun': 'run {runId}',
+      'overview.latestRun.noteNone': 'nothing recorded yet',
+      'overview.coverage.label': 'Automation coverage',
+      'overview.coverage.value': '{auto} of {nonRetired} automated',
+      'overview.coverage.note': '{pct} of QA coverage executes',
+      'overview.target.label': 'Current target',
+      'overview.target.value': '{name} · {host}',
+      'overview.target.notePlaceholder': 'QA Lab placeholder — NOT Cohabit',
+      'overview.target.noteEnv': 'environment {name}',
+
+      'run.unavailable': 'Latest run unavailable.',
+      'run.passing': 'Run passing',
+      'run.attention': 'Run needs attention',
+      'run.flagged': 'Run complete, but flagged',
+      'run.sub': '{passed} of {total} tests passed · suite completed as “{status}”',
+      'run.rawLink': 'Raw report (JSON)',
+      'run.started': 'Started',
+      'run.duration': 'duration {duration}',
+      'run.target': 'Target',
+      'run.productionSuffix': ' · PRODUCTION',
+      'run.projects': 'Projects',
+      'run.noneConfigured': 'none configured',
+      'run.setup': 'Setup',
+      'run.setupValue': '{passed}/{total} passed',
+      'run.setupNote': 'authentication and pre-run projects',
+      'run.meta.runId': 'Run id',
+      'run.meta.suiteStatus': 'Suite status',
+      'run.meta.baseUrlHost': 'Base URL host',
+      'run.meta.gitCommit': 'Git commit',
+      'run.meta.policyViolations': 'Policy violations',
+      'run.meta.planned': 'Planned vs executed',
+      'run.meta.plannedValue': '{executed} of {eligible} planned checks executed',
+      'run.policyViolationsAlert':
+        'Policy violations recorded: {count}. A check tried to run where the environment policy forbids it.',
+      'run.complete': 'The run is complete: every intended test reported, and coverage reconciles with the plan.',
+
+      'totals.legend.passed': 'passed',
+      'totals.legend.failed': 'failed',
+      'totals.legend.timedOut': 'timed out',
+      'totals.legend.skipped': 'skipped',
+      'totals.legend.interrupted': 'interrupted',
+      'totals.legend.flaky': 'flaky (passed after retry)',
+      'totals.aria':
+        '{passed} passed, {failed} failed, {timedOut} timed out, {skipped} skipped, {interrupted} interrupted, {flaky} flaky after retry',
+
+      'outcome.passed': 'passed',
+      'outcome.failed': 'failed',
+      'outcome.timedOut': 'timed out',
+      'outcome.interrupted': 'interrupted',
+      'outcome.skipped': 'skipped',
+      'outcome.running': 'running',
+      'outcome.invocation': 'invocation',
+
+      'workflow.summary': 'Operator workflow',
+      'workflow.hint': 'runs happen here, not on this page',
+      'workflow.note':
+        'The dashboard is read-only and never runs tests or starts a browser. Runs are a deliberate act, made in your terminal.',
+      'workflow.cmd.qaAll': 'run the full suite configured for this machine',
+      'workflow.cmd.qaSmoke': 'quick chromium smoke suite',
+      'workflow.cmd.report': 'print the latest run report in the terminal',
+      'workflow.cmd.preflight': 'preview what a run would do, without running it',
+      'workflow.cmd.dashboard': 're-open this dashboard',
+      'workflow.cmd.history': 'search recorded history',
+
+      'failure.noEvidence': 'no recorded evidence for this failure',
+      'failure.untagged': 'untagged test',
+      'failure.summary': '{count} failed or timed-out check(s) in the latest run, with the evidence recorded for each.',
+
+      'tests.title': 'Every recorded entry of the selected run.',
+      'tests.titleHistory': 'Every recorded entry of the selected run. Evidence links are only active for the latest run.',
+      'tests.statusLine': '{runId} — {count} recorded tests. Click any row in History to inspect another run.',
+      'tests.statusLineHistory': '{runId} — {count} recorded tests.',
+      'tests.statusLineTail': ' Evidence links are only active for the latest run.',
+      'tests.loading': 'Loading run {runId}…',
+      'tests.loadError': 'Could not load run detail: {message}',
+      'tests.loadRunError': 'Could not load {runId}: {message}',
+      'tests.setupSuffix': ' setup',
+      'tests.retry': 'retry {n}',
+      'th.outcome': 'outcome',
+      'th.catalogId': 'catalog id',
+      'th.title': 'title',
+      'th.project': 'project',
+      'th.browser': 'browser',
+      'th.duration': 'duration',
+      'th.retry': 'retry',
+      'th.failureEvidence': 'failure / evidence',
+
+      'coverage.automatedExec': ' automated checks actually execute',
+      'coverage.gap': ' manual, planned or blocked — the automation gap',
+      'coverage.donutCap': 'automated',
+      'coverage.donutAria': '{pct} percent automated',
+      'coverage.totalCoverage.label': 'Total QA coverage',
+      'coverage.totalCoverage.value': '{n} entries',
+      'coverage.totalCoverage.note': 'everything the QA Lab tracks, including manual, planned and blocked',
+      'coverage.automated.label': 'Automated',
+      'coverage.automated.note': '{pct} of QA coverage actually executes',
+      'coverage.notAuto.label': 'Not yet automated',
+      'coverage.notAuto.note': 'a coverage gap, not a policy decision',
+      'coverage.catalogTotal.label': 'Catalog total',
+      'coverage.catalogTotal.note': '{retired} retired',
+      'coverage.byStatus': 'By status',
+      'coverage.byDomain': 'By domain',
+      'coverage.byRisk': 'By mutation risk',
+      'th.status': 'status',
+      'th.entries': 'entries',
+      'th.domain': 'domain',
+      'th.meaning': 'meaning',
+      'th.automatedTotal': 'automated / total',
+      'th.automation': 'automation',
+      'th.class': 'class',
+      'th.checks': 'checks',
+      'th.productionNote': 'production note',
+      'risk.readOnly': 'these can be permitted to run against production',
+      'risk.never': 'never production-eligible',
+      'coverage.disclaimer':
+        'Automated coverage is coverage the QA system can execute now. It is not a statement about what Cohabit actually does.',
+      'catalogStatus.automated': 'automated',
+      'catalogStatus.manual': 'manual',
+      'catalogStatus.planned': 'planned',
+      'catalogStatus.blocked': 'blocked',
+      'catalogStatus.retired': 'retired',
+
+      'history.unavailable': 'History is unavailable.',
+      'history.repairHint':
+        'Run "npm run history:repair -- --apply" if the store reports corruption you expect to clear.',
+      'history.recorded.label': 'Recorded entries',
+      'history.recorded.note': '{executions} execution runs · {invocations} zero-test invocations',
+      'history.cumulative.label': 'Cumulative (execution runs)',
+      'history.cumulative.value': '{runs} runs, {tests} tests',
+      'history.cumulative.note': '{passed} passed · {failed} failed · {timedOut} timed out',
+      'history.invocationsAlert':
+        '{count} zero-test invocation(s) are kept as evidence but are not runs and cannot be evidence of a passing run.',
+      'history.none': 'No runs recorded yet.',
+      'history.viewRun': 'View run {runId}',
+      'th.runId': 'run id',
+      'th.started': 'started',
+      'th.target': 'target',
+      'th.passedTotal': 'passed/total',
+      'th.failedTimeout': 'failed/timeout',
+      'th.notes': 'notes',
+      'history.footer':
+        'Older entries are kept in artifacts/history/ and searchable with "npm run history:report -- --since=<date>".',
+      'history.note.policy': 'policy violations: {n}',
+      'history.note.invocation': 'zero-test invocation',
+
+      'sec.trend.title': 'Trend',
+      'sec.trend.desc': 'How the suite is moving run over run, and what changed since the previous execution run.',
+      'trend.loading': 'Loading trend…',
+      'trend.unavailable': 'Trend is unavailable: {message}',
+      'trend.none': 'No execution runs recorded yet. Run the suite to start a trend.',
+      'trend.summary.runs.label': 'Execution runs',
+      'trend.summary.runs.note': '{greens} green · {consecutive} in the current green streak',
+      'trend.summary.latest.label': 'Latest pass rate',
+      'trend.summary.latest.note': 'run {runId}',
+      'trend.summary.average.label': 'Average pass rate',
+      'trend.summary.average.note': 'across {runs} runs',
+      'trend.summary.flaky.label': 'Flaky checks',
+      'trend.summary.flaky.note': 'passed only after a retry',
+      'trend.change.title': 'Change since {basis}',
+      'trend.change.none': 'There is no previous execution run to compare against yet.',
+      'trend.change.ok': 'No regressions against the previous execution run.',
+      'trend.change.regressionSection': 'Regressions ({count})',
+      'trend.change.fixedSection': 'Fixed ({count})',
+      'trend.change.stillFailingSection': 'Still failing ({count})',
+      'trend.change.introducedSection': 'Introduced ({count})',
+      'trend.change.droppedSection': 'Dropped from the run ({count})',
+      'trend.change.delta': '{id}: {baseline} → {current}',
+      'trend.change.deltaIntroduced': '{id}: not run → {current}',
+      'trend.change.deltaDropped': '{id}: {baseline} → not run',
+      'trend.chart.title': 'Pass rate by run (oldest to newest)',
+      'trend.table.title': 'Runs',
+      'th.trendPassRate': 'pass rate',
+      'th.trendGreen': 'green',
+      'th.trendFlaky': 'flaky',
+      'trend.green.yes': 'green',
+      'trend.green.no': 'not green',
+      'trend.footer':
+        'The comparison here is against the previous execution run, not a pinned baseline. For a pinned comparison, use "npm run trend:report -- --baseline=<runId>".',
+
+      'browsers.none':
+        'No browser-launch verdict recorded yet. Run "npm run probe:browsers" to establish which browsers can start on this machine.',
+      'th.browser': 'browser',
+      'th.verdict': 'measured verdict',
+      'th.failureSignature': 'failure signature',
+      'browsers.footer':
+        'Local runs are limited to chromium by ADR-0001; firefox and webkit are assigned to the CI/remote host, where their system dependencies are installed. See documentation/decisions.md.',
+
+      'environment.none': 'No environment report recorded yet. Run "npm run inspect:env".',
+      'env.recordedAt': 'Recorded at',
+      'env.distro': 'Distro',
+      'env.arch': 'Architecture',
+      'env.cpus': 'CPUs',
+      'env.node': 'Node',
+      'env.playwright': 'Playwright',
+      'env.browsersPath': 'Browsers path',
+      'env.warnings': 'Environment warnings:',
+
+      'config.unavailable': 'Run configuration is unavailable right now: {reason}',
+      'config.unknownReason': 'unknown reason',
+      'config.hint':
+        'Check TEST_ENVIRONMENT, COHABIT_BASE_URL and the other variables documented in .env.example, then restart the dashboard with "npm run dashboard".',
+      'config.environment': 'Environment',
+      'config.baseUrl': 'Base URL',
+      'config.baseUrlSource': 'Base URL source',
+      'config.hostAllowlist': 'Host allowlist',
+      'config.none': 'none',
+      'config.placeholder': 'Placeholder target',
+      'config.placeholderYes': 'yes — this is the QA Lab’s own page, NOT Cohabit',
+      'config.placeholderNo': 'no',
+      'config.mutation': 'Mutation permitted',
+      'config.ci': 'Automated pipeline run',
+      'config.runSeed': 'Run seed',
+      'config.artifactPolicy': 'Artifact policy',
+      'config.artifactPolicyValue': '{name} (trace={trace}, screenshot={screenshot}, video={video}, storageState={storageState})',
+      'config.warnings': 'Configuration warnings:',
+      'config.planTitle': 'What a run would do right now',
+      'th.attribute': 'attribute',
+      'th.value': 'value',
+      'plan.executionHost': 'Execution host',
+      'plan.eligible': 'Eligible automated checks',
+      'plan.excluded': 'Excluded by policy',
+      'plan.notAutomated': 'Not automated (coverage gap)',
+      'plan.projects': 'Projects',
+      'plan.browsers': 'Browsers',
+      'plan.estimated': 'Estimated executions',
+      'plan.estimatedValue': '{n} (matrix-based estimate)',
+      'plan.noneEnabled': 'NONE ENABLED',
+
+      'guidance.noRun':
+        'No run has been recorded yet. Start with a quick smoke run: npm run qa:smoke in your terminal, then npm run qa:all.',
+      'guidance.failed': 'The latest run needs attention. Review the failures below, fix the cause, then re-run npm run qa:all.',
+      'guidance.incomplete':
+        'The latest run is incomplete or has a coverage gap. Read the notes in Latest run, then re-run npm run qa:all.',
+      'guidance.policy': 'The latest run recorded policy violations. Correct the configuration before re-running.',
+      'guidance.placeholder':
+        'Every recorded check is passing against the QA Lab placeholder, not Cohabit. The next step is wiring up a real Cohabit URL when integration is ready.',
+      'guidance.ok':
+        'All recorded checks are passing against {target}. No action needed — re-run npm run qa:all whenever you want fresh results.',
+
+      'fatal.title': 'Dashboard could not be loaded',
+      'fatal.offline': 'Dashboard offline',
+
+      'footer.part1': "Every figure on this page is read live from the QA Lab's own artifacts and code: the catalogue (",
+      'footer.part2': '), the latest run (',
+      'footer.part3': '), the evidence history (',
+      'footer.part4': '), the browser probe and environment report (',
+      'footer.part5':
+        '), and the resolved configuration. Nothing is stored or invented here, the dashboard is read-only, and evidence files are only served when the latest run manifest explicitly records them.',
+      'footer.refreshed': 'Refreshed {date} — reload the page to pull fresh results.',
+
+      'common.na': 'n/a',
+      'common.unknown': 'unknown',
+    },
+
+    fr: {
+      'doc.title': 'Cohabit QA Lab — Tableau de bord',
+      skip: 'Aller au contenu',
+      'brand.kicker': 'Assurance qualité indépendante',
+      'brand.sub': 'Teste Cohabit de l’extérieur. L’application testée réside dans un dépôt distinct.',
+      'status.loading': 'Chargement du statut…',
+      'loading.text': 'Chargement du tableau de bord QA Lab…',
+      noscript: 'Activez JavaScript pour afficher le tableau de bord QA Lab.',
+      'lang.group': 'Language / Langue',
+
+      'sec.status.title': 'État',
+      'sec.status.desc':
+        'En un coup d’œil — le QA Lab est-il sain, qu’est-ce qui a tourné en dernier, quelle part est automatisée, et sur quoi.',
+      'sec.run.title': 'Dernière exécution',
+      'sec.run.desc': 'L’exécution la plus récente de la suite, son résultat et les preuves enregistrées.',
+      'sec.failures.title': 'Échecs et interruptions',
+      'sec.failures.desc': 'Ce qui demande attention dans la dernière exécution, avec les preuves enregistrées.',
+      'sec.tests.title': 'Détail de l’exécution',
+      'sec.tests.desc': 'Chaque entrée enregistrée de l’exécution sélectionnée.',
+      'sec.coverage.title': 'Couverture',
+      'sec.coverage.desc': 'Quelle part du catalogue QA suivi s’exécute réellement, et où sont les lacunes.',
+      'sec.history.title': 'Historique',
+      'sec.history.desc':
+        'Chaque exécution enregistrée, de la plus récente à la plus ancienne. Sélectionnez une ligne pour l’inspecter.',
+      'sec.browsers.title': 'Navigateurs',
+      'sec.browsers.desc': 'Quels navigateurs peuvent réellement démarrer sur cette machine, selon la sonde.',
+      'sec.environment.title': 'Environnement',
+      'sec.environment.desc': 'La machine sur laquelle tourne le QA Lab, enregistrée par le rapport d’environnement.',
+      'sec.config.title': 'Configuration de la prochaine exécution',
+      'sec.config.desc': 'Ce que le QA Lab est configuré pour cibler lors de la prochaine exécution.',
+
+      'status.noRun': 'Aucune exécution pour l’instant',
+      'status.passing': 'Dernière exécution réussie',
+      'status.attention': 'La dernière exécution nécessite une intervention',
+
+      'banner.placeholder.title': 'PAS COHABIT — cible de remplacement',
+      'banner.placeholder.body':
+        'La cible actuelle est la page de test du QA Lab (« {origin} »). Il n’y a pas encore de connexion réelle à Cohabit, donc chaque résultat de cette page décrit le banc d’essai et la page de remplacement, pas l’application partenaire.',
+      'banner.configured.title': 'Cible configurée : {baseUrl}',
+      'banner.configured.body':
+        'Environnement cible « {environment} » — ce n’est PAS la page de remplacement du QA Lab. Le tableau de bord lui-même ne s’est connecté à rien ; lancer la suite doit se faire délibérément depuis le terminal.',
+      'banner.recorded.title': 'Cible enregistrée : {host} ({environment})',
+      'banner.recorded.body':
+        'Il s’agit de l’exécution enregistrée la plus récente. Le tableau de bord lui-même ne s’est pas connecté à Cohabit.',
+      'banner.none.title': 'Aucune exécution enregistrée',
+      'banner.none.body':
+        'L’échafaudage du QA Lab est affiché tant qu’une URL Cohabit réelle n’est pas fournie. Rien sur cette page n’est un résultat Cohabit.',
+
+      'overview.qaStatus.label': 'État du QA Lab',
+      'overview.qaStatus.noteOk': 'Le banc d’essai, le catalogue et le stockage de preuves sont lisibles.',
+      'overview.qaStatus.noteBad': 'Voir les sections ci-dessous.',
+      'overview.latestRun.label': 'Dernière exécution',
+      'overview.latestRun.valueInvocation': '0 test (invocation)',
+      'overview.latestRun.valueNoRun': 'Pas encore d’exécution',
+      'overview.latestRun.valuePassed': '{passed} sur {total} réussis',
+      'overview.latestRun.noteRun': 'exécution {runId}',
+      'overview.latestRun.noteNone': 'rien d’enregistré pour l’instant',
+      'overview.coverage.label': 'Couverture d’automatisation',
+      'overview.coverage.value': '{auto} sur {nonRetired} automatisés',
+      'overview.coverage.note': '{pct} de la couverture QA s’exécute',
+      'overview.target.label': 'Cible actuelle',
+      'overview.target.value': '{name} · {host}',
+      'overview.target.notePlaceholder': 'Page de remplacement du QA Lab — PAS Cohabit',
+      'overview.target.noteEnv': 'environnement {name}',
+
+      'run.unavailable': 'Dernière exécution indisponible.',
+      'run.passing': 'Exécution réussie',
+      'run.attention': 'L’exécution nécessite une intervention',
+      'run.flagged': 'Exécution terminée, mais signalée',
+      'run.sub': '{passed} sur {total} tests réussis · suite terminée avec le statut « {status} »',
+      'run.rawLink': 'Rapport brut (JSON)',
+      'run.started': 'Commencée',
+      'run.duration': 'durée {duration}',
+      'run.target': 'Cible',
+      'run.productionSuffix': ' · PRODUCTION',
+      'run.projects': 'Projets',
+      'run.noneConfigured': 'aucun configuré',
+      'run.setup': 'Préparation',
+      'run.setupValue': '{passed}/{total} réussis',
+      'run.setupNote': 'projets d’authentification et de pré-exécution',
+      'run.meta.runId': 'ID d’exécution',
+      'run.meta.suiteStatus': 'Statut de la suite',
+      'run.meta.baseUrlHost': 'Hôte de l’URL de base',
+      'run.meta.gitCommit': 'Commit Git',
+      'run.meta.policyViolations': 'Violations de politique',
+      'run.meta.planned': 'Prévu vs exécuté',
+      'run.meta.plannedValue': '{executed} sur {eligible} vérifications prévues exécutées',
+      'run.policyViolationsAlert':
+        'Violations de politique enregistrées : {count}. Une vérification a tenté de s’exécuter là où la politique d’environnement l’interdit.',
+      'run.complete':
+        'L’exécution est complète : chaque test prévu a été rapporté et la couverture correspond au plan.',
+
+      'totals.legend.passed': 'réussis',
+      'totals.legend.failed': 'échoués',
+      'totals.legend.timedOut': 'expirés',
+      'totals.legend.skipped': 'ignorés',
+      'totals.legend.interrupted': 'interrompus',
+      'totals.legend.flaky': 'instables (réussis après nouvelle tentative)',
+      'totals.aria':
+        '{passed} réussis, {failed} échoués, {timedOut} expirés, {skipped} ignorés, {interrupted} interrompus, {flaky} instables après nouvelle tentative',
+
+      'outcome.passed': 'réussi',
+      'outcome.failed': 'échoué',
+      'outcome.timedOut': 'expiré',
+      'outcome.interrupted': 'interrompu',
+      'outcome.skipped': 'ignoré',
+      'outcome.running': 'en cours',
+      'outcome.invocation': 'invocation',
+
+      'workflow.summary': 'Flux de travail opérateur',
+      'workflow.hint': 'les exécutions se font ici, pas sur cette page',
+      'workflow.note':
+        'Le tableau de bord est en lecture seule et ne lance jamais de tests ni de navigateur. Les exécutions sont un acte délibéré, effectué dans votre terminal.',
+      'workflow.cmd.qaAll': 'lancer la suite complète configurée pour cette machine',
+      'workflow.cmd.qaSmoke': 'suite de fumée chromium rapide',
+      'workflow.cmd.report': 'afficher le dernier rapport d’exécution dans le terminal',
+      'workflow.cmd.preflight': 'prévisualiser ce qu’une exécution ferait, sans l’exécuter',
+      'workflow.cmd.dashboard': 'rouvrir ce tableau de bord',
+      'workflow.cmd.history': 'rechercher dans l’historique enregistré',
+
+      'failure.noEvidence': 'aucune preuve enregistrée pour cet échec',
+      'failure.untagged': 'test sans étiquette',
+      'failure.summary':
+        '{count} vérification(s) échouée(s) ou expirée(s) dans la dernière exécution, avec les preuves enregistrées pour chacune.',
+
+      'tests.title': 'Chaque entrée enregistrée de l’exécution sélectionnée.',
+      'tests.titleHistory':
+        'Chaque entrée enregistrée de l’exécution sélectionnée. Les liens de preuve ne sont actifs que pour la dernière exécution.',
+      'tests.statusLine':
+        '{runId} — {count} tests enregistrés. Cliquez sur une ligne dans l’Historique pour inspecter une autre exécution.',
+      'tests.statusLineHistory': '{runId} — {count} tests enregistrés.',
+      'tests.statusLineTail': ' Les liens de preuve ne sont actifs que pour la dernière exécution.',
+      'tests.loading': 'Chargement de l’exécution {runId}…',
+      'tests.loadError': 'Impossible de charger le détail de l’exécution : {message}',
+      'tests.loadRunError': 'Impossible de charger {runId} : {message}',
+      'tests.setupSuffix': ' préparation',
+      'tests.retry': 'nouvelle tentative {n}',
+      'th.outcome': 'résultat',
+      'th.catalogId': 'id catalogue',
+      'th.title': 'titre',
+      'th.project': 'projet',
+      'th.browser': 'navigateur',
+      'th.duration': 'durée',
+      'th.retry': 'nouvelle tentative',
+      'th.failureEvidence': 'échec / preuve',
+
+      'coverage.automatedExec': ' vérifications automatisées s’exécutent réellement',
+      'coverage.gap': ' manuelles, prévues ou bloquées — la lacune d’automatisation',
+      'coverage.donutCap': 'automatisé',
+      'coverage.donutAria': '{pct} pour cent automatisé',
+      'coverage.totalCoverage.label': 'Couverture QA totale',
+      'coverage.totalCoverage.value': '{n} entrées',
+      'coverage.totalCoverage.note': 'tout ce que le QA Lab suit, y compris manuel, prévu et bloqué',
+      'coverage.automated.label': 'Automatisé',
+      'coverage.automated.note': '{pct} de la couverture QA s’exécute réellement',
+      'coverage.notAuto.label': 'Pas encore automatisé',
+      'coverage.notAuto.note': 'une lacune de couverture, pas une décision de politique',
+      'coverage.catalogTotal.label': 'Total du catalogue',
+      'coverage.catalogTotal.note': '{retired} retirés',
+      'coverage.byStatus': 'Par statut',
+      'coverage.byDomain': 'Par domaine',
+      'coverage.byRisk': 'Par risque de mutation',
+      'th.status': 'statut',
+      'th.entries': 'entrées',
+      'th.domain': 'domaine',
+      'th.meaning': 'signification',
+      'th.automatedTotal': 'automatisé / total',
+      'th.automation': 'automatisation',
+      'th.class': 'classe',
+      'th.checks': 'vérifications',
+      'th.productionNote': 'note production',
+      'risk.readOnly': 'ceux-ci peuvent être autorisés à s’exécuter en production',
+      'risk.never': 'jamais éligibles à la production',
+      'coverage.disclaimer':
+        'La couverture automatisée est la couverture que le système QA peut exécuter maintenant. Ce n’est pas une affirmation sur ce que fait réellement Cohabit.',
+      'catalogStatus.automated': 'automatisé',
+      'catalogStatus.manual': 'manuel',
+      'catalogStatus.planned': 'prévu',
+      'catalogStatus.blocked': 'bloqué',
+      'catalogStatus.retired': 'retiré',
+
+      'history.unavailable': 'L’historique est indisponible.',
+      'history.repairHint':
+        'Exécutez « npm run history:repair -- --apply » si le stockage signale une corruption que vous pensez pouvoir corriger.',
+      'history.recorded.label': 'Entrées enregistrées',
+      'history.recorded.note': '{executions} exécutions · {invocations} invocations sans test',
+      'history.cumulative.label': 'Cumul (exécutions)',
+      'history.cumulative.value': '{runs} exécutions, {tests} tests',
+      'history.cumulative.note': '{passed} réussis · {failed} échoués · {timedOut} expirés',
+      'history.invocationsAlert':
+        '{count} invocation(s) sans test sont conservées comme preuves mais ne sont pas des exécutions et ne peuvent pas prouver une exécution réussie.',
+      'history.none': 'Aucune exécution enregistrée pour l’instant.',
+      'history.viewRun': 'Voir l’exécution {runId}',
+      'th.runId': 'id d’exécution',
+      'th.started': 'commencée',
+      'th.target': 'cible',
+      'th.passedTotal': 'réussis/total',
+      'th.failedTimeout': 'échoués/expirés',
+      'th.notes': 'notes',
+      'history.footer':
+        'Les entrées plus anciennes sont conservées dans artifacts/history/ et consultables avec « npm run history:report -- --since=<date> ».',
+      'history.note.policy': 'violations de politique : {n}',
+      'history.note.invocation': 'invocation sans test',
+
+      'sec.trend.title': 'Tendance',
+      'sec.trend.desc':
+        'Comment la suite évolue d’une exécution à l’autre, et ce qui a changé depuis l’exécution précédente.',
+      'trend.loading': 'Chargement de la tendance…',
+      'trend.unavailable': 'La tendance est indisponible : {message}',
+      'trend.none': 'Aucune exécution enregistrée pour l’instant. Lancez la suite pour commencer une tendance.',
+      'trend.summary.runs.label': 'Exécutions',
+      'trend.summary.runs.note': '{greens} vertes · {consecutive} dans la série verte actuelle',
+      'trend.summary.latest.label': 'Taux de réussite le plus récent',
+      'trend.summary.latest.note': 'exécution {runId}',
+      'trend.summary.average.label': 'Taux de réussite moyen',
+      'trend.summary.average.note': 'sur {runs} exécutions',
+      'trend.summary.flaky.label': 'Vérifications instables',
+      'trend.summary.flaky.note': 'réussies seulement après une nouvelle tentative',
+      'trend.change.title': 'Changement depuis {basis}',
+      'trend.change.none': 'Il n’y a pas encore d’exécution précédente à comparer.',
+      'trend.change.ok': 'Aucune régression par rapport à l’exécution précédente.',
+      'trend.change.regressionSection': 'Régressions ({count})',
+      'trend.change.fixedSection': 'Corrigées ({count})',
+      'trend.change.stillFailingSection': 'Toujours en échec ({count})',
+      'trend.change.introducedSection': 'Apparues ({count})',
+      'trend.change.droppedSection': 'Disparues de l’exécution ({count})',
+      'trend.change.delta': '{id} : {baseline} → {current}',
+      'trend.change.deltaIntroduced': '{id} : non exécuté → {current}',
+      'trend.change.deltaDropped': '{id} : {baseline} → non exécuté',
+      'trend.chart.title': 'Taux de réussite par exécution (du plus ancien au plus récent)',
+      'trend.table.title': 'Exécutions',
+      'th.trendPassRate': 'taux de réussite',
+      'th.trendGreen': 'verte',
+      'th.trendFlaky': 'instables',
+      'trend.green.yes': 'verte',
+      'trend.green.no': 'non verte',
+      'trend.footer':
+        'La comparaison ici porte sur l’exécution précédente, pas sur une base figée. Pour une comparaison figée, utilisez « npm run trend:report -- --baseline=<runId> ».',
+
+      'browsers.none':
+        'Aucun verdict de lancement de navigateur enregistré. Exécutez « npm run probe:browsers » pour déterminer quels navigateurs peuvent démarrer sur cette machine.',
+      'th.browser': 'navigateur',
+      'th.verdict': 'verdict mesuré',
+      'th.failureSignature': 'signature d’échec',
+      'browsers.footer':
+        'Les exécutions locales sont limitées à chromium par l’ADR-0001 ; firefox et webkit sont affectés à l’hôte CI/distant, où leurs dépendances système sont installées. Voir documentation/decisions.md.',
+
+      'environment.none': 'Aucun rapport d’environnement enregistré. Exécutez « npm run inspect:env ».',
+      'env.recordedAt': 'Enregistré le',
+      'env.distro': 'Distribution',
+      'env.arch': 'Architecture',
+      'env.cpus': 'CPU',
+      'env.node': 'Node',
+      'env.playwright': 'Playwright',
+      'env.browsersPath': 'Chemin des navigateurs',
+      'env.warnings': 'Avertissements d’environnement :',
+
+      'config.unavailable': 'La configuration d’exécution est indisponible pour le moment : {reason}',
+      'config.unknownReason': 'raison inconnue',
+      'config.hint':
+        'Vérifiez TEST_ENVIRONMENT, COHABIT_BASE_URL et les autres variables documentées dans .env.example, puis redémarrez le tableau de bord avec « npm run dashboard ».',
+      'config.environment': 'Environnement',
+      'config.baseUrl': 'URL de base',
+      'config.baseUrlSource': 'Source de l’URL de base',
+      'config.hostAllowlist': 'Liste d’hôtes autorisés',
+      'config.none': 'aucun',
+      'config.placeholder': 'Cible de remplacement',
+      'config.placeholderYes': 'oui — c’est la propre page du QA Lab, PAS Cohabit',
+      'config.placeholderNo': 'non',
+      'config.mutation': 'Mutation autorisée',
+      'config.ci': 'Exécution du pipeline automatisé',
+      'config.runSeed': 'Graine d’exécution',
+      'config.artifactPolicy': 'Politique d’artefacts',
+      'config.artifactPolicyValue':
+        '{name} (trace={trace}, screenshot={screenshot}, video={video}, storageState={storageState})',
+      'config.warnings': 'Avertissements de configuration :',
+      'config.planTitle': 'Ce qu’une exécution ferait maintenant',
+      'th.attribute': 'attribut',
+      'th.value': 'valeur',
+      'plan.executionHost': 'Hôte d’exécution',
+      'plan.eligible': 'Vérifications automatisées éligibles',
+      'plan.excluded': 'Exclues par la politique',
+      'plan.notAutomated': 'Non automatisées (lacune de couverture)',
+      'plan.projects': 'Projets',
+      'plan.browsers': 'Navigateurs',
+      'plan.estimated': 'Exécutions estimées',
+      'plan.estimatedValue': '{n} (estimation basée sur la matrice)',
+      'plan.noneEnabled': 'AUCUN ACTIVÉ',
+
+      'guidance.noRun':
+        'Aucune exécution n’a encore été enregistrée. Commencez par une exécution de fumée rapide : npm run qa:smoke dans votre terminal, puis npm run qa:all.',
+      'guidance.failed':
+        'La dernière exécution nécessite une intervention. Examinez les échecs ci-dessous, corrigez la cause, puis relancez npm run qa:all.',
+      'guidance.incomplete':
+        'La dernière exécution est incomplète ou présente une lacune de couverture. Lisez les notes dans Dernière exécution, puis relancez npm run qa:all.',
+      'guidance.policy':
+        'La dernière exécution a enregistré des violations de politique. Corrigez la configuration avant de relancer.',
+      'guidance.placeholder':
+        'Toutes les vérifications enregistrées réussissent contre la page de remplacement du QA Lab, pas Cohabit. La prochaine étape est de connecter une véritable URL Cohabit lorsque l’intégration sera prête.',
+      'guidance.ok':
+        'Toutes les vérifications enregistrées réussissent contre {target}. Aucune action nécessaire — relancez npm run qa:all quand vous voulez des résultats frais.',
+
+      'fatal.title': 'Le tableau de bord n’a pas pu être chargé',
+      'fatal.offline': 'Tableau de bord hors ligne',
+
+      'footer.part1':
+        'Chaque chiffre de cette page est lu en direct depuis les propres artefacts et le code du QA Lab : le catalogue (',
+      'footer.part2': '), la dernière exécution (',
+      'footer.part3': '), l’historique des preuves (',
+      'footer.part4': '), la sonde de navigateurs et le rapport d’environnement (',
+      'footer.part5':
+        '), et la configuration résolue. Rien n’est stocké ni inventé ici, le tableau de bord est en lecture seule, et les fichiers de preuve ne sont servis que lorsque le manifeste de la dernière exécution les enregistre explicitement.',
+      'footer.refreshed': 'Actualisé {date} — rechargez la page pour obtenir des résultats frais.',
+
+      'common.na': 'n/d',
+      'common.unknown': 'inconnu',
+    },
+  };
+
+  function t(key, params) {
+    var langTable = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+    var entry = langTable[key];
+    if (entry === undefined) entry = TRANSLATIONS.en[key];
+    if (entry === undefined) return key;
+    if (typeof entry === 'function') return entry(params || {});
+    if (typeof entry === 'string') {
+      return entry.replace(/\{(\w+)\}/g, function (match, name) {
+        return params && Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match;
+      });
+    }
+    return String(entry);
+  }
+
+  function locale() {
+    return currentLang === 'fr' ? 'fr-FR' : 'en-US';
+  }
+
+  function detectLanguage() {
+    try {
+      var stored = window.localStorage.getItem(STORAGE_KEY);
+      if (stored === 'en' || stored === 'fr') return stored;
+    } catch (error) {
+      /* localStorage may be unavailable; fall through to the browser language */
+    }
+    var nav = (navigator.language || (navigator.languages && navigator.languages[0]) || 'en').toLowerCase();
+    return nav.indexOf('fr') === 0 ? 'fr' : 'en';
+  }
+
+  function applyStaticTranslations() {
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i++) {
+      var key = nodes[i].getAttribute('data-i18n');
+      nodes[i].textContent = t(key);
+    }
+    document.title = t('doc.title');
+  }
+
+  function updateLangSwitcher() {
+    var buttons = document.querySelectorAll('.lang-btn');
+    for (var i = 0; i < buttons.length; i++) {
+      var active = buttons[i].getAttribute('data-lang') === currentLang;
+      buttons[i].setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  function setLanguage(lang) {
+    if (lang !== 'en' && lang !== 'fr') return;
+    currentLang = lang;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, lang);
+    } catch (error) {
+      /* persistence is best-effort */
+    }
+    document.documentElement.lang = lang;
+    updateLangSwitcher();
+    applyStaticTranslations();
+    if (state) renderAll();
+  }
+
+  function initLanguage() {
+    currentLang = detectLanguage();
+    document.documentElement.lang = currentLang;
+    var buttons = document.querySelectorAll('.lang-btn');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].addEventListener('click', function () {
+        setLanguage(this.getAttribute('data-lang'));
+      });
+    }
+    updateLangSwitcher();
+    applyStaticTranslations();
+  }
+
+  /* ------------------------------------------------------------- DOM helpers */
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    attrs = attrs || {};
+    children = children || [];
+    for (var key in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, key)) {
+        var value = attrs[key];
+        if (value === null || value === undefined || value === false) continue;
+        if (key === 'class') {
+          node.className = value;
+        } else if (key === 'text') {
+          node.textContent = String(value);
+        } else if (key === 'hidden') {
+          node.hidden = true;
+        } else if (key.startsWith('on')) {
+          node.addEventListener(key.slice(2), value);
+        } else {
+          node.setAttribute(key, String(value));
+        }
+      }
+    }
+    for (var i = 0; i < children.length; i++) {
+      if (children[i] !== null && children[i] !== undefined) node.appendChild(children[i]);
+    }
+    return node;
+  }
+
+  function clear(section) {
+    section.textContent = '';
+  }
+
+  function renderInto(section, builder) {
+    clear(section);
+    section.appendChild(builder());
+  }
+
+  /* ------------------------------------------------------------ small helpers */
+
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    var date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(locale());
+  }
+
+  function fmtDuration(ms) {
+    if (ms === null || ms === undefined || ms < 0) return '—';
+    var seconds = Math.round(ms / 1000);
+    if (seconds < 60) return seconds + 's';
+    var minutes = Math.floor(seconds / 60);
+    var rest = seconds % 60;
+    return minutes + 'm ' + rest + 's';
+  }
+
+  function fmtPercent(part, total) {
+    if (!total) return t('common.na');
+    return ((part / total) * 100).toFixed(0) + '%';
+  }
+
+  function chip(label, cls) {
+    return el('span', { class: 'chip chip-' + cls }, [
+      el('span', { class: 'chip-glyph', 'aria-hidden': 'true', text: '\u2022' }),
+      el('span', { text: label }),
+    ]);
+  }
+
+  var OUTCOME_CHIPS = {
+    passed: { glyph: '\u2713', cls: 'passed', key: 'outcome.passed' },
+    failed: { glyph: '\u2715', cls: 'failed', key: 'outcome.failed' },
+    timedOut: { glyph: '\u25f7', cls: 'timedOut', key: 'outcome.timedOut' },
+    timedout: { glyph: '\u25f7', cls: 'timedOut', key: 'outcome.timedOut' },
+    interrupted: { glyph: '\u25a0', cls: 'interrupted', key: 'outcome.interrupted' },
+    skipped: { glyph: '\u2013', cls: 'skipped', key: 'outcome.skipped' },
+    running: { glyph: '\u21bb', cls: 'running', key: 'outcome.running' },
+    invocation: { glyph: '\u25cb', cls: 'skipped', key: 'outcome.invocation' },
+  };
+
+  function outcomeChip(outcome) {
+    var cfg = OUTCOME_CHIPS[outcome];
+    if (!cfg) {
+      return el('span', { class: 'chip chip-skipped', title: String(outcome) }, [
+        el('span', { class: 'chip-glyph', 'aria-hidden': 'true', text: '\u2022' }),
+        el('span', { text: String(outcome) }),
+      ]);
+    }
+    return el('span', { class: 'chip chip-' + cfg.cls, title: String(outcome) }, [
+      el('span', { class: 'chip-glyph', 'aria-hidden': 'true', text: cfg.glyph }),
+      el('span', { text: t(cfg.key) }),
+    ]);
+  }
+
+  function metaRow(label, value) {
+    return el('li', {}, [
+      el('span', { class: 'k', text: label + ': ' }),
+      el('span', { text: value === null || value === undefined || value === '' ? '—' : String(value) }),
+    ]);
+  }
+
+  function hasData(obj) {
+    return obj !== null && obj !== undefined && 'available' in obj && obj.available === true;
+  }
+
+  function tableWrap(tableEl, wide) {
+    return el('div', { class: wide ? 'table-wrap table-wrap--wide' : 'table-wrap' }, [tableEl]);
+  }
+
+  function legendItem(label, count, tone) {
+    return el('li', {}, [
+      el('span', { class: 'swatch swatch-' + tone, 'aria-hidden': 'true' }),
+      el('span', { text: label }),
+      el('span', { class: 'legend-count', text: String(count) }),
+    ]);
+  }
+
+  function catalogStatusLabel(status) {
+    var key = 'catalogStatus.' + status;
+    var translated = t(key);
+    return translated === key ? status : translated;
+  }
+
+  function renderFooterNote() {
+    var node = document.getElementById('footer-note');
+    if (!node) return;
+    node.textContent = '';
+    node.appendChild(document.createTextNode(t('footer.part1')));
+    node.appendChild(el('code', { text: 'test-cases/' }));
+    node.appendChild(document.createTextNode(t('footer.part2')));
+    node.appendChild(el('code', { text: 'artifacts/run-manifest.json' }));
+    node.appendChild(document.createTextNode(t('footer.part3')));
+    node.appendChild(el('code', { text: 'artifacts/history/' }));
+    node.appendChild(document.createTextNode(t('footer.part4')));
+    node.appendChild(el('code', { text: 'artifacts/env/' }));
+    node.appendChild(document.createTextNode(t('footer.part5')));
+  }
+
+  /* ----------------------------------------------------------- overall status */
+
+  function overallStatus() {
+    var latest = state.latest;
+    if (!latest || !latest.available) return { label: t('status.noRun'), cls: 'warn' };
+    var totals = latest.totals;
+    var clean =
+      totals.failed === 0 && totals.timedOut === 0 && latest.completeness === null && latest.coverageGap === null;
+    if (clean) return { label: t('status.passing'), cls: 'ok' };
+    return { label: t('status.attention'), cls: 'bad' };
+  }
+
+  function bannerNode() {
+    var title;
+    var body;
+    var cur = state.current;
+    if (cur && cur.available && cur.isPlaceholderTarget) {
+      title = t('banner.placeholder.title');
+      body = t('banner.placeholder.body', { origin: cur.baseUrl || state.placeholderOrigin });
+    } else if (cur && cur.available) {
+      title = t('banner.configured.title', { baseUrl: cur.baseUrl || t('common.unknown') });
+      body = t('banner.configured.body', { environment: cur.environment });
+    } else if (state.latest && state.latest.available) {
+      title = t('banner.recorded.title', { host: state.latest.baseUrlHost, environment: state.latest.environment });
+      body = t('banner.recorded.body');
+    } else {
+      title = t('banner.none.title');
+      body = t('banner.none.body');
+    }
+    var node = document.getElementById('banner');
+    node.className = 'banner banner-warn';
+    node.hidden = false;
+    var copy = node.querySelector('.banner-copy');
+    copy.textContent = '';
+    copy.appendChild(el('p', { class: 'banner-title', text: title }));
+    copy.appendChild(el('p', { class: 'banner-body', text: body }));
+  }
+
+  function topStatusNode() {
+    var status = overallStatus();
+    var node = document.getElementById('top-status');
+    node.hidden = false;
+    node.textContent = '';
+    node.appendChild(el('span', { class: 'dot dot-' + status.cls }));
+    node.appendChild(el('span', { text: status.label }));
+  }
+
+  /* ---------------------------------------------------------------- overview */
+
+  function renderOverview() {
+    var section = document.getElementById('overview');
+    var latest = state.latest;
+    var totals = latest && latest.totals ? latest.totals : null;
+    var passed = totals ? totals.passed : 0;
+    var total = totals ? totals.total : 0;
+    var cur = state.current;
+    var targetName = cur && cur.available ? cur.environment : latest && latest.environment ? latest.environment : '—';
+    var targetHost = cur && cur.available ? cur.baseUrlHost : latest && latest.baseUrlHost ? latest.baseUrlHost : '—';
+
+    renderInto(section, function () {
+      var cards = [];
+      var status = overallStatus();
+      var latestState = latest && latest.available ? 'ok' : 'warn';
+      if (total > 0 && (totals ? totals.failed > 0 || totals.timedOut > 0 : false)) latestState = 'bad';
+      cards.push(
+        card(
+          t('overview.qaStatus.label'),
+          status.label,
+          status.cls === 'ok' ? t('overview.qaStatus.noteOk') : t('overview.qaStatus.noteBad'),
+          status.cls === 'ok' ? 'ok' : 'warn',
+        ),
+      );
+      cards.push(
+        card(
+          t('overview.latestRun.label'),
+          total === 0
+            ? latest && latest.available
+              ? t('overview.latestRun.valueInvocation')
+              : t('overview.latestRun.valueNoRun')
+            : t('overview.latestRun.valuePassed', { passed: passed, total: total }),
+          latest && latest.available
+            ? t('overview.latestRun.noteRun', { runId: latest.runId })
+            : t('overview.latestRun.noteNone'),
+          latestState,
+        ),
+      );
+      cards.push(
+        card(
+          t('overview.coverage.label'),
+          t('overview.coverage.value', {
+            auto: state.catalog.automatedTotal,
+            nonRetired: state.catalog.nonRetiredTotal,
+          }),
+          t('overview.coverage.note', {
+            pct: fmtPercent(state.catalog.automatedTotal, state.catalog.nonRetiredTotal),
+          }),
+          'info',
+        ),
+      );
+      cards.push(
+        card(
+          t('overview.target.label'),
+          t('overview.target.value', { name: targetName, host: targetHost }),
+          cur && cur.isPlaceholderTarget
+            ? t('overview.target.notePlaceholder')
+            : t('overview.target.noteEnv', { name: targetName }),
+          cur && cur.isPlaceholderTarget ? 'warn' : 'info',
+        ),
+      );
+      return el('div', { class: 'grid' }, cards);
+    });
+  }
+
+  function card(label, value, note, tone) {
+    var cls = tone ? ' card card-tone-' + tone : ' card';
+    return el('div', { class: cls }, [
+      el('div', { class: 'label', text: label }),
+      el('div', { class: 'value', text: value }),
+      el('div', { class: 'note', text: note }),
+    ]);
+  }
+
+  /* ------------------------------------------------------------ latest run --- */
+
+  function renderRun() {
+    var section = document.getElementById('run');
+    var latest = state.latest;
+
+    renderInto(section, function () {
+      var parts = [];
+      if (!hasData(latest)) {
+        parts.push(el('div', { class: 'alert alert-warn', text: latest.error || t('run.unavailable') }));
+        parts.push(workflowNode());
+        return el('div', {}, parts);
+      }
+      var totals = latest.totals;
+      var tone = 'ok';
+      var label = t('run.passing');
+      if (totals.failed > 0 || totals.timedOut > 0) {
+        tone = 'bad';
+        label = t('run.attention');
+      } else if (latest.completeness || latest.coverageGap || latest.policyViolations > 0) {
+        tone = 'warn';
+        label = t('run.flagged');
+      }
+      var mark = tone === 'ok' ? '\u2713' : tone === 'bad' ? '\u2715' : '\u26a0';
+      parts.push(
+        el('div', { class: 'run-head' }, [
+          el('div', { class: 'run-outcome ' + (tone === 'ok' ? 'ok' : tone === 'bad' ? 'bad' : 'warn'), role: 'status' }, [
+            el('span', { class: 'run-outcome-mark', 'aria-hidden': 'true', text: mark }),
+            el('div', {}, [
+              el('div', { class: 'run-outcome-label', text: label }),
+              el('div', {
+                class: 'run-outcome-sub',
+                text: t('run.sub', { passed: totals.passed, total: totals.total, status: latest.status }),
+              }),
+            ]),
+          ]),
+          el('a', { class: 'raw-link', href: '/api/run/latest', target: '_blank', text: t('run.rawLink') }),
+        ]),
+      );
+
+      parts.push(
+        el('div', { class: 'grid' }, [
+          card(t('run.started'), fmtDate(latest.startedAt), t('run.duration', { duration: fmtDuration(latest.durationMs) })),
+          card(
+            t('run.target'),
+            latest.environment + ' \u00b7 ' + latest.baseUrlHost,
+            latest.safetyClass + (latest.isProductionTarget ? t('run.productionSuffix') : ''),
+          ),
+          card(
+            t('run.projects'),
+            String(latest.projects.length),
+            latest.projects.length ? latest.projects.join(', ') : t('run.noneConfigured'),
+          ),
+          card(
+            t('run.setup'),
+            latest.setupTotals
+              ? t('run.setupValue', { passed: latest.setupTotals.passed, total: latest.setupTotals.total })
+              : '\u2014',
+            t('run.setupNote'),
+          ),
+        ]),
+      );
+
+      var meta = el('ul', { class: 'meta' }, [
+        metaRow(t('run.meta.runId'), latest.runId),
+        metaRow(t('run.meta.suiteStatus'), latest.status),
+        metaRow(t('run.meta.baseUrlHost'), latest.baseUrlHost),
+        metaRow(t('run.meta.gitCommit'), latest.gitCommit),
+        metaRow(t('run.meta.policyViolations'), String(latest.policyViolations)),
+        metaRow(
+          t('run.meta.planned'),
+          latest.coverage
+            ? t('run.meta.plannedValue', {
+                executed: latest.coverage.plannedExecuted,
+                eligible: latest.coverage.plannedEligible,
+              })
+            : '\u2014',
+        ),
+      ]);
+      parts.push(meta);
+
+      parts.push(totalsBar(totals));
+
+      if (latest.policyViolations > 0) {
+        parts.push(
+          el('div', {
+            class: 'alert alert-bad',
+            text: t('run.policyViolationsAlert', { count: latest.policyViolations }),
+          }),
+        );
+      }
+      if (latest.completeness) {
+        parts.push(el('div', { class: 'alert alert-bad', text: latest.completeness }));
+      }
+      if (latest.coverageGap) {
+        parts.push(el('div', { class: 'alert alert-bad', text: latest.coverageGap }));
+      }
+      if (!latest.completeness && !latest.coverageGap && latest.policyViolations === 0) {
+        parts.push(el('div', { class: 'alert alert-ok', text: t('run.complete') }));
+      }
+
+      parts.push(workflowNode());
+      return el('div', {}, parts);
+    });
+  }
+
+  function totalsBar(totals) {
+    var seg = [];
+    if (totals.passed)
+      seg.push(el('span', { class: 'seg-passed', text: '', style: 'width:' + fmtPercent(totals.passed, totals.total || 1) }));
+    if (totals.failed)
+      seg.push(el('span', { class: 'seg-failed', text: '', style: 'width:' + fmtPercent(totals.failed, totals.total || 1) }));
+    if (totals.timedOut)
+      seg.push(
+        el('span', { class: 'seg-timedOut', text: '', style: 'width:' + fmtPercent(totals.timedOut, totals.total || 1) }),
+      );
+    if (totals.skipped)
+      seg.push(el('span', { class: 'seg-skipped', text: '', style: 'width:' + fmtPercent(totals.skipped, totals.total || 1) }));
+    if (seg.length === 0) seg.push(el('span', { class: 'seg-passed', text: '', style: 'width:100%' }));
+
+    var aria = t('totals.aria', {
+      passed: totals.passed,
+      failed: totals.failed,
+      timedOut: totals.timedOut,
+      skipped: totals.skipped,
+      interrupted: totals.interrupted,
+      flaky: totals.flaky,
+    });
+
+    var legend = [];
+    if (totals.passed > 0) legend.push(legendItem(t('totals.legend.passed'), totals.passed, 'passed'));
+    if (totals.failed > 0) legend.push(legendItem(t('totals.legend.failed'), totals.failed, 'failed'));
+    if (totals.timedOut > 0) legend.push(legendItem(t('totals.legend.timedOut'), totals.timedOut, 'timedOut'));
+    if (totals.skipped > 0) legend.push(legendItem(t('totals.legend.skipped'), totals.skipped, 'skipped'));
+    if (totals.interrupted > 0) legend.push(legendItem(t('totals.legend.interrupted'), totals.interrupted, 'interrupted'));
+    if (totals.flaky > 0) legend.push(legendItem(t('totals.legend.flaky'), totals.flaky, 'flaky'));
+
+    return el('div', { class: 'totals' }, [
+      el('div', { class: 'bar bar-lg', role: 'img', 'aria-label': aria }, seg),
+      el('ul', { class: 'bar-legend' }, legend),
+    ]);
+  }
+
+  function workflowNode() {
+    var commands = [
+      ['npm run qa:all', t('workflow.cmd.qaAll')],
+      ['npm run qa:smoke', t('workflow.cmd.qaSmoke')],
+      ['npm run report', t('workflow.cmd.report')],
+      ['npm run preflight', t('workflow.cmd.preflight')],
+      ['npm run dashboard', t('workflow.cmd.dashboard')],
+      ['npm run history:report -- --since=<date>', t('workflow.cmd.history')],
+    ];
+    var items = commands.map(function (entry) {
+      return el('div', { class: 'workflow-item' }, [el('code', { text: entry[0] }), el('p', { text: entry[1] })]);
+    });
+    return el('details', { class: 'workflow' }, [
+      el('summary', {}, [
+        el('span', { text: t('workflow.summary') }),
+        el('span', { class: 'workflow-hint', text: t('workflow.hint') }),
+      ]),
+      el('div', { class: 'workflow-body' }, [
+        el('p', { class: 'workflow-note', text: t('workflow.note') }),
+        el('div', { class: 'workflow-grid' }, items),
+      ]),
+    ]);
+  }
+
+  /* ---------------------------------------------------------------- failures */
+
+  function renderFailures() {
+    var section = document.getElementById('failures');
+    var wrapper = document.getElementById('failures-wrap');
+    var latest = state.latest;
+    if (!hasData(latest) || latest.failedTests.length === 0) {
+      wrapper.hidden = true;
+      return;
+    }
+    wrapper.hidden = false;
+    renderInto(section, function () {
+      var items = latest.failedTests.map(function (failure) {
+        var classes = failure.failureClass ? ' \u00b7 ' + failure.failureClass : '';
+        var evidence = [];
+        if (failure.evidencePaths && failure.evidencePaths.length) {
+          evidence = failure.evidencePaths.map(function (path) {
+            return el('li', {}, [el('a', { href: '/evidence/' + encodeURI(path), target: '_blank', text: path })]);
+          });
+          evidence = [el('ul', { class: 'evidence', text: '' }, evidence)];
+        } else {
+          evidence = [el('div', { class: 'muted', text: t('failure.noEvidence') })];
+        }
+        return el('div', { class: 'alert alert-bad' }, [
+          el('div', {}, [
+            outcomeChip(failure.outcome),
+            el('span', { text: '  ' + (failure.catalogId || t('failure.untagged')) + ' \u00b7 ' + failure.title }),
+          ]),
+          el('div', { class: 'muted', text: failure.project + classes }),
+          failure.failureSummary ? el('p', { class: 'mono', text: failure.failureSummary }) : null,
+        ].concat(evidence));
+      });
+      return el('div', {}, [
+        el('p', { class: 'section-summary', text: t('failure.summary', { count: latest.failedTests.length }) }),
+        el('div', {}, items),
+      ]);
+    });
+  }
+
+  /* ------------------------------------------------------------- run detail --- */
+
+  function testsTable(manifest, isLatest) {
+    var rows = manifest.tests.map(function (record) {
+      var evidenceLinks = [];
+      if (isLatest && record.evidencePaths && record.evidencePaths.length) {
+        evidenceLinks = record.evidencePaths.map(function (path) {
+          return el('a', { href: '/evidence/' + encodeURI(path), target: '_blank', text: path + '\u00a0' });
+        });
+      }
+      var lastCell = [];
+      if (record.failureSummary) lastCell.push(el('div', { class: 'mono', text: record.failureSummary }));
+      if (evidenceLinks.length) lastCell.push(el('div', { class: 'evidence' }, evidenceLinks));
+      return el('tr', {}, [
+        el('td', {}, [
+          outcomeChip(record.outcome),
+          record.kind === 'setup' ? el('span', { text: t('tests.setupSuffix') }) : null,
+        ]),
+        el('td', { class: 'mono', text: record.catalogId || '—' }),
+        el('td', { text: record.title }),
+        el('td', { text: record.project }),
+        el('td', { text: record.browser || '—' }),
+        el('td', { text: fmtDuration(record.durationMs) }),
+        el('td', { text: record.retry > 0 ? t('tests.retry', { n: record.retry }) : '' }),
+        el('td', {}, lastCell.length ? lastCell : [el('span', { class: 'muted', text: '—' })]),
+      ]);
+    });
+    return tableWrap(
+      el('table', {}, [
+        el('thead', {}, [
+          el('tr', {}, [
+            'th.outcome',
+            'th.catalogId',
+            'th.title',
+            'th.project',
+            'th.browser',
+            'th.duration',
+            'th.retry',
+            'th.failureEvidence',
+          ].map(function (head) {
+            return el('th', { scope: 'col', text: t(head) });
+          })),
+        ]),
+        el('tbody', {}, rows),
+      ]),
+      true,
+    );
+  }
+
+  function renderTests() {
+    var section = document.getElementById('tests');
+    var wrapper = document.getElementById('tests-wrap');
+    var title = document.getElementById('tests-title');
+    var latest = state.latest;
+    var targetRun = latest && hasData(latest) ? latest.runId : null;
+    if (!targetRun) {
+      wrapper.hidden = true;
+      return;
+    }
+    wrapper.hidden = false;
+    title.textContent = t('tests.title');
+
+    fetch('/api/run/latest')
+      .then(function (res) {
+        if (!res.ok) throw new Error('runs API returned ' + res.status);
+        return res.json();
+      })
+      .then(function (manifest) {
+        renderInto(section, function () {
+          return el('div', {}, [
+            el('div', {
+              class: 'status-line',
+              text: t('tests.statusLine', { runId: targetRun, count: manifest.tests.length }),
+            }),
+            testsTable(manifest, true),
+          ]);
+        });
+      })
+      .catch(function (error) {
+        renderInto(section, function () {
+          return el('div', { class: 'alert alert-warn', text: t('tests.loadError', { message: error.message }) });
+        });
+      });
+  }
+
+  /* ---------------------------------------------------------------- coverage */
+
+  function renderCoverage() {
+    var section = document.getElementById('coverage');
+    var catalog = state.catalog;
+    renderInto(section, function () {
+      var parts = [];
+      var auto = catalog.automatedTotal;
+      var live = catalog.nonRetiredTotal;
+      parts.push(
+        el('div', { class: 'coverage-hero' }, [
+          donut(auto, live),
+          el('div', { class: 'donut-legend' }, [
+            el('div', {}, [
+              el('span', { class: 'swatch swatch-passed', 'aria-hidden': 'true' }),
+              el('span', {}, [
+                el('b', { text: String(auto) }),
+                el('span', { text: t('coverage.automatedExec') }),
+              ]),
+            ]),
+            el('div', {}, [
+              el('span', { class: 'swatch swatch-gap', 'aria-hidden': 'true' }),
+              el('span', {}, [
+                el('b', { text: String(live - auto) }),
+                el('span', { text: t('coverage.gap') }),
+              ]),
+            ]),
+          ]),
+        ]),
+      );
+
+      parts.push(
+        el('div', { class: 'grid' }, [
+          card(
+            t('coverage.totalCoverage.label'),
+            t('coverage.totalCoverage.value', { n: live }),
+            t('coverage.totalCoverage.note'),
+          ),
+          card(
+            t('coverage.automated.label'),
+            t('coverage.totalCoverage.value', { n: auto }),
+            t('coverage.automated.note', { pct: fmtPercent(auto, live) }),
+          ),
+          card(
+            t('coverage.notAuto.label'),
+            t('coverage.totalCoverage.value', { n: live - auto }),
+            t('coverage.notAuto.note'),
+          ),
+          card(
+            t('coverage.catalogTotal.label'),
+            t('coverage.totalCoverage.value', { n: catalog.catalogTotal }),
+            t('coverage.catalogTotal.note', { retired: catalog.byStatus.retired || 0 }),
+          ),
+        ]),
+      );
+
+      var statusRows = ['automated', 'manual', 'planned', 'blocked', 'retired'].map(function (status) {
+        return el('tr', {}, [
+          el('td', { text: catalogStatusLabel(status) }),
+          el('td', { text: String(catalog.byStatus[status] || 0) }),
+        ]);
+      });
+      parts.push(el('h3', { class: 'section-subtitle', text: t('coverage.byStatus') }));
+      parts.push(
+        tableWrap(
+          el('table', {}, [
+            el('thead', {}, [
+              el('tr', {}, ['th.status', 'th.entries'].map(function (head) {
+                return el('th', { scope: 'col', text: t(head) });
+              })),
+            ]),
+            el('tbody', {}, statusRows),
+          ]),
+        ),
+      );
+
+      var domainRows = catalog.byDomain.map(function (domain) {
+        return el('tr', {}, [
+          el('td', { class: 'mono', text: domain.code }),
+          el('td', { text: domain.title }),
+          el('td', { class: 'mono', text: domain.automated + ' / ' + domain.total }),
+          el('td', {}, domain.total > 0 ? bar(domain.automated, domain.total, domain.total - domain.automated) : el('span', { class: 'muted', text: '\u2014' })),
+        ]);
+      });
+      parts.push(el('h3', { class: 'section-subtitle', text: t('coverage.byDomain') }));
+      parts.push(
+        tableWrap(
+          el('table', {}, [
+            el('thead', {}, [
+              el('tr', {}, ['th.domain', 'th.meaning', 'th.automatedTotal', 'th.automation'].map(function (head) {
+                return el('th', { scope: 'col', text: t(head) });
+              })),
+            ]),
+            el('tbody', {}, domainRows),
+          ]),
+          true,
+        ),
+      );
+
+      var riskRows = catalog.byRisk.map(function (entry) {
+        return el('tr', {}, [
+          el('td', { text: entry.risk }),
+          el('td', { text: String(entry.count) }),
+          el('td', { class: 'muted', text: entry.risk === 'read-only' ? t('risk.readOnly') : t('risk.never') }),
+        ]);
+      });
+      parts.push(el('h3', { class: 'section-subtitle', text: t('coverage.byRisk') }));
+      parts.push(
+        tableWrap(
+          el('table', {}, [
+            el('thead', {}, [
+              el('tr', {}, ['th.class', 'th.checks', 'th.productionNote'].map(function (head) {
+                return el('th', { scope: 'col', text: t(head) });
+              })),
+            ]),
+            el('tbody', {}, riskRows),
+          ]),
+        ),
+      );
+
+      parts.push(el('p', { class: 'status-line', text: t('coverage.disclaimer') }));
+      return el('div', {}, parts);
+    });
+  }
+
+  function donut(part, total) {
+    var pct = total ? Math.round((part / total) * 100) : 0;
+    var root = el('div', { class: 'donut', role: 'img', 'aria-label': t('coverage.donutAria', { pct: pct }) });
+    root.style.setProperty('--p', pct + '%');
+    root.appendChild(
+      el('div', { class: 'donut-center' }, [
+        el('span', { class: 'donut-pct', text: pct + '%' }),
+        el('span', { class: 'donut-cap', text: t('coverage.donutCap') }),
+      ]),
+    );
+    return root;
+  }
+
+  function bar(good, total, bad) {
+    var goodW = good ? fmtPercent(good, total) : '0%';
+    var badW = bad ? fmtPercent(bad, total) : '0%';
+    return el('div', { class: 'bar' }, [
+      good > 0 ? el('span', { class: 'seg-passed', style: 'width:' + goodW }) : null,
+      bad > 0 ? el('span', { class: 'seg-skipped', style: 'width:' + badW }) : null,
+    ]);
+  }
+
+  /* ----------------------------------------------------------------- history --- */
+
+  function renderHistory() {
+    var section = document.getElementById('history');
+    var history = state.history;
+    renderInto(section, function () {
+      var parts = [];
+      if (!hasData(history)) {
+        parts.push(el('div', { class: 'alert alert-warn', text: history.error || t('history.unavailable') }));
+        parts.push(el('div', { class: 'muted', text: t('history.repairHint') }));
+        return el('div', {}, parts);
+      }
+      parts.push(
+        el('div', { class: 'grid' }, [
+          card(
+            t('history.recorded.label'),
+            String(history.totalEntries),
+            t('history.recorded.note', { executions: history.executions, invocations: history.invocations }),
+          ),
+          card(
+            t('history.cumulative.label'),
+            t('history.cumulative.value', { runs: history.cumulative.runs, tests: history.cumulative.tests }),
+            t('history.cumulative.note', {
+              passed: history.cumulative.passed,
+              failed: history.cumulative.failed,
+              timedOut: history.cumulative.timedOut,
+            }),
+          ),
+        ]),
+      );
+      if (history.invocations > 0) {
+        parts.push(
+          el('div', { class: 'alert alert-warn', text: t('history.invocationsAlert', { count: history.invocations }) }),
+        );
+      }
+      if (history.recent.length === 0) {
+        parts.push(el('p', { class: 'muted', text: t('history.none') }));
+        return el('div', {}, parts);
+      }
+      var tbody = el('tbody');
+      function activateRow(row) {
+        if (row) showRun(row.getAttribute('data-run'), row.getAttribute('data-startedat'));
+      }
+      tbody.addEventListener('click', function (event) {
+        activateRow(event.target.closest('tr[data-run]'));
+      });
+      tbody.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        var row = event.target.closest('tr[data-run]');
+        if (row) {
+          event.preventDefault();
+          activateRow(row);
+        }
+      });
+      history.recent.forEach(function (entry) {
+        var row = el(
+          'tr',
+          {
+            class: 'clickable',
+            tabindex: '0',
+            role: 'button',
+            'data-run': entry.runId,
+            'data-startedat': entry.startedAt,
+            'aria-label': t('history.viewRun', { runId: entry.runId }),
+          },
+          [
+            el('td', { class: 'mono', text: entry.runId }),
+            el('td', { text: fmtDate(entry.startedAt) }),
+            el('td', { text: entry.environment + ' \u00b7 ' + entry.baseUrlHost }),
+            el('td', {}, [outcomeChip(entry.kind === 'invocation' ? 'invocation' : entry.status)]),
+            el('td', { class: 'mono', text: entry.totals.passed + '/' + entry.totals.total }),
+            el('td', { class: 'mono', text: entry.totals.failed + '/' + entry.totals.timedOut }),
+            el('td', {}, displayDefects(entry)),
+          ],
+        );
+        tbody.appendChild(row);
+      });
+      parts.push(
+        tableWrap(
+          el('table', {}, [
+            el('thead', {}, [
+              el('tr', {}, ['th.runId', 'th.started', 'th.target', 'th.outcome', 'th.passedTotal', 'th.failedTimeout', 'th.notes'].map(function (head) {
+                return el('th', { scope: 'col', text: t(head) });
+              })),
+            ]),
+            tbody,
+          ]),
+          true,
+        ),
+      );
+      parts.push(el('p', { class: 'status-line', text: t('history.footer') }));
+      return el('div', {}, parts);
+    });
+  }
+
+  function displayDefects(entry) {
+    var notes = [];
+    if (entry.completeness) notes.push(entry.completeness);
+    if (entry.coverageGap) notes.push(entry.coverageGap);
+    if (entry.policyViolations > 0) notes.push(t('history.note.policy', { n: entry.policyViolations }));
+    if (entry.kind === 'invocation') notes.push(t('history.note.invocation'));
+    return el('span', { class: 'muted', text: notes.length ? notes.join('; ') : '' });
+  }
+
+  function showRun(runId) {
+    var section = document.getElementById('tests');
+    var wrapper = document.getElementById('tests-wrap');
+    var title = document.getElementById('tests-title');
+    wrapper.hidden = false;
+    title.textContent = t('tests.titleHistory');
+    renderInto(section, function () {
+      return el('div', { class: 'muted', text: t('tests.loading', { runId: runId }) });
+    });
+    fetch('/api/run/' + encodeURIComponent(runId))
+      .then(function (res) {
+        if (!res.ok) throw new Error('runs API returned ' + res.status);
+        return res.json();
+      })
+      .then(function (manifest) {
+        var isLatest = state.latest && hasData(state.latest) && state.latest.runId === runId;
+        renderInto(section, function () {
+          return el('div', {}, [
+            el('div', {
+              class: 'status-line',
+              text:
+                t('tests.statusLineHistory', { runId: runId, count: manifest.tests.length }) +
+                (isLatest ? '' : t('tests.statusLineTail')),
+            }),
+            testsTable(manifest, isLatest),
+          ]);
+        });
+      })
+      .catch(function (error) {
+        renderInto(section, function () {
+          return el('div', { class: 'alert alert-warn', text: t('tests.loadRunError', { runId: runId, message: error.message }) });
+        });
+      });
+  }
+
+  /* ----------------------------------------------------------------- trend --- */
+
+  function renderTrend() {
+    var section = document.getElementById('trend');
+    renderInto(section, function () {
+      return el('div', { class: 'muted', text: t('trend.loading') });
+    });
+    fetch('/api/trend')
+      .then(function (res) {
+        if (!res.ok) throw new Error('trend API returned ' + res.status);
+        return res.json();
+      })
+      .then(function (trend) {
+        renderInto(section, function () {
+          return trendNode(trend);
+        });
+      })
+      .catch(function (error) {
+        renderInto(section, function () {
+          return el('div', { class: 'alert alert-warn', text: t('trend.unavailable', { message: error.message }) });
+        });
+      });
+  }
+
+  function trendNode(trend) {
+    if (!trend.available) {
+      return el('div', {
+        class: 'alert alert-warn',
+        text: t('trend.unavailable', { message: trend.error || t('common.unknown') }),
+      });
+    }
+    if (!trend.points || trend.points.length === 0) {
+      return el('p', { class: 'muted', text: t('trend.none') });
+    }
+    var summary = trend.summary;
+    return el('div', {}, [
+      el('div', { class: 'grid' }, [
+        card(
+          t('trend.summary.runs.label'),
+          String(summary.runs),
+          t('trend.summary.runs.note', { greens: summary.greenRuns, consecutive: summary.consecutiveGreen }),
+          summary.consecutiveGreen > 0 ? 'ok' : 'warn',
+        ),
+        card(
+          t('trend.summary.latest.label'),
+          rateLabel(summary.latestPassRate),
+          summary.lastRunId ? t('trend.summary.latest.note', { runId: summary.lastRunId }) : t('common.na'),
+          rateTone(summary.latestPassRate),
+        ),
+        card(
+          t('trend.summary.average.label'),
+          rateLabel(summary.averagePassRate),
+          t('trend.summary.average.note', { runs: summary.runs }),
+          'info',
+        ),
+        card(
+          t('trend.summary.flaky.label'),
+          String(summary.totalFlaky),
+          t('trend.summary.flaky.note'),
+          summary.totalFlaky > 0 ? 'warn' : 'ok',
+        ),
+      ]),
+      trendChart(trend.points),
+      changeNode(trend),
+      trendTable(trend.points),
+      el('p', { class: 'status-line', text: t('trend.footer') }),
+    ]);
+  }
+
+  function rateLabel(rate) {
+    return rate === null || rate === undefined ? t('common.na') : rate + '%';
+  }
+
+  function rateTone(rate) {
+    if (rate === null || rate === undefined) return 'info';
+    if (rate >= 100) return 'ok';
+    if (rate > 0) return 'warn';
+    return 'bad';
+  }
+
+  function trendChart(points) {
+    var rows = points.map(function (point) {
+      var pct = Math.max(0, Math.min(100, point.passRate));
+      var tone = point.green ? 'seg-passed' : point.passRate > 0 ? 'seg-timedOut' : 'seg-failed';
+      return el('div', { class: 'trend-row' }, [
+        el('span', { class: 'trend-run mono', text: point.runId }),
+        el('div', { class: 'bar', role: 'img', 'aria-label': point.passed + '/' + point.total }, [
+          el('span', { class: tone, style: 'width:' + pct + '%' }),
+        ]),
+        el('span', { class: 'trend-rate mono', text: point.passed + '/' + point.total }),
+      ]);
+    });
+    return el('div', {}, [
+      el('h3', { class: 'section-subtitle', text: t('trend.chart.title') }),
+      el('div', { class: 'trend-chart' }, rows),
+    ]);
+  }
+
+  function changeNode(trend) {
+    var parts = [el('h3', { class: 'section-subtitle', text: t('trend.change.title', { basis: trend.baselineBasis }) })];
+    var comparison = trend.comparison;
+    if (!comparison) {
+      parts.push(el('p', { class: 'muted', text: t('trend.change.none') }));
+      return el('div', {}, parts);
+    }
+    var groups = [
+      ['trend.change.regressionSection', comparison.regressions, 'delta', 'bad'],
+      ['trend.change.introducedSection', comparison.introduced, 'deltaIntroduced', 'bad'],
+      ['trend.change.stillFailingSection', comparison.stillFailing, 'delta', 'warn'],
+      ['trend.change.fixedSection', comparison.fixed, 'delta', 'ok'],
+      ['trend.change.droppedSection', comparison.dropped, 'deltaDropped', 'info'],
+    ];
+    var rendered = 0;
+    groups.forEach(function (group) {
+      var deltas = group[1];
+      if (!deltas || deltas.length === 0) return;
+      rendered++;
+      parts.push(
+        el('div', { class: 'trend-change-group' }, [
+          el('div', { class: 'trend-change-head' }, [chip(t(group[0], { count: deltas.length }), group[3])]),
+          el(
+            'ul',
+            { class: 'meta' },
+            deltas.map(function (delta) {
+              return el('li', {
+                class: 'mono',
+                text: t('trend.change.' + group[2], {
+                  id: delta.catalogId,
+                  baseline: delta.baseline || t('common.na'),
+                  current: delta.current || t('common.na'),
+                }),
+              });
+            }),
+          ),
+        ]),
+      );
+    });
+    if (rendered === 0) parts.push(el('div', { class: 'alert alert-ok', text: t('trend.change.ok') }));
+    return el('div', {}, parts);
+  }
+
+  function trendTable(points) {
+    var rows = points
+      .slice()
+      .reverse()
+      .map(function (point) {
+        return el('tr', {}, [
+          el('td', { class: 'mono', text: point.runId }),
+          el('td', { text: fmtDate(point.startedAt) }),
+          el('td', { class: 'mono', text: point.passed + '/' + point.total }),
+          el('td', { class: 'mono', text: point.passRate + '%' }),
+          el('td', {}, [chip(point.green ? t('trend.green.yes') : t('trend.green.no'), point.green ? 'passed' : 'failed')]),
+          el('td', { class: 'mono', text: String(point.flaky) }),
+        ]);
+      });
+    return el('div', {}, [
+      el('h3', { class: 'section-subtitle', text: t('trend.table.title') }),
+      tableWrap(
+        el('table', {}, [
+          el('thead', {}, [
+            el('tr', {}, ['th.runId', 'th.started', 'th.passedTotal', 'th.trendPassRate', 'th.trendGreen', 'th.trendFlaky'].map(function (head) {
+              return el('th', { scope: 'col', text: t(head) });
+            })),
+          ]),
+          el('tbody', {}, rows),
+        ]),
+        true,
+      ),
+    ]);
+  }
+
+  /* ---------------------------------------------------------------- browsers --- */
+
+  function renderBrowsers() {
+    var section = document.getElementById('browsers');
+    var browsers = state.browsers;
+    renderInto(section, function () {
+      var parts = [];
+      if (!hasData(browsers) || browsers.results.length === 0) {
+        parts.push(el('p', { class: 'muted', text: t('browsers.none') }));
+        return el('div', {}, parts);
+      }
+      var rows = browsers.results.map(function (result) {
+        var verdictCls =
+          result.verdict === 'runs' || result.verdict === 'runs-with-args' ? 'passed' : result.verdict === 'fails' ? 'failed' : 'timedOut';
+        return el('tr', {}, [
+          el('td', { class: 'mono', text: result.browser }),
+          el('td', {}, [chip(result.verdict, verdictCls)]),
+          el('td', { class: 'mono muted', text: result.errorSignature || '\u2014' }),
+        ]);
+      });
+      parts.push(
+        tableWrap(
+          el('table', {}, [
+            el('thead', {}, [
+              el('tr', {}, ['th.browser', 'th.verdict', 'th.failureSignature'].map(function (head) {
+                return el('th', { scope: 'col', text: t(head) });
+              })),
+            ]),
+            el('tbody', {}, rows),
+          ]),
+          true,
+        ),
+      );
+      parts.push(el('p', { class: 'status-line', text: t('browsers.footer') }));
+      return el('div', {}, parts);
+    });
+  }
+
+  /* ------------------------------------------------------------ environment --- */
+
+  function renderEnvironment() {
+    var section = document.getElementById('environment');
+    var env = state.environmentReport;
+    renderInto(section, function () {
+      var parts = [];
+      if (!hasData(env)) {
+        parts.push(el('p', { class: 'muted', text: t('environment.none') }));
+        return el('div', {}, parts);
+      }
+      parts.push(
+        el('ul', { class: 'meta' }, [
+          metaRow(t('env.recordedAt'), fmtDate(env.generatedAt)),
+          metaRow(t('env.distro'), env.distro),
+          metaRow(t('env.arch'), env.arch),
+          metaRow(t('env.cpus'), String(env.cpuCount)),
+          metaRow(t('env.node'), env.nodeVersion),
+          metaRow(t('env.playwright'), env.playwrightVersion),
+          metaRow(t('env.browsersPath'), env.browsersPath),
+        ]),
+      );
+      if (env.warnings && env.warnings.length) {
+        var items = env.warnings.map(function (warning) {
+          return el('li', { text: warning });
+        });
+        parts.push(
+          el('div', { class: 'alert alert-warn' }, [
+            el('div', { text: t('env.warnings') }),
+            el('ul', { class: 'warning-list' }, items),
+          ]),
+        );
+      }
+      return el('div', {}, parts);
+    });
+  }
+
+  /* ------------------------------------------------------ next run config --- */
+
+  function renderConfig() {
+    var section = document.getElementById('config');
+    var current = state.current;
+    renderInto(section, function () {
+      var parts = [];
+      if (!current || !current.available) {
+        parts.push(
+          el('div', {
+            class: 'alert alert-warn',
+            text: t('config.unavailable', {
+              reason: current && current.error ? current.error : t('config.unknownReason'),
+            }),
+          }),
+        );
+        parts.push(el('div', { class: 'muted', text: t('config.hint') }));
+        parts.push(workflowNode());
+        return el('div', {}, parts);
+      }
+      var policy = current.artifactPolicy;
+      var plan = current.plan;
+      parts.push(
+        el('ul', { class: 'meta' }, [
+          metaRow(t('config.environment'), current.environment + ' (' + current.safetyClass + ')'),
+          metaRow(t('config.baseUrl'), current.baseUrl),
+          metaRow(t('config.baseUrlSource'), current.baseUrlSource),
+          metaRow(
+            t('config.hostAllowlist'),
+            current.allowedHosts && current.allowedHosts.length ? current.allowedHosts.join(', ') : t('config.none'),
+          ),
+          metaRow(t('config.placeholder'), current.isPlaceholderTarget ? t('config.placeholderYes') : t('config.placeholderNo')),
+          metaRow(t('config.mutation'), String(current.permitsMutation)),
+          metaRow(t('config.ci'), String(current.isCi)),
+          metaRow(t('config.runSeed'), current.runSeed),
+          metaRow(
+            t('config.artifactPolicy'),
+            policy
+              ? t('config.artifactPolicyValue', {
+                  name: policy.name,
+                  trace: policy.trace,
+                  screenshot: policy.screenshot,
+                  video: policy.video,
+                  storageState: policy.storageState,
+                })
+              : '—',
+          ),
+        ]),
+      );
+      if (current.warnings && current.warnings.length) {
+        var items = current.warnings.map(function (warning) {
+          return el('li', { text: warning });
+        });
+        parts.push(
+          el('div', { class: 'alert alert-warn' }, [
+            el('div', { text: t('config.warnings') }),
+            el('ul', { class: 'warning-list' }, items),
+          ]),
+        );
+      }
+      if (plan) {
+        parts.push(el('h3', { class: 'section-subtitle', text: t('config.planTitle') }));
+        parts.push(
+          tableWrap(
+            el('table', {}, [
+              el('thead', {}, [
+                el('tr', {}, ['th.attribute', 'th.value'].map(function (head) {
+                  return el('th', { scope: 'col', text: t(head) });
+                })),
+              ]),
+              el('tbody', {}, [
+                planRow(t('plan.executionHost'), plan.executionHost),
+                planRow(t('plan.eligible'), String(plan.plannedEligible)),
+                planRow(t('plan.excluded'), String(plan.excludedByPolicy)),
+                planRow(t('plan.notAutomated'), String(plan.nonAutomated)),
+                planRow(t('plan.projects'), plan.projects.join(', ') || t('plan.noneEnabled')),
+                planRow(t('plan.browsers'), plan.browsers.join(', ') || t('config.none')),
+                planRow(t('plan.estimated'), t('plan.estimatedValue', { n: plan.estimatedTestExecutions })),
+              ]),
+            ]),
+          ),
+        );
+      }
+      parts.push(workflowNode());
+      return el('div', {}, parts);
+    });
+  }
+
+  function planRow(key, value) {
+    return el('tr', {}, [el('td', { class: 'muted', text: key }), el('td', { text: value })]);
+  }
+
+  /* ---------------------------------------------------------------- guidance --- */
+
+  function renderGuidance() {
+    var node = document.getElementById('guidance');
+    node.textContent = '';
+    var latest = state.latest;
+    var msg = '';
+    var toneClass = 'info';
+    var mark = 'i';
+    if (!hasData(latest)) {
+      toneClass = 'warn';
+      mark = '!';
+      msg = t('guidance.noRun');
+    } else if (latest.totals.failed > 0 || latest.totals.timedOut > 0) {
+      toneClass = 'bad';
+      mark = '\u2715';
+      msg = t('guidance.failed');
+    } else if (latest.completeness || latest.coverageGap) {
+      toneClass = 'bad';
+      mark = '\u2715';
+      msg = t('guidance.incomplete');
+    } else if (latest.policyViolations > 0) {
+      toneClass = 'bad';
+      mark = '\u2715';
+      msg = t('guidance.policy');
+    } else if (state.current && state.current.available && state.current.isPlaceholderTarget) {
+      toneClass = 'warn';
+      mark = '!';
+      msg = t('guidance.placeholder');
+    } else {
+      toneClass = 'ok';
+      mark = '\u2713';
+      var target = state.current && state.current.available ? state.current.environment : latest.environment;
+      msg = t('guidance.ok', { target: target });
+    }
+    node.appendChild(
+      el('div', { class: 'guidance guidance-' + toneClass, role: 'status' }, [
+        el('span', { class: 'guidance-mark', 'aria-hidden': 'true', text: mark }),
+        el('span', { text: msg }),
+      ]),
+    );
+  }
+
+  /* ---------------------------------------------------------------- bootstrap --- */
+
+  function renderAll() {
+    bannerNode();
+    topStatusNode();
+    renderOverview();
+    renderGuidance();
+    renderRun();
+    renderFailures();
+    renderCoverage();
+    renderHistory();
+    renderTrend();
+    renderBrowsers();
+    renderEnvironment();
+    renderConfig();
+    renderTests();
+    renderFooterNote();
+    var refreshed = document.getElementById('refreshed-at');
+    if (refreshed && state.generatedAt) {
+      refreshed.textContent = t('footer.refreshed', { date: fmtDate(state.generatedAt) });
+    }
+  }
+
+  function reportFatal(message) {
+    var loading = document.getElementById('loading');
+    if (loading) loading.remove();
+    var banner = document.getElementById('banner');
+    banner.className = 'banner banner-bad';
+    banner.hidden = false;
+    var copy = banner.querySelector('.banner-copy');
+    copy.textContent = '';
+    copy.appendChild(el('p', { class: 'banner-title', text: t('fatal.title') }));
+    copy.appendChild(el('p', { class: 'banner-body', text: String(message) }));
+    var status = document.getElementById('top-status');
+    status.textContent = '';
+    status.appendChild(el('span', { class: 'dot dot-bad', 'aria-hidden': 'true' }));
+    status.appendChild(el('span', { text: t('fatal.offline') }));
+  }
+
+  initLanguage();
+
+  fetch('/api/state')
+    .then(function (res) {
+      if (!res.ok) throw new Error('state API returned ' + res.status);
+      return res.json();
+    })
+    .then(function (data) {
+      state = data;
+      var loading = document.getElementById('loading');
+      if (loading) loading.remove();
+      renderAll();
+    })
+    .catch(function (error) {
+      reportFatal(error.message);
+    });
+})();

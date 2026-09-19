@@ -1,0 +1,124 @@
+/**
+ * Catalog entries for the OPS domain — the QA Lab's own run, trend, evidence-export and recovery
+ * operations.
+ *
+ * These entries pin the operator-facing machinery the Lab uses to explain itself over time and to
+ * hand defects off: trend reporting (OPS-001), backup/restore recovery (OPS-002) and defect export
+ * (OPS-003). They are Lab-internal by the same reasoning as INFRA-017, NETW-001 and VISUAL-001, and
+ * stay read-only on the host: they read the append-only history and temp directories, never Cohabit
+ * and never real evidence.
+ */
+
+import type { TestCaseDefinition } from '../types.ts';
+
+export const operationsCases: readonly TestCaseDefinition[] = [
+  {
+    id: 'OPS-001',
+    title: 'Trend reporting is deterministic, run-accurate, and reports regressions instead of swallowing them',
+    feature: 'OPS',
+    category: 'reliability',
+    priority: 'P2',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: [
+      'None beyond the history types; the trend engine is pure logic over synthetic history entries and starts no browser.',
+    ],
+    dataRequirements: [
+      'None. History entries are built in memory by the spec; no store, artifact or Cohabit page is read or written.',
+    ],
+    steps: [
+      'Assert trend points cover execution runs only, in chronological order, and that zero-test invocations are excluded.',
+      'Assert pass rates are computed from passed/total and that a run with a failure is not green.',
+      'Assert a catalog id that executes more than once in a run collapses to its worst outcome.',
+      'Assert a pinned baseline comparison separates regressions, fixes, still-failing, introduced and dropped checks.',
+      'Assert an unknown or zero-test baseline run id is refused loudly rather than silently ignored.',
+      'Assert the summary counts the consecutive green streak from the latest run backwards.',
+    ],
+    expected:
+      'Trend reporting turns recorded history into an honest movement signal: a regression against a pinned baseline is reported as a regression, a fix as a fix, a dropped check as a coverage loss, and a zero-test invocation can never be counted as a run.',
+    tags: ['trend', 'read-only', 'analytics', 'phase3'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/OPS-001.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Baselines are pinned run ids, never an implicit "last time", so "better than what?" always has a recorded answer. Not productionSafe: it describes the QA Lab trend engine, not the product.',
+  },
+  {
+    id: 'OPS-002',
+    title: 'Backup and restore verify integrity, reproduce state, and refuse to clobber or escape',
+    feature: 'OPS',
+    category: 'reliability',
+    priority: 'P2',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: [
+      'None beyond the backup engine; the drill owns temp source and backup directories and is pure filesystem work, with no browser and no network.',
+    ],
+    dataRequirements: [
+      'A throwaway source tree written into a temporary directory by the spec; no real artifact, history store or Cohabit page is read or written.',
+    ],
+    steps: [
+      'Assert a backup manifests every file with its size and SHA-256 content hash, and verifies clean.',
+      'Assert a tampered backup fails verification and that restore refuses to write from it.',
+      'Assert a verified restore reproduces the backed-up files in a fresh target.',
+      'Assert existing target files are preserved by default and replaced only with the overwrite option.',
+      'Assert a manifest entry that tries to escape the target is refused rather than followed.',
+    ],
+    expected:
+      'Recovery is verifiable and safe: a backup proves what it contains, a corrupt backup cannot overwrite good state, restoring rebuilds the tree, and neither path traversal nor an accidental overwrite can happen silently.',
+    tags: ['backup', 'restore', 'recovery', 'read-only', 'phase3'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/OPS-002.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Local-only recovery by design: the engine copies files under an injected directory, uses no network, credentials or schedule, and the drill runs against temp directories. Not productionSafe: it describes the QA Lab recovery engine.',
+  },
+  {
+    id: 'OPS-003',
+    title: 'Defect export deduplicates by catalog identity and reports occurrences, first/last seen and runs',
+    feature: 'OPS',
+    category: 'reliability',
+    priority: 'P2',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: [
+      'None beyond the history types; the defect-export engine is pure logic over synthetic history entries and starts no browser.',
+    ],
+    dataRequirements: [
+      'None. History entries are built in memory by the spec; the export is rendered to strings and never written to disk.',
+    ],
+    steps: [
+      'Assert the same catalog id failing across several runs becomes one defect with one occurrence per run.',
+      'Assert several failing records for one catalog id in a single run count as one occurrence but keep every record.',
+      'Assert untagged failures are keyed by title so unrelated failures are not merged.',
+      'Assert first seen, last seen and run ids are chronological, and that defects are ordered by recurrence.',
+      'Assert the JSON and Markdown renderings describe the same defects, and that an empty window exports cleanly.',
+    ],
+    expected:
+      'Defect handoff is tracker-ready and honest: recurrence is counted in runs (not inflated by duplicate records), an untagged failure keeps its own identity, and the JSON and Markdown views agree, so the export can be attached to an issue without manual de-duplication.',
+    tags: ['defect-handoff', 'read-only', 'analytics', 'phase3'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/OPS-003.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Tracker-neutral: JSON and Markdown only, no provider API, credentials or network. The export carries catalog ids and the manifest\u2019s truncated reason (A1-internal), never evidence payloads. Not productionSafe: it describes the QA Lab handoff engine.',
+  },
+];

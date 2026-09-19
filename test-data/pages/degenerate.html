@@ -1,0 +1,28 @@
+<!doctype html>
+<!--
+  QA Lab degenerate harness page.
+
+  HARNESS FURNITURE, not Cohabit. Where placeholder.html is deliberately healthy, this page is
+  deliberately a blank stub — the shape a maintenance page, an empty SPA shell or a half-deployed
+  origin actually takes. It serves HTTP 200 and nothing is broken, which is exactly why a naive
+  reachability check would call it healthy.
+
+  Planted defects (each static and deterministic):
+    1. an empty document title;
+    2. no level-1 heading at all;
+    3. no main landmark;
+    4. no interactive control.
+
+  HEALTH-001/HEALTH-002 must PASS on placeholder.html and FAIL on this page; INFRA-015 is the test
+  that proves both directions with the same probe code. Nothing here imitates Cohabit's UI.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title></title>
+  </head>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>

@@ -16,6 +16,7 @@ import {
   ENVIRONMENT_NAMES,
   PRODUCTION_ACK_ENV_VAR,
   PRODUCTION_ACK_VALUE,
+  RUN_ID_ENV_VAR,
   RUN_SEED_ENV_VAR,
   TEST_ENVIRONMENT_ENV_VAR,
   isEnvironmentName,
@@ -29,9 +30,10 @@ import {
   type ArtifactPolicy,
 } from './artifacts.ts';
 import type { EligibilityOptions } from './risk.ts';
+import { isPlaceholderOrigin } from '../helpers/origin.ts';
 
 // Re-exported so existing importers can keep loading it from here without change.
-export { TEST_ENVIRONMENT_ENV_VAR };
+export { TEST_ENVIRONMENT_ENV_VAR, RUN_ID_ENV_VAR };
 
 /**
  * Default deterministic run seed, used whenever COHABIT_QA_RUN_SEED is unset or blank so
@@ -58,6 +60,8 @@ export interface QaConfig {
   authReuseOptIn: boolean;
   /** Whether this looks like an automated pipeline run. Read here so specs and config files never touch process.env. */
   isCi: boolean;
+  /** Stable run identifier, from COHABIT_QA_RUN_ID when set, otherwise generated. */
+  runId: string;
   /** Non-fatal configuration observations, surfaced in the run banner. */
   warnings: string[];
 }
@@ -145,18 +149,20 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): QaConfig {
   }
   const { url: baseUrl, host: baseUrlHost } = stripCredentials(rawBaseUrl);
 
-  // --- Host allowlist: mandatory for every non-local environment, fail-closed.
-  //     Only `local` tolerates a missing or mismatching allowlist (a wrong value there cannot
-  //     reach a real system), and even then it reports the mismatch as a warning.
+  // --- Host allowlist: mandatory for every non-local environment and for any local run
+  //     aimed at a non-placeholder host, fail-closed. Only `local` targeted at the QA Lab
+  //     placeholder origin tolerates a missing or mismatching allowlist (a wrong value at that
+  //     origin cannot reach a real system), and even then it reports the mismatch as a warning.
+  const localPlaceholderTarget = environment.name === 'local' && isPlaceholderOrigin(baseUrl);
   const allowedHosts = parseAllowedHosts(source[ALLOWED_HOSTS_ENV_VAR]);
   if (allowedHosts === null) {
-    if (environment.safetyClass !== 'mutable' || environment.name !== 'local') {
+    if (!localPlaceholderTarget) {
       throw new ConfigurationError(
         `environment "${environment.name}" requires ${ALLOWED_HOSTS_ENV_VAR} (comma-separated) so a mistyped base URL cannot aim the suite at an unintended host`,
       );
     }
   } else if (!allowedHosts.includes(baseUrlHost)) {
-    if (environment.safetyClass !== 'mutable' || environment.name !== 'local') {
+    if (!localPlaceholderTarget) {
       throw new ConfigurationError(
         `base URL host ${baseUrlHost} is not in ${ALLOWED_HOSTS_ENV_VAR} (${allowedHosts.join(', ')})`,
       );
@@ -167,6 +173,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): QaConfig {
   // --- Deterministic run seed: blank/absent resolves to the documented default.
   const rawRunSeed = source[RUN_SEED_ENV_VAR];
   const runSeed = rawRunSeed === undefined || rawRunSeed.trim() === '' ? DEFAULT_QA_RUN_SEED : rawRunSeed.trim();
+  const rawRunId = source[RUN_ID_ENV_VAR];
+  const runId = rawRunId !== undefined && rawRunId.trim() !== '' ? rawRunId.trim() : `${new Date().toISOString().replace(/[-:.TZ]/g, '')}-${process.pid}`;
 
   // --- Artifact policy follows the safety class, and is validated for coherence.
   const permitsRichEvidence = environment.safetyClass === 'mutable';
@@ -221,6 +229,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): QaConfig {
     riskOptions: { allowDestructive },
     productionAcknowledged,
     authReuseOptIn,
+    runId,
     warnings,
   };
 }

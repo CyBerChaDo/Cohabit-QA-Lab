@@ -68,6 +68,12 @@ export const ALLOWED_HOSTS_ENV_VAR = 'COHABIT_ALLOWED_HOSTS';
 export const RUN_SEED_ENV_VAR = 'COHABIT_QA_RUN_SEED';
 
 /**
+ * Stable run identifier. When set, the run uses this id; otherwise one is generated
+ * from the start time and process id. Read by the manifest builder.
+ */
+export const RUN_ID_ENV_VAR = 'COHABIT_QA_RUN_ID';
+
+/**
  * Future opt-in before authenticated session reuse is offered to any non-local environment.
  *
  * Today it can never unlock anything: the real Cohabit login flow has not been supplied, so

@@ -8,8 +8,9 @@
  * Checks:
  *   1. Every ID has a known domain and the canonical shape.
  *   2. IDs are unique.
- *   3. `automated` entries name a spec that exists, binds their ID by tag, and imports the
- *      guarded test object (a spec using the base test would bypass the safety guard).
+ *   3. `automated` entries name a spec that exists, binds their ID by tag, and import test/expect
+ *      only from the guarded fixtures/test.ts object — a direct import from `@playwright/test` is
+ *      forbidden, because a test created on the base object would bypass the safety guard.
  *   4. Non-automated entries must not have a spec, and no spec may bind their ID.
  *   5. No spec exists that binds no catalog ID, or binds a non-automated ID (drift in both
  *      directions).
@@ -20,6 +21,13 @@
  *   9. Declared environments are non-empty and restricted to known environment names.
  *  10. No artifact, environment file or credential store is tracked by git. This check is
  *      fail-closed: unreadable Git state is a defect, not a skipped check.
+ *  11. The catalog export matches TEST_CATALOG and is versioned.
+ *  12. The production-safety invariant holds for read-only entries declared for production.
+ *  13. History-write isolation holds: no test, fixture or probe may reach the production history
+ *      default, so synthetic evidence can never enter persistent history (INFRA-014).
+ *  14. No sensitive artifact path or credential-shaped content exists anywhere in git history —
+ *      not just in HEAD, because a secret deleted from the working tree is still reachable from
+ *      any ancestor commit.
  */
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -31,21 +39,60 @@ import { isKnownDomain, TEST_ID_PATTERN, TEST_ID_TAG_SCAN, describeDomain } from
 import { assertProductionEligibilityIsSafe, PRODUCTION_FORBIDDEN_EFFECTS } from '../configuration/risk.ts';
 import { isEnvironmentName } from '../configuration/environments.ts';
 import { isAutomated, toRiskProfile, type TestCaseDefinition } from '../test-cases/types.ts';
+import { buildCatalogExport } from '../test-cases/export.ts';
+import {
+  findHistoryWriteIsolationViolations,
+  type HistoryWriteSource,
+} from '../reporting/history-boundary.ts';
 
 const TESTS_DIR = 'tests';
+
+/** Directories whose TypeScript sources must not reach the production history writer. */
+const HISTORY_WRITE_SCAN_DIRS = ['tests', 'fixtures', 'scripts'] as const;
 const GUARDED_TEST_IMPORT = /from\s+['"][^'"]*fixtures\/test\.ts['"]/;
+const BASE_PLAYWRIGHT_TEST_IMPORT = /from\s+['"]@playwright[\/\\]test['"]/;
+/** Setup tasks are the one deliberate base-@playwright/test exception; they are local-only infrastructure. */
+const SETUP_SOURCE_RE = /tests\/setup\/.*\.setup\.ts$/;
+/**
+ * Playwright's default test-file collection pattern. The verifier discovers every file Playwright
+ * could execute so the verified surface can never be smaller than the execution surface.
+ */
+const PLAYWRIGHT_TEST_SOURCE_RE = /\.(spec|test)\.(c|m)?[jt]sx?$/;
 
 interface SpecScan {
   path: string;
   boundIds: string[];
   importsGuardedTest: boolean;
+  importsBaseTest: boolean;
 }
 
-function discoverSpecFiles(dir: string = TESTS_DIR): string[] {
+function discoverTestSourceFiles(dir: string = TESTS_DIR): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.spec.ts'))
+    .filter((entry) => entry.isFile() && PLAYWRIGHT_TEST_SOURCE_RE.test(entry.name))
     .map((entry) => posix.join(entry.parentPath.split('\\').join('/'), entry.name));
+}
+
+/** The only executable test format the QA Lab verifies and guards. */
+function isApprovedSpecFile(path: string): boolean {
+  return path.endsWith('.spec.ts');
+}
+
+/**
+ * Rejects base @playwright/test imports anywhere in the tests/ tree except the deliberate setup
+ * source. A module a spec can import that reaches the base test object could register hidden tests
+ * that never pass through policyGuard, so the ban applies to the whole tree, not only specs.
+ */
+function findUnguardedTestTreeImports(): string[] {
+  if (!existsSync(TESTS_DIR)) return [];
+  const offenders: string[] = [];
+  for (const entry of readdirSync(TESTS_DIR, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.ts')) continue;
+    const path = posix.join(entry.parentPath.split('\\').join('/'), entry.name);
+    if (SETUP_SOURCE_RE.test(path)) continue;
+    if (BASE_PLAYWRIGHT_TEST_IMPORT.test(readFileSync(path, 'utf8'))) offenders.push(path);
+  }
+  return offenders;
 }
 
 function scanSpec(path: string): SpecScan {
@@ -53,7 +100,31 @@ function scanSpec(path: string): SpecScan {
   const boundIds = [...content.matchAll(TEST_ID_TAG_SCAN)]
     .map((match) => match[1])
     .filter((id): id is string => id !== undefined);
-  return { path, boundIds: [...new Set(boundIds)], importsGuardedTest: GUARDED_TEST_IMPORT.test(content) };
+  return {
+    path,
+    boundIds: [...new Set(boundIds)],
+    importsGuardedTest: GUARDED_TEST_IMPORT.test(content),
+    importsBaseTest: BASE_PLAYWRIGHT_TEST_IMPORT.test(content),
+  };
+}
+
+/**
+ * The sources the history-write isolation rule runs against: every TypeScript file under tests,
+ * fixtures and scripts. Probes and one-off scripts live in scripts/, so "other synthetic records"
+ * are covered as well as specs and fixtures. Read errors propagate: an unreadable source is a
+ * defect, and this verifier fails closed.
+ */
+function discoverHistoryWriteSources(): HistoryWriteSource[] {
+  const sources: HistoryWriteSource[] = [];
+  for (const dir of HISTORY_WRITE_SCAN_DIRS) {
+    if (!existsSync(dir)) continue;
+    for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith('.ts')) continue;
+      const path = posix.join(entry.parentPath.split('\\').join('/'), entry.name);
+      sources.push({ path, content: readFileSync(path, 'utf8') });
+    }
+  }
+  return sources;
 }
 
 function checkEntryShape(entry: TestCaseDefinition, failures: string[]): void {
@@ -125,6 +196,34 @@ function checkRetiredRegistry(failures: string[]): void {
   }
 }
 
+/** Sensitive path rules shared by the working-tree check and the full-history scan. */
+const SENSITIVE_PATH_RULES: readonly { label: string; test: (path: string) => boolean }[] = [
+  { label: 'artifact directory', test: (p) => /^(artifacts|test-results|playwright-report|blob-report)\//.test(p) },
+  { label: 'environment file', test: (p) => /(^|\/)\.env($|\.)/.test(p) && !p.endsWith('.env.example') },
+  { label: 'credential store', test: (p) => /storage-?state.*\.json$/i.test(p) },
+  { label: 'trace or HAR archive', test: (p) => /\.(zip|har)$/i.test(p) },
+  { label: 'private key or keystore', test: (p) => /\.(pem|key|p12|pfx|jks)$/i.test(p) || /id_(rsa|ed25519|ecdsa|dsa)$/.test(p) },
+];
+
+/**
+ * High-signal credential shapes to search for in committed content. Token prefixes are platform
+ * specific enough that a match is not a plausible local variable, and private-key headers are
+ * unambiguous. Generic terms like "password" are deliberately excluded so documentation examples
+ * do not burn the build.
+ */
+const HISTORY_SECRET_CONTENT_PATTERNS: readonly string[] = [
+  '-----BEGIN (RSA|EC|OPENSSH|PGP|DSA|ENCRYPTED) PRIVATE KEY-----',
+  'ghp_[A-Za-z0-9]{30,}',
+  'gho_[A-Za-z0-9]{30,}',
+  'github_pat_[A-Za-z0-9_]{20,}',
+  'glpat-[A-Za-z0-9_-]{20,}',
+  'xox[baprs]-[A-Za-z0-9-]{10,}',
+  'AKIA[0-9A-Z]{16}',
+  'sk_live_[0-9A-Za-z]{16,}',
+  'sk_test_[0-9A-Za-z]{16,}',
+  'AIza[0-9A-Za-z_-]{35}',
+];
+
 /**
  * Fails if any sensitive artifact or environment file has been committed.
  *
@@ -141,18 +240,100 @@ function checkTrackedFiles(failures: string[]): void {
     );
     return;
   }
-  const sensitive = [
-    { label: 'artifact directory', test: (p: string) => /^(artifacts|test-results|playwright-report|blob-report)\//.test(p) },
-    { label: 'environment file', test: (p: string) => /(^|\/)\.env($|\.)/.test(p) && !p.endsWith('.env.example') },
-    { label: 'credential store', test: (p: string) => /storage-?state.*\.json$/i.test(p) },
-    { label: 'trace or HAR archive', test: (p: string) => /\.(zip|har)$/i.test(p) },
-  ];
   for (const file of (result.stdout ?? '').split('\n').map((line) => line.trim()).filter((line) => line !== '')) {
-    for (const rule of sensitive) {
+    for (const rule of SENSITIVE_PATH_RULES) {
       if (rule.test(file)) {
         failures.push(`tracked ${rule.label} in git: ${file} — sensitive evidence must never be committed`);
       }
     }
+  }
+}
+
+/**
+ * Fails if a sensitive path or credential-shaped content exists at any point in git history.
+ *
+ * The working-tree check above only proves what HEAD tracks; a file deleted from the working tree
+ * is still reachable from any ancestor commit, where it is one `git checkout <old-commit>` away
+ * from leaking. This scan therefore looks at the full reachable history:
+ *
+ *   - every path ever present in any commit, matched against the same sensitive-path rules, and
+ *   - every committed text blob, matched against the high-signal credential patterns.
+ *
+ * Playwright's own generated storage state never reaches the repository, and stale telemetry files
+ * were historically a risk, so both surfaces fail closed: unreadable Git state is a defect, not a
+ * skipped check. A repository with no commits has no history to scan.
+ */
+function checkGitHistorySecrets(failures: string[]): void {
+  const readCommits = spawnSync('git', ['rev-list', '--all'], { encoding: 'utf8', timeout: 30_000 });
+  if (readCommits.error || readCommits.status !== 0) {
+    failures.push(
+      'git rev-list could not be read, so the git-history secret scan cannot run; refusing to certify the catalog. ' +
+        'A secret cleaned from the working tree but present in an ancestor commit is still reachable.',
+    );
+    return;
+  }
+  const commits = (readCommits.stdout ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  if (commits.length === 0) return;
+
+  const readPaths = spawnSync('git', ['log', '--all', '--name-only', '--pretty=format:'], {
+    encoding: 'utf8',
+    timeout: 30_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (readPaths.error || readPaths.status !== 0) {
+    failures.push(
+      'git log --name-only could not be read, so the git-history path scan cannot run; refusing to certify the catalog.',
+    );
+    return;
+  }
+  const everTrackedPaths = new Set<string>();
+  for (const line of (readPaths.stdout ?? '').split('\n')) {
+    const path = line.trim();
+    if (path === '' || path.startsWith('"')) continue;
+    everTrackedPaths.add(path);
+  }
+  for (const path of everTrackedPaths) {
+    for (const rule of SENSITIVE_PATH_RULES) {
+      if (rule.test(path)) {
+        failures.push(
+          `git-history secret scan: ${rule.label} present in a past commit: ${path} — it must be purged from history, not merely deleted from HEAD`,
+        );
+      }
+    }
+  }
+
+  const contentPattern = `(${HISTORY_SECRET_CONTENT_PATTERNS.join('|')})`;
+  const COMMIT_BATCH_SIZE = 100;
+  const matches: string[] = [];
+  for (let index = 0; index < commits.length; index += COMMIT_BATCH_SIZE) {
+    const batch = commits.slice(index, index + COMMIT_BATCH_SIZE);
+    const grep = spawnSync('git', ['grep', '-I', '-E', '-n', contentPattern, ...batch], {
+      encoding: 'utf8',
+      timeout: 60_000,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    if (grep.error) {
+      failures.push(
+        `git-history secret scan: could not search committed content (${grep.error.message}); refusing to certify the catalog`,
+      );
+      return;
+    }
+    if (grep.status === 0) {
+      for (const line of (grep.stdout ?? '').split('\n')) {
+        if (line.trim() !== '') matches.push(line);
+      }
+    } else if (grep.status !== 1) {
+      failures.push(
+        `git-history secret scan: git grep exited ${grep.status} (${(grep.stderr ?? '').trim()}); refusing to certify the catalog`,
+      );
+      return;
+    }
+  }
+  for (const match of matches) {
+    failures.push(`git-history secret scan: credential-shaped content in a past commit: ${match}`);
   }
 }
 
@@ -178,8 +359,53 @@ function main(): number {
 
   checkRetiredRegistry(failures);
 
+  // 11. The machine-readable catalog export matches TEST_CATALOG and is versioned.
+  try {
+    const export_ = buildCatalogExport();
+    if (export_.schemaVersion !== 1) failures.push(`catalog export schemaVersion is ${export_.schemaVersion}, expected 1`);
+    if (export_.catalog.length !== TEST_CATALOG.length) failures.push(`catalog export has ${export_.catalog.length} entries, catalog has ${TEST_CATALOG.length}`);
+    for (const entry of TEST_CATALOG) {
+      const exp = export_.catalog.find((c) => c.id === entry.id);
+      if (!exp) failures.push(`catalog export missing entry ${entry.id}`);
+      else if (exp.title !== entry.title || exp.status !== entry.status || exp.priority !== entry.priority || exp.severity !== entry.severity) {
+        failures.push(`catalog export entry ${entry.id} diverges from TEST_CATALOG`);
+      }
+    }
+    const counts = export_.counts;
+    if (counts.total !== TEST_CATALOG.length) failures.push(`catalog export total ${counts.total} != catalog ${TEST_CATALOG.length}`);
+    if (counts.automated !== TEST_CATALOG.filter(isAutomated).length) failures.push('catalog export automated count diverges');
+    if (counts.nonAutomated !== TEST_CATALOG.filter((e) => !isAutomated(e)).length) failures.push('catalog export non-automated count diverges');
+  } catch (error) {
+    failures.push(`catalog export could not be built: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  // 12. Production-safety invariant: read-only entries declared for production must have productionSafe=true.
+  for (const entry of TEST_CATALOG.filter(isAutomated)) {
+    if (
+      entry.environments.includes('production') &&
+      entry.riskClass === 'read-only' &&
+      entry.expectedSideEffects === 'none' &&
+      entry.productionSafe !== true
+    ) {
+      failures.push(
+        `${entry.id}: productionSafe must be true when riskClass is read-only and environments includes production`
+      );
+    }
+  }
+
   // 3, 4, 5. spec ↔ catalog binding
-  const specs = discoverSpecFiles().map(scanSpec);
+  // The discovery surface matches what Playwright would collect, so verification and execution can
+  // never diverge: any collected source that is not an approved *.spec.ts files fails closed.
+  const testSources = discoverTestSourceFiles();
+  for (const path of testSources) {
+    if (!isApprovedSpecFile(path)) {
+      failures.push(
+        `${path}: matches Playwright's test-file collection pattern but is not an approved *.spec.ts file; ` +
+          'tests must use *.spec.ts so they are catalog-verified and guarded',
+      );
+    }
+  }
+  const specs = testSources.filter(isApprovedSpecFile).map(scanSpec);
   const specByPath = new Map(specs.map((spec) => [spec.path, spec]));
 
   for (const entry of TEST_CATALOG.filter(isAutomated)) {
@@ -201,6 +427,12 @@ function main(): number {
   }
 
   for (const spec of specs) {
+    if (spec.importsBaseTest) {
+      failures.push(
+        `${spec.path}: imports the base @playwright/test module; specs must obtain test/expect only from ` +
+          'fixtures/test.ts (the base test would bypass the safety guard)',
+      );
+    }
     if (spec.boundIds.length === 0) {
       failures.push(`${spec.path}: binds no catalog ID; add a tag and a catalog entry (tests must have stable identities)`);
       continue;
@@ -223,7 +455,26 @@ function main(): number {
     }
   }
 
+  // The whole tests/ tree is the executable surface: any module a spec can import that reaches the
+  // base @playwright/test could register hidden tests outside the safety guard. Setup tasks are the
+  // single deliberate exception (local-only infrastructure).
+  for (const path of findUnguardedTestTreeImports()) {
+    failures.push(
+      `${path}: imports the base @playwright/test module; every test under tests/ must be created from ` +
+        'fixtures/test.ts so it stays guarded — a module imported by a spec would otherwise register unguarded tests',
+    );
+  }
+
   checkTrackedFiles(failures);
+
+  // 14. Git-history secret scan: a secret deleted from HEAD is still reachable from any ancestor.
+  checkGitHistorySecrets(failures);
+
+  // 13. History-write isolation: the pure rule lives in the library module, not here.
+  const isolationViolations = findHistoryWriteIsolationViolations(discoverHistoryWriteSources());
+  for (const violation of isolationViolations) {
+    failures.push(`history-write isolation violated — ${violation}`);
+  }
 
   const automated = TEST_CATALOG.filter(isAutomated).length;
   process.stdout.write(
@@ -241,7 +492,9 @@ function main(): number {
     return 1;
   }
 
-  process.stdout.write('catalog verification: OK\n\n');
+  process.stdout.write(
+    'catalog verification: OK (catalog, IDs, spec bindings, artifact hygiene, git-history scan, history-write isolation)\n\n',
+  );
   return 0;
 }
 
