@@ -1221,7 +1221,7 @@ Remaining: close-out preparation (this step) — documentation cleanup plus the 
 verification — after which the **candidate freeze commit** must receive a successful GitHub Actions
 run and only then becomes the frozen Phase 4 baseline. Close-out itself is **not started**.
 
-There is no Phase 5: nothing in this product's roadmap depends on an external system under test.
+There is no Phase 5 roadmap phase: nothing in this product's roadmap depends on an external system under test. An optional standalone enrichment phase (ADR-0023) may be recorded without reopening that deferral.
 
 **Explicitly out of scope — deferred, not planned:** all T ⚪ rows in §3 (real application journeys,
 APIs, headers, billing, messaging, load, monitored schedules, uploads, localisation, offline sync).
@@ -1326,6 +1326,12 @@ committed baseline recorded.
 **Endpoint (stated):** **the day all of §1 holds and every checkbox in §9 is ticked.** After that,
 the Lab is complete as a standalone QA product; changes are product-driven maintenance, not roadmap.
 
+**Phase 5 (optional, recorded in ADR-0023):** post-completion standalone enrichment
+(caching → metrics/alerting → failure clustering → flake analytics → SLO/defect-density
+→ threshold/rollback policy). Provider-agnostic, P-deferred, never definition-of-done.
+External-application integration, scheduling, and open decisions 5–6 remain ⚪-by-ADR and
+are not reopened by this phase.
+
 ---
 
 ## 9. Definition-of-done checklist
@@ -1407,4 +1413,4 @@ target-dependent; those are ⚪ by ADR, never a future integration.
 - Reporting/analytics: `reporting/*`, `scripts/{catalog-report,history-report,latest-report}.ts`.
 - Dashboard/i18n/operator: `dashboard/*`, `documentation/operator-guide.md`.
 - CI/CD: `.github/workflows/qa.yml`, `documentation/ci.md`.
-- Governance: `documentation/*`, ADR-0001..0022, open decisions 1–6.
+- Governance: `documentation/*`, ADR-0001..0023, open decisions 1–6.

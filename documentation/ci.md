@@ -141,10 +141,12 @@ What is and is not established:
   `ENABLED_PROJECT_NAMES_BY_HOST.ci` in `configuration/projects.ts`; the matrix, the banner and the
   guards update themselves. The failure message names the missing packages.
 
-## Suggested next step after the first green run
+## Browser download caching
 
-Now that the first real run is green and measured, the natural next step is to cache the Playwright
-browser download (`~/.cache/ms-playwright`, keyed on the Playwright version) to cut several minutes
-of download per run. It has deliberately **not** been started yet: this step only recorded the first
-verified run and did not change the workflow. `workers` and timeouts are likewise still at their
-defaults.
+The Playwright browser payload (`~/.cache/ms-playwright`) is now cached on the
+runner, keyed on the lockfile (`package-lock.json`) so a Playwright upgrade
+naturally misses and re-downloads. `playwright install --with-deps` validates the
+restored browsers and re-downloads anything it cannot use, and the `probe:browsers`
+step still runs after install and fails-closed if an enabled browser cannot start —
+so caching cannot silently mask a missing browser. `workers` and timeouts are likewise
+still at their defaults.

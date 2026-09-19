@@ -445,3 +445,38 @@ an unresolved Phase 4 defect — it was the original design decision recorded in
 (Firefox/WebKit assigned to the remote/CI host).
 
 Nothing in this roadmap names an external application.
+
+---
+
+## Phase 5 — optional enrichment · PLANNED
+
+**Goal:** enrich the standalone QA Lab with optional, provider-agnostic capabilities —
+never definition-of-done, never a new external claim. Every item follows the existing
+freeze protocol (candidate commit → successful GitHub Actions run → close-out record).
+
+See `documentation/decisions.md` **ADR-0023** for the recorded decision.
+
+### Ordered backlog (P-deferred)
+
+| Order | Item | Standalone? | Notes |
+|---|---|---|---|
+| 1 | CI browser-download caching | yes | `~/.cache/ms-playwright`, version-keyed; `probe:browsers` still fails-closed |
+| 2 | Metrics store + alerting hooks (Z) | yes | self-hosted, no provider |
+| 3 | Failure clustering / trending (AF) | yes | operates on existing run history |
+| 4 | Flake-rate analytics + quarantine (AG) | yes | uses existing `flaky` marking |
+| 5 | SLO / defect-density analytics (AH) | yes | depends on AF/AG data |
+| 6 | Trend threshold / rollback comparison policy (AI) | yes | depends on AH |
+
+### Deliberately not in Phase 5
+
+- **AC scheduling / unattended monitoring** — target-gated; no real target exists
+  (ADR-0021). Reopened only by a recorded ADR against a supplied target.
+- **Open decision 5** (health-assertion calibration) and **open decision 6** (SEC-001
+  calibration) — both need a real external system-under-test; remain ⚪-by-ADR.
+- **Any external-application integration** — permanently out of scope (ADR-0021).
+
+### Freeze protocol (as for Phase 4)
+
+The Phase 5 baseline is the candidate freeze commit that receives a successful GitHub
+Actions run; only that commit/run becomes the frozen baseline and is recorded here.
+Certification never requires the final HEAD to carry a pre-recorded run id.

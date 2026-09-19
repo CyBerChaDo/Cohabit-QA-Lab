@@ -809,8 +809,61 @@ classes, or the local workflow.
 - `documentation/open-decisions.md` items 1, 2 and 4 are resolved; open decisions 5 and 6 remain
   deferred under ADR-0021.
 - GitHub repository settings (private, no variables/secrets) must match this decision; no remote URL
-  lives inside this repository.
+   lives inside this repository.
 
+
+## ADR-0023 — Phase 5 is optional standalone enrichment, not a roadmap phase
+
+- **Status:** Accepted
+- **Date:** 2026-09-19
+- **Supersedes:** nothing; complements ADR-0021 and the Phase 4 close-out
+- **Enforced by:** `documentation/phase-status.md` (Phase 5 section), `documentation/qa-lab-capability-matrix.md` (§3/§8 note); each enrichment is enforced by its own ADR, npm script, and smoke pin.
+
+### Context
+
+Phase 4 is complete and its baseline is frozen (commit `5a5451a`, GitHub Actions run
+`35372685579`, SUCCESS; DoD §9 items 11 and 12 ticked). The original roadmap's "Phase 5 =
+external-application integration" was eliminated by ADR-0021; the standalone Lab is complete
+as a standalone product. Nothing in the roadmap depends on an external system-under-test.
+
+### Decision
+
+1. **Phase 5 is opened as an optional, standalone enrichment phase** — provider-agnostic,
+   composed of the existing npm scripts, and never definition-of-done. Its absence never
+   blocks the completed close-out; it is product-driven maintenance of the QA platform
+   itself, not roadmap.
+2. **Every Phase 5 item is either standalone or ⚪-by-ADR.** Target-dependent work (for
+   example AC scheduling/unattended monitoring, and open decisions 5 and 6) stays
+   ⚪-by-ADR and is not reopened by this phase.
+3. **External-application integration stays permanently out of scope** (ADR-0021). This
+   phase does not reintroduce it.
+4. **The same freeze protocol applies** — a candidate freeze commit receives a successful
+   GitHub Actions run, and that commit/run becomes the frozen Phase 5 baseline, recorded
+   in `documentation/phase-status.md`. Certification never requires the final HEAD to carry
+   a pre-recorded run id.
+5. **Ordered backlog (P-deferred):** CI browser-download caching → metrics store + alerting
+   hooks (Z) → failure clustering (AF) → flake-rate analytics + quarantine (AG) → SLO /
+   defect-density analytics (AH) → trend threshold / rollback comparison policy (AI). Each
+   lands as catalog row + ADR + npm script + smoke pin + recorded evidence, matching the
+   existing per-capability pattern.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Treat Phase 5 as the original external-integration phase | Explicitly eliminated by ADR-0021; the Lab completes as a standalone product. |
+| Make any Phase 5 item definition-of-done | Defeats the purpose of an optional enrichment phase and reopens scope. |
+| Build a scheduler or unattended monitor now | No real target exists; would fabricate the thing ADR-0001/ADR-0021 exist to prevent (see risks). |
+
+### Consequences
+
+- `documentation/phase-status.md` carries a `## Phase 5 — optional enrichment · PLANNED`
+  section; the matrix carries a one-line note under §8.
+- Each enrichment is recorded individually — nothing here commits to a date, a provider, or
+  an external system.
+- The Phase 4 frozen baseline is unchanged: commit `5a5451a`, run `35372685579`, SUCCESS.
+
+---
 
 ## ADR-0003 — The auth adapter never fabricates a session
 
