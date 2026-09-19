@@ -841,7 +841,7 @@ as a standalone product. Nothing in the roadmap depends on an external system-un
    GitHub Actions run, and that commit/run becomes the frozen Phase 5 baseline, recorded
    in `documentation/phase-status.md`. Certification never requires the final HEAD to carry
    a pre-recorded run id.
-5. **Ordered backlog (P-deferred):** CI browser-download caching (BUILD 1) → metrics store + alerting hooks (Z, BUILD 2 verified) → failure clustering (AF, **BUILD 3 in-progress**) → flake-rate analytics + quarantine (AG) → SLO / defect-density analytics (AH) → trend threshold / rollback comparison policy (AI). Each lands as catalog row + ADR + npm script + smoke pin + recorded evidence, matching the existing per-capability pattern.
+5. **Ordered backlog (P-deferred):** CI browser-download caching (BUILD 1) → metrics store + alerting hooks (Z, BUILD 2 verified) → failure clustering (AF, **BUILD 3 verified**) → flake-rate analytics + quarantine (AG) → SLO / defect-density analytics (AH) → trend threshold / rollback comparison policy (AI). Each lands as catalog row + ADR + npm script + smoke pin + recorded evidence, matching the existing per-capability pattern.
 
 ### Alternatives rejected
 
@@ -895,13 +895,13 @@ Phase 4 is complete and its baseline is frozen (commit `5a5451a`, run `353726855
 - BUILD 2 verified: commit `f8c713d`, GitHub Actions run `35392679944` (SUCCESS). `npm run ci:static`, `npm run metrics:record`, `npm run metrics:alerts`, `npm run qa:all`, `npm run preflight`, and `git diff --check` all passed; no alerts fired on the clean run.
 - The metrics store is seeded with the canonical frozen Phase 4 run skeleton (run `35372685579`, commit `5a5451a`, CI status `passed`), and runtime verification against a live CI artifact has been completed on the GitHub Actions runner (run `35392679944`).
 - New npm scripts: `metrics:record`, `metrics:alerts`, `ci:metrics`. New catalog entry `METRICS-001` + smoke spec.
-- **BUILD 3 / failure clustering (AF) is in progress** (BUILD 2 verified). The Phase 4 frozen baseline is unchanged: commit `5a5451a`, run `35372685579`, SUCCESS.
+- **BUILD 3 / failure clustering (AF) is complete and verified**: commit `d4eff89`, GitHub Actions run `35398793006`, SUCCESS. The Phase 4 frozen baseline is unchanged: commit `5a5451a`, run `35372685579`, SUCCESS.
 
 ---
 
 ## ADR-0025 — Failure clustering (capability AF)
 
-- **Status:** Accepted — in-progress (BUILD 3)
+- **Status:** Accepted — complete (BUILD 3 verified)
 - **Date:** 2026-09-19
 - **Supersedes:** nothing; complements ADR-0023 and ADR-0024
 - **Enforced by:** `documentation/phase-status.md` (Phase 5 section), `documentation/qa-lab-capability-matrix.md` (§3/§8 note), `reporting/failures.ts`, `tests/smoke/AF-001.spec.ts`.
@@ -932,10 +932,12 @@ Phase 4 is complete and its baseline is frozen (commit `5a5451a`, run `353726855
 
 ### Consequences
 
-- `documentation/phase-status.md` marks item 3 (AF) as **in-progress (BUILD 3)**; `documentation/ci.md` records the clustering evidence.
+- `documentation/phase-status.md` marks item 3 (AF) as **COMPLETE (BUILD 3)**; `documentation/ci.md` records the clustering evidence.
 - `reporting/failures.ts` provides the clustering library; `scripts/failures-cluster.ts` provides the CLI command (`npm run failures:cluster`).
 - New npm script: `failures:cluster`. New catalog entry `AF-001` + smoke spec.
 - `verify-catalog.ts` includes check #15 for the failures cluster store (warn-and-skip when unseeded, fail-closed on corruption).
+
+- **BUILD 3 verification:** commit `d4eff89`; GitHub Actions run `35398793006` (SUCCESS). `npm run ci:static`, `npm run failures:cluster`, `npm run qa:all`, `npm run preflight`, and `git diff --check` all passed; the working tree was clean at the candidate commit.
 - **BUILD 4 / flake-rate analytics (AG) is not started.** Phase 5 remains optional enrichment and is **NOT** definition-of-done.
 
 ---

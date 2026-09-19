@@ -187,4 +187,16 @@ never root cause or causal relationship.
 - **Storage:** immutable per-run observations in `reporting/failures/records/<run-id>.json`; derived `reporting/failures/cluster-index.json`. Prior records are never mutated.
 - **Normalization:** absolute paths → `<file>`, line/column numbers → `<line>`, hex/UUIDs/timestamps → placeholders, environment ports/IPs → placeholders, lowercase, max 200 characters. Fail-closed on malformed input.
 - **Command:** `npm run failures:cluster` reads the manifests, clusters failures, and writes immutable run records.
-- **BUILD 3 is in-progress.** BUILD 4 / flake-rate analytics (AG) is not started.
+- **BUILD 3 is complete and verified.** BUILD 4 / flake-rate analytics (AG) is not started.
+
+
+### BUILD 3 close-out evidence
+
+- Candidate commit: `d4eff89` (`Add deterministic failure clustering`)
+- GitHub Actions run: `35398793006` — SUCCESS / green
+- `npm run ci:static`: PASS
+- `npm run failures:cluster`: PASS
+- `npm run qa:all`: PASS — 110 passed, 0 failed, 0 timed out, 0 skipped
+- `npm run preflight`: PASS
+- `git diff --check`: PASS
+- Working tree was clean at the candidate commit
