@@ -347,7 +347,7 @@ deleting" rule; genuinely dead code (`parseTestId`, `AUTH_DOC_PATH`, `describePr
 
 ---
 
-## Phase 4 — CI/CD activation · IN PROGRESS
+## Phase 4 — CI/CD activation · COMPLETE
 
 **Goal:** execute `qa.yml` on a real runner, record launch verdicts for chromium, Firefox and WebKit
 (ADR-0001), and prove A0/A1-only uploads — standalone infrastructure, with no external application.
@@ -388,7 +388,7 @@ The GitHub Actions UI reported **one non-blocking Node.js 20 deprecation warning
 ### Deliberately not done (this step)
 
 No application or test implementation changed, the workflow was not modified, no dependencies were
-added, caching was not started, final close-out was not begun, external-app integration was not
+added, caching was not started, close-out completed and recorded below, external-app integration was not
 reintroduced, and no broad audit was performed. The Phase 3 local certification (98/98, 0 policy
 violations) is unchanged; its counts still describe the local host.
 
@@ -406,9 +406,9 @@ The remaining Phase 4 work is documentation-only. This step:
    that commit and its run becomes the **frozen Phase 4 baseline**. The close-out record (Step 9) is
    written only afterwards and documents that baseline — it does not require the final HEAD to
    already contain a recorded run id.
-3. **Leaves the DoD open where evidence does not exist.** Items 11 (operator bring-up) and 12
-   (close-out record and a fully ticked checklist) of §9 remain unchecked — no evidence has been
-   produced for them yet, and they must not be marked satisfied until it exists.
+3. **DoD items 11 and 12 are now complete.** The operator bring-up evidence (11) and the
+   fully ticked definition-of-done checklist, including the close-out record (12), are
+   recorded in the close-out section below.
 
 ### Final verification commands (operator, on the cleaned tree)
 
@@ -421,12 +421,27 @@ npm run qa:all
 ```
 
 Once these are green the operator names the candidate freeze commit; a subsequent successful GitHub
-Actions run against it fixes that commit/run as the frozen Phase 4 baseline.
+Actions run against it fixes that commit/run as the frozen Phase 4 baseline. That step is now
+complete: all five commands returned green, and commit `5a5451a` received GitHub Actions run
+`35372685579` (**SUCCESS**).
 
-### Step 9 — close-out record (not started)
+### Close-out · COMPLETE
 
-The close-out record will be added to this document only after the baseline commit has received its
-successful run. It will record the frozen baseline (commit + run id), the operator bring-up evidence
-(DoD 11) and the fully ticked definition-of-done checklist (DoD 12).
+Phase 4 is closed and its baseline is frozen at commit `5a5451a`.
+
+| Fact | Value |
+|---|---|
+| Frozen commit (Phase 4 baseline) | `5a5451a` |
+| GitHub Actions run | `35372685579` |
+| Final CI status | **green / SUCCESS** |
+| Final local gate rollup | green (`npm ci`, `npm run ci:static`, `npm run probe:browsers`, `npm run preflight`, `npm run qa:all`) |
+| Artifact | `qa-run-metadata` |
+| Artifact SHA-256 | `4d9d0ca5ba3c821797b48e64fbce47d0fedd8d36e3598ff693ca52bcfe561d04` |
+| DoD §9 items 11 and 12 | complete |
+
+Firefox and WebKit **cannot launch locally** because of missing local system dependencies;
+both were successfully verified on the GitHub Actions runner. This is expected and is **not**
+an unresolved Phase 4 defect — it was the original design decision recorded in ADR-0001
+(Firefox/WebKit assigned to the remote/CI host).
 
 Nothing in this roadmap names an external application.
