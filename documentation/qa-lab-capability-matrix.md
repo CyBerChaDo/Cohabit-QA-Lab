@@ -127,7 +127,7 @@ work.
 | AC | Scheduling | ⚪ | ⚪ | P0 | no | deferred — ADR-0021 |
 | AD | Synthetic monitoring | ✅ | ⚪ | P1 | yes | HEALTH-001..003 + INFRA-015; real-target calibration deferred (open decision 5) |
 | AE | Test-data generation & cleanup | ✅ | ⚪ | P1 | yes | ADR-0013; real environments deferred (ADR-0021) |
-| AF | Failure analysis | ✅ | — | P1 | yes | enrichment (clustering/trending) deferred — ADR-0021 |
+| AF | Failure analysis | ✅ | — | P1 | yes | enrichment (clustering/trending) deferred — ADR-0021; **BUILD 3 in-progress (exact-signature clustering)** |
 | AG | Flake detection | ✅ | — | P1 | yes | analytics/quarantine deferred — ADR-0021 |
 | AH | Quality analytics | ✅ | — | P2 | yes | ADR-0010, ADR-0015 |
 | AI | Baselines / regression compare | ✅ | — | P1 | yes | ADR-0010 |
@@ -786,8 +786,8 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **Status:** F ✅ (structured failure records + evidence links) | T —
 - **Existing files:** `helpers/failure-text.ts`, `reporting/manifest.ts`, `reporting/run-manifest-reporter.ts`,
   `dashboard/web/app.js` (failures panel).
-- **Missing work:** symptom clustering and cross-run "first seen / recurring" trending are optional
-  post-completion enrichment, explicitly not part of the standalone definition of done (ADR-0021).
+- **Missing work:** cross-run "first seen / recurring" trending is optional post-completion enrichment, explicitly not part of the standalone definition of done (ADR-0021). **BUILD 3 (exact-signature failure clustering) is in-progress.**
+- **BUILD 3:** deterministic failure clustering via `reporting/failures.ts`, `scripts/failures-cluster.ts`, `AF-001` smoke pin, and `verify-catalog` check #15. Clustering key is `(catalogId, failureClass, normalizedSignature)` with exact-signature matching only. Immutable per-run observations in `reporting/failures/records/<run-id>.json`; derived `cluster-index.json`. Input: `artifacts/run-manifest.json` + `artifacts/history/*.manifest.json`. No partial/fuzzy grouping; clusters describe similarity only, never root cause.
 - **Dependencies:** none. **Standalone:** yes.
 - **Acceptance criteria:** two runs with the same failing ID produce comparable records; a failing
   record resolves to one catalog ID, its evidence paths and its run id.

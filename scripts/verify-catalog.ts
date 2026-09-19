@@ -45,6 +45,7 @@ import {
   type HistoryWriteSource,
 } from '../reporting/history-boundary.ts';
 import { MetricsStore } from '../reporting/metrics.ts';
+import { FailuresStore } from '../reporting/failures.ts';
 
 const TESTS_DIR = 'tests';
 
@@ -498,6 +499,20 @@ function main(): number {
     warnings.push('metrics store not yet seeded (metrics:record has not run); skipping metrics-store check');
   }
 
+  // Failures cluster store check (pinned by AF-001): schema, index/record
+  // consistency, immutability, exact-signature clustering, duplicate cluster ids.
+  // If the store is not yet seeded (fresh checkout) the check warns and skips
+  // rather than failing; once seeded any corruption is fail-closed.
+  const failuresDir = join(process.cwd(), 'reporting', 'failures');
+  const failuresIndexPath = join(failuresDir, 'cluster-index.json');
+  if (existsSync(failuresIndexPath)) {
+    const failuresStore = new FailuresStore(failuresDir);
+    const failuresCheck = failuresStore.validateStore();
+    for (const f of failuresCheck) failures.push(`failures cluster store: ${f}`);
+  } else {
+    warnings.push('failures cluster store not yet seeded (failures:cluster has not run); skipping failures cluster-store check');
+  }
+
   const automated = TEST_CATALOG.filter(isAutomated).length;
   process.stdout.write(
     [
@@ -514,9 +529,9 @@ function main(): number {
     return 1;
   }
 
-  process.stdout.write(
-    'catalog verification: OK (catalog, IDs, spec bindings, artifact hygiene, git-history scan, history-write isolation)\n\n',
-  );
+process.stdout.write(
+    'catalog verification: OK (catalog, IDs, spec bindings, artifact hygiene, git-history scan, history-write isolation, metrics store, failures cluster store)\n\n',
+    );
   return 0;
 }
 

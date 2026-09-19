@@ -841,11 +841,7 @@ as a standalone product. Nothing in the roadmap depends on an external system-un
    GitHub Actions run, and that commit/run becomes the frozen Phase 5 baseline, recorded
    in `documentation/phase-status.md`. Certification never requires the final HEAD to carry
    a pre-recorded run id.
-5. **Ordered backlog (P-deferred):** CI browser-download caching → metrics store + alerting
-   hooks (Z) → failure clustering (AF) → flake-rate analytics + quarantine (AG) → SLO /
-   defect-density analytics (AH) → trend threshold / rollback comparison policy (AI). Each
-   lands as catalog row + ADR + npm script + smoke pin + recorded evidence, matching the
-   existing per-capability pattern.
+5. **Ordered backlog (P-deferred):** CI browser-download caching (BUILD 1) → metrics store + alerting hooks (Z, BUILD 2 verified) → failure clustering (AF, **BUILD 3 in-progress**) → flake-rate analytics + quarantine (AG) → SLO / defect-density analytics (AH) → trend threshold / rollback comparison policy (AI). Each lands as catalog row + ADR + npm script + smoke pin + recorded evidence, matching the existing per-capability pattern.
 
 ### Alternatives rejected
 
@@ -899,7 +895,48 @@ Phase 4 is complete and its baseline is frozen (commit `5a5451a`, run `353726855
 - BUILD 2 verified: commit `f8c713d`, GitHub Actions run `35392679944` (SUCCESS). `npm run ci:static`, `npm run metrics:record`, `npm run metrics:alerts`, `npm run qa:all`, `npm run preflight`, and `git diff --check` all passed; no alerts fired on the clean run.
 - The metrics store is seeded with the canonical frozen Phase 4 run skeleton (run `35372685579`, commit `5a5451a`, CI status `passed`), and runtime verification against a live CI artifact has been completed on the GitHub Actions runner (run `35392679944`).
 - New npm scripts: `metrics:record`, `metrics:alerts`, `ci:metrics`. New catalog entry `METRICS-001` + smoke spec.
-- **BUILD 3 / failure clustering (AF) is not started.** The Phase 4 frozen baseline is unchanged: commit `5a5451a`, run `35372685579`, SUCCESS.
+- **BUILD 3 / failure clustering (AF) is in progress** (BUILD 2 verified). The Phase 4 frozen baseline is unchanged: commit `5a5451a`, run `35372685579`, SUCCESS.
+
+---
+
+## ADR-0025 — Failure clustering (capability AF)
+
+- **Status:** Accepted — in-progress (BUILD 3)
+- **Date:** 2026-09-19
+- **Supersedes:** nothing; complements ADR-0023 and ADR-0024
+- **Enforced by:** `documentation/phase-status.md` (Phase 5 section), `documentation/qa-lab-capability-matrix.md` (§3/§8 note), `reporting/failures.ts`, `tests/smoke/AF-001.spec.ts`.
+
+### Context
+
+Phase 4 is complete and its baseline is frozen (commit `5a5451a`, run `35372685579`, SUCCESS). BUILD 2 (metrics store + alerting hooks, Z) is verified and closed. The QA Lab now produces run manifests with failure data every run. That failure data is currently analyzed only at the catalog-id level (defect-export dedup) or trended at the run level (trend comparison). Grouping failures that share the same normalized failure signature across tests, projects, browsers, and runs is not yet possible deterministically.
+
+### Decision
+
+1. **Add deterministic failure clustering.** A local, self-hosted clustering store lives in `reporting/failures/` as committed JSON (`cluster-index.json` plus one immutable per-run observation file `records/<run-id>.json` per run). Each run record contains only clusters observed for that run. The cluster index is derived and rebuildable from all valid immutable run records.
+2. **Exact-signature clustering only.** The clustering key is `(catalogId, failureClass, normalizedSignature)`. Same key = same cluster; different normalizedSignature = different cluster. No partial, fuzzy, or approximate grouping is used. Every cluster describes similarity of normalized evidence only — never root cause, underlying defect, or causal relationship.
+3. **Immutable per-run observations.** Each `records/<run-id>.json` is immutable and contains only the clusters generated for that run. Prior run records are never overwritten or mutated. The cluster index is regenerated from all valid run records on each `failures:cluster` run.
+4. **Deterministic normalization.** The normalized signature is produced by fixed, documented rules: absolute file paths → `<file>`, line/column numbers → `<line>`, hex values and memory addresses → `<hex>`, UUIDs and timestamps → `<id>`, environment-specific ports/IPs → placeholders, trim whitespace, lowercase, max 200 characters. No additional normalization rules are silently invented. Fail-closed on malformed input or missing usable identity.
+5. **Input sources.** `artifacts/run-manifest.json` (current run) and all valid `artifacts/history/*.manifest.json` (historical), processed in ascending runId order. `artifacts/results/results.json` is not read. The run manifest is the sole clustering input.
+6. **Smoke-pin and verifier-pin the contract.** `AF-001` pins the store contract (schema pin, immutability, index/record consistency, exact-signature clustering) and is catalog-bound; `verify-catalog.ts` validates the on-disk cluster store (warn-and-skip when unseeded, fail-closed on corruption).
+7. **Must not gate the already-complete Phase 4 baseline.** The failure clustering store is additive enrichment (ADR-0023 item 3, ⚪-by-ADR). `failures:cluster` is a separate, on-demand command — it is not part of `npm run ci` and does not reopen or alter the frozen Phase 4 baseline.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Fuzzy or partial similarity grouping | Would produce unexplained clusters that cannot be reproduced from the same input; violates the exact-signature-only constraint. |
+| Root-cause or causal clustering claims | The evidence supports similarity only; claiming root cause would overstate what the normalized evidence demonstrates. |
+| External analytics service or LLM-based clustering | Violates the standalone, no-provider constraint; requires network destination and credentials. |
+| Configurable maximum record limit | Unbounded historical processing is deterministic and reproducible; a limit would silently drop evidence. |
+| Reading `results.json` for full error details | The run manifest's `failureSummary` is already normalized and truncated; reading `results.json` risks including sensitive paths in cluster records. |
+
+### Consequences
+
+- `documentation/phase-status.md` marks item 3 (AF) as **in-progress (BUILD 3)**; `documentation/ci.md` records the clustering evidence.
+- `reporting/failures.ts` provides the clustering library; `scripts/failures-cluster.ts` provides the CLI command (`npm run failures:cluster`).
+- New npm script: `failures:cluster`. New catalog entry `AF-001` + smoke spec.
+- `verify-catalog.ts` includes check #15 for the failures cluster store (warn-and-skip when unseeded, fail-closed on corruption).
+- **BUILD 4 / flake-rate analytics (AG) is not started.** Phase 5 remains optional enrichment and is **NOT** definition-of-done.
 
 ---
 

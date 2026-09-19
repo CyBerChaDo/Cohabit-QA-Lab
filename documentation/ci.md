@@ -174,3 +174,17 @@ run `35392679944`, SUCCESS): `npm run ci:static`, `npm run metrics:record`,
 `npm run metrics:alerts` (no alerts fired on the clean run), `npm run qa:all`
 (104 passed, 0 failed, 0 timed out, 0 skipped, 0 policy violations), `npm run preflight`,
 and `git diff --check` all passed.
+
+## Failure clustering (capability AF)
+
+The failure clustering system provides deterministic grouping of failed test executions
+by exact normalized failure signature. Clustering uses `(catalogId, failureClass,
+normalizedSignature)` as the clustering key — exact-signature matching only, with no
+partial or fuzzy grouping. Every cluster describes similarity of normalized evidence only;
+never root cause or causal relationship.
+
+- **Input:** `artifacts/run-manifest.json` (current run) and all valid `artifacts/history/*.manifest.json` (historical), processed in ascending runId order. `artifacts/results/results.json` is not read.
+- **Storage:** immutable per-run observations in `reporting/failures/records/<run-id>.json`; derived `reporting/failures/cluster-index.json`. Prior records are never mutated.
+- **Normalization:** absolute paths → `<file>`, line/column numbers → `<line>`, hex/UUIDs/timestamps → placeholders, environment ports/IPs → placeholders, lowercase, max 200 characters. Fail-closed on malformed input.
+- **Command:** `npm run failures:cluster` reads the manifests, clusters failures, and writes immutable run records.
+- **BUILD 3 is in-progress.** BUILD 4 / flake-rate analytics (AG) is not started.
