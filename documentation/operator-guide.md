@@ -115,9 +115,11 @@ execution estimate).
 - **No Cohabit connection.** Every run targets the placeholder. To connect, the real base URL, the
   sign-in flow and the role model must be supplied; the configuration layer already validates that
   nothing aims at Cohabit by accident. See `documentation/cohabit-integration-prerequisites.md`.
-- **No cloud, no scheduler, no notification service.** This is a local-first tool. CI (firefox +
-  webkit + the full gate) is designed and recorded but not yet running anywhere.
-- **Not all checks are automated.** 9 of the 32 catalogued checks are planned/manual/blocked; they
+- **No cloud, no scheduler, no notification service.** Runs are deliberate, visible acts; unattended
+  scheduling is not part of the standalone Lab (ADR-0021). CI is running and **verified on a real
+  GitHub Actions runner**: run `35365221584` at commit `7e82ebd` ended SUCCESS on the `ci` host,
+  where firefox and webkit join chromium — see `documentation/ci.md`.
+- **Not all checks are automated.** 9 of the 35 catalogued checks are planned/manual/blocked; they
   are listed under Coverage so the gap stays visible.
 
 ## Troubleshooting

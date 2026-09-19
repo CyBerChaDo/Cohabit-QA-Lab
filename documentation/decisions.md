@@ -112,8 +112,14 @@ See `documentation/ci.md` for the pipeline and its artifact rules.
 
 ### Open dependency
 
-The CI *provider* is now assumed to be GitHub Actions — an assumption, not a recorded decision, since
-the repository has no remote and no provider was chosen. The pipeline is deliberately
+**Resolved — ADR-0022 (2026-09-19).** The CI provider is GitHub Actions on a GitHub-hosted
+`ubuntu-latest` runner; the repository now has a remote; open decisions 1, 2 and 4 are resolved; and
+the first real run (run `35365221584` at commit `7e82ebd`) is recorded in `documentation/ci.md` and
+`documentation/phase-status.md`. ADR-0022 declares this section's original framing superseded; the
+original text follows for history.
+
+The CI *provider* was assumed to be GitHub Actions — an assumption, not a recorded decision, since
+the repository had no remote and no provider was chosen. The pipeline is deliberately
 provider-agnostic: `npm run ci` composes the whole sequence as npm scripts, so a different provider
 needs a thin wrapper rather than a rewrite.
 
@@ -793,7 +799,13 @@ classes, or the local workflow.
 ### Consequences
 
 - The first real GitHub Actions run exercises the whole pipeline end to end and is itself a
-  verification step (see `documentation/ci.md`).
+  verification step (see `documentation/ci.md`). **Verified 2026-09-19:** GitHub Actions run
+  `35365221584` at commit `7e82ebd` (workflow `.github/workflows/qa.yml`, job "verify and run the
+  suite") on a GitHub-hosted `ubuntu-latest` runner reported **SUCCESS** — all three browsers' launch
+  verdicts recorded, full suite green, and exactly one metadata artifact (`qa-run-metadata`, holding
+  `run-manifest.json`, `env/browser-launch-report.json` and `results/results.json`) uploaded, with no
+  failure-evidence artifact. The green run therefore proves the intended A0/A1-only confinement on a
+  real runner. Recorded in `documentation/ci.md` and `documentation/phase-status.md`.
 - `documentation/open-decisions.md` items 1, 2 and 4 are resolved; open decisions 5 and 6 remain
   deferred under ADR-0021.
 - GitHub repository settings (private, no variables/secrets) must match this decision; no remote URL

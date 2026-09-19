@@ -81,7 +81,7 @@ network conditioning and fault injection**, **git-history secret scanning**, **a
 the static gate**, **a full local Chromium viewport matrix**, and an automated foundation that tests
 itself. Everything that remains is either finite standalone work (§5) or **deliberately deferred by a
 recorded ADR** because it only has meaning against an external system-under-test (§6). The path from
-here to a finished Lab is one infrastructure phase plus close-out (§8) with a clear endpoint;
+here to a finished Lab is the close-out (§8) with a clear endpoint;
 no external application is part of the definition of done.
 
 ---
@@ -98,7 +98,7 @@ work.
 |---|---|---|---|---|---|---|
 | A | Core orchestration | ✅ | — | P0 | yes | — |
 | B | Catalog & planning | ✅ | — | P0 | yes | — |
-| C | Browser & device coverage | ✅ | ⚪ | P0 | yes | Firefox/WebKit → CI host (ADR-0001); local chromium matrix (ADR-0009); real-page responsive checks deferred (ADR-0021) |
+| C | Browser & device coverage | ✅ | ⚪ | P0 | yes | Firefox/WebKit verdicts recorded on a real runner (ADR-0001, run 35365221584); local chromium matrix (ADR-0009); real-page responsive checks deferred (ADR-0021) |
 | D | API / backend verification | ⚪ | ⚪ | P1 | no | deferred — ADR-0020 |
 | E | Authentication & authorization | ✅ | ⚪ | P0 | yes | machinery ✅ (ADR-0003); real sign-in deferred (ADR-0003, ADR-0017) |
 | F | Security | ✅ | ⚪ | P0 | yes | SEC-001 automated; production calibration deferred (open decision 6) |
@@ -123,7 +123,7 @@ work.
 | Y | Config validation | ✅ | — | P0 | yes | ADR-0006 |
 | Z | Observability / telemetry | ✅ | — | P1 | yes | ADR-0010, ADR-0015 |
 | AA | Release gates | ✅ | — | P0 | yes | — |
-| AB | CI/CD | ✅ | — | P0 | yes | pipeline defined & composed (ADR-0019); runner execution = Phase 4 remaining work |
+| AB | CI/CD | ✅ | — | P0 | yes | pipeline defined & composed (ADR-0019); **runner execution verified** — run 35365221584 green on GitHub-hosted ubuntu-latest |
 | AC | Scheduling | ⚪ | ⚪ | P0 | no | deferred — ADR-0021 |
 | AD | Synthetic monitoring | ✅ | ⚪ | P1 | yes | HEALTH-001..003 + INFRA-015; real-target calibration deferred (open decision 5) |
 | AE | Test-data generation & cleanup | ✅ | ⚪ | P1 | yes | ADR-0013; real environments deferred (ADR-0021) |
@@ -216,8 +216,9 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **Existing files:** `configuration/projects.ts` (`BROWSER_EXECUTION_DECISION`, 3×7 matrix,
   `VIEWPORT_PROFILES`), `helpers/browser-verdicts.ts`, `scripts/probe-browser-launch.ts`,
   `tests/smoke/RESP-001.spec.ts`, `documentation/decisions.md` (ADR-0001, ADR-0009), `documentation/ci.md`.
-- **Missing work:** Phase 4 — record Firefox/WebKit launch verdicts on a real runner (ADR-0001's
-  condition). No per-viewport spec duplication; `qa:all` stays bounded.
+- **Missing work:** none for the framework. Firefox/WebKit launch verdicts were recorded on a real
+  runner (run `35365221584`, `probe:browsers` green; verdicts in `env/browser-launch-report.json`),
+  satisfying ADR-0001's condition. No per-viewport spec duplication; `qa:all` stays bounded.
 - **Dependencies:** CI runner for Firefox/WebKit (ADR-0001); the Chromium viewport work is standalone.
 - **Standalone:** yes.
 - **Acceptance criteria:** matrix coherence invariant passes; every enabled browser has a recorded
@@ -693,17 +694,23 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **Why useful:** The QA Lab's value is realized when it runs unattended on every meaningful change.
 - **What QA Lab does:** Defines `qa.yml` (install → browser deps → static → verdicts → preflight →
   all) with artifact upload rules; the sequence is provider-agnostic npm scripts composed by
-  `npm run ci` (ADR-0019); provider is an assumption (GitHub Actions), not a recorded decision.
-- **Status:** F ✅ (pipeline defined, provider-agnostic and locally composed) | T —
+  `npm run ci` (ADR-0019); the provider is GitHub Actions on a GitHub-hosted `ubuntu-latest` runner
+  (ADR-0022).
+- **Status:** F ✅ (pipeline defined, provider-agnostic, locally composed, and **verified on a real
+  GitHub runner** — run `35365221584`, SUCCESS) | T —
 - **Existing files:** `.github/workflows/qa.yml`, `documentation/ci.md`, `package.json` (`ci:*` scripts),
-  `documentation/open-decisions.md` (decisions 1, 2, 4), `documentation/decisions.md` (ADR-0019).
-- **Missing work:** Phase 4 — execute the pipeline on a real runner, record verdicts for chromium,
-  Firefox and WebKit (ADR-0001's condition now satisfiable), and resolve open decisions 1 (retention),
-  2 (visibility) and 4 (provider).
-- **Dependencies:** a remote runner and provider choice (open decisions). **Standalone:** yes — CI/browser
+  `documentation/decisions.md` (ADR-0019, ADR-0022).
+- **Missing work:** none for the pipeline itself. The real runner execution is **recorded and green**
+  (run `35365221584` at commit `7e82ebd`, job "verify and run the suite", GitHub-hosted
+  `ubuntu-latest`): browser verdicts recorded for chromium, Firefox and WebKit; policy gate green;
+  full suite green; exactly one metadata artifact (`qa-run-metadata`) uploaded — no failure evidence,
+  no A3. Open decisions 1, 2 and 4 were resolved by ADR-0022. The final definition-of-done tick and
+  close-out remain (not started).
+- **Dependencies:** a remote runner and provider choice (resolved — ADR-0022). **Standalone:** yes — CI/browser
   execution is standalone QA-Lab infrastructure, not tied to any external application.
 - **Acceptance criteria:** a real runner executes `qa.yml` green with no secrets in the workflow; A3
-  artifacts proven absent from uploads.
+  artifacts proven absent from uploads. **Met by run `35365221584`** — green, no secrets, and the
+  single downloaded artifact proves A0/A1-only uploads.
 - **What this means for me:** the Lab will eventually run itself on every change, hands-free.
 - **Gain:** continuous, provable regression and safety coverage — the reason this project exists.
 
@@ -1063,7 +1070,7 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
   operator guide, evidence history, decisions, open decisions), the ADR log including the standalone
   scope decision (ADR-0021), and the adding-tests contract.
 - **Status:** F ✅ | T —
-- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0021), `open-decisions.md`,
+- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0022), `open-decisions.md`,
   `phase-status.md`.
 - **Missing work:** none structural; this matrix updates the set.
 - **Dependencies:** none. **Standalone:** yes.
@@ -1165,7 +1172,8 @@ run.
   H/AE (synthetic data + ownership/teardown, ADR-0013).
 - Reporting/analytics — Z, AH, AI, AF, AG, AL (defect export, ADR-0011), AP (backup/restore,
   ADR-0012), AN (bilingual dashboard, ADR-0018), W, X (static gates, ADR-0008/0014/0016).
-- AB — pipeline defined and locally composed (ADR-0019); no runner execution recorded yet.
+- AB — pipeline defined and locally composed (ADR-0019), **and verified on a real GitHub runner**:
+  run `35365221584` at commit `7e82ebd` reported SUCCESS with one metadata artifact (ADR-0022).
 
 The catalog holds **35 entries (26 automated)**. **Phase 3 is certified (2026-09-19):** `npm run ci`
 is green on this host — typecheck, verify, audit:deps (0 vulnerabilities), probe:browsers (every
@@ -1179,8 +1187,10 @@ J axe-core (ADR-0002/0007); E/F/AD real-signal calibration (ADR-0003/ADR-0017, o
 C Firefox/WebKit translation to a runner (ADR-0001); I, L, M, R, S, T, U, V, AC, AQ, AV, AW, AX, AY,
 AZ (ADR-0021); the optional enrichment set (AF/AG/AH/AI/Z) (ADR-0021).
 
-**Not verified yet (remaining work → §5):** Firefox/WebKit launch verdicts on a real runner;
-execution of `qa.yml` on a runner; the open decisions 1, 2, 4. Phase 3 itself has no remaining work.
+**Not verified yet (remaining work → §5):** Firefox/WebKit launch verdicts on a real runner and
+execution of `qa.yml` on a runner were Phase 4 items and are now **recorded** (run `35365221584`,
+SUCCESS — see §5 and `documentation/phase-status.md`); open decisions 1, 2 and 4 are resolved
+(ADR-0022). Remaining: the definition-of-done tick/operator review/close-out only.
 
 ---
 
@@ -1197,10 +1207,19 @@ exercised in the recorded run. **No Phase 3 work remains.**
 
 **Phase 4 — CI/CD activation (standalone infrastructure):**
 
-- Resolve open decisions 1, 2, 4 (retention, visibility, provider) and stand up a remote.
-- Execute `qa.yml` on a real runner; record verdicts for chromium, Firefox and WebKit (ADR-0001's
-  condition now satisfied).
-- Prove A0/A1-only uploads on the runner.
+- Open decisions 1, 2, 4 (retention, visibility, provider) are **resolved** — ADR-0022.
+- `qa.yml` has **executed on a real runner**: run `35365221584` at commit `7e82ebd` (job "verify and
+  run the suite", GitHub-hosted `ubuntu-latest`), **SUCCESS** — browser launch verification passed,
+  policy gate passed, full suite green.
+- Chrome/Firefox/WebKit launch verdicts are **recorded on the runner** (ADR-0001's condition met;
+  verdicts in `env/browser-launch-report.json`).
+- A0/A1-only uploads are **proven on the runner**: the green run produced exactly one artifact
+  (`qa-run-metadata` → `run-manifest.json`, `env/browser-launch-report.json`, `results/results.json`)
+  and no failure-evidence artifact.
+
+Remaining: close-out preparation (this step) — documentation cleanup plus the final local
+verification — after which the **candidate freeze commit** must receive a successful GitHub Actions
+run and only then becomes the frozen Phase 4 baseline. Close-out itself is **not started**.
 
 There is no Phase 5: nothing in this product's roadmap depends on an external system under test.
 
@@ -1229,9 +1248,9 @@ Every deferral has a recorded decision, so a fresh reader knows why:
 | AQ — hosted disaster recovery | local-first by design; backed by verifiable backup/restore (AP) | ADR-0021 (`decisions.md`) |
 | AV, AW, AX, AY, AZ — overlooked product areas | require an external application's surfaces | ADR-0021 (`decisions.md`) |
 | AF/AG/AH/AI/Z enrichment (clustering, quarantine, SLO, threshold policy, metrics/alerting) | optional post-completion enhancements, not definition-of-done | ADR-0021 (`decisions.md`) |
-| Artifact retention window (14 days provisional) | unresolved until real evidence volume matters | open decision 1 |
-| Repository visibility (public/private) | unresolved; no remote exists | open decision 2 |
-| CI provider (GitHub Actions assumed) | unresolved; provider-agnostic pipeline | open decision 4 / ADR-0001 |
+| Artifact retention window (14 days) | resolved — 14 days, re-review trigger recorded | ADR-0022 (was open decision 1) |
+| Repository visibility | resolved — private | ADR-0022 (was open decision 2) |
+| CI provider | resolved — GitHub Actions, GitHub-hosted `ubuntu-latest`; runner run verified (`35365221584`) | ADR-0022 (was open decision 4) |
 
 The framework half of the Lab is deliberately **complete without any of these**. The deferrals are
 decisions, not omissions: every affected catalog entry is planned/manual/blocked, and no
@@ -1277,19 +1296,32 @@ every P0/P1 F column reads ✅ or ⚪-by-ADR in §3.
 
 ### Phase 4 — CI/CD activation
 
-- Resolve open decisions 1, 2, 4 (retention, visibility, provider) and stand up a remote.
-- Execute `qa.yml` on a real runner; record verdicts for chromium, Firefox, WebKit (ADR-0001's
-  condition now satisfied).
-- Prove A0/A1-only uploads on the runner.
+Open decisions 1, 2 and 4 are resolved (ADR-0022). `qa.yml` has **executed on a real runner**
+(`35365221584` at commit `7e82ebd`, job "verify and run the suite", GitHub-hosted `ubuntu-latest`,
+**SUCCESS**): verdicts for chromium, Firefox and WebKit are recorded, the policy gate passed, and the
+full suite is green. The green run's single downloaded artifact (`qa-run-metadata` →
+`run-manifest.json`, `env/browser-launch-report.json`, `results/results.json`) proves A0/A1-only
+uploads with no failure evidence and no A3. See `documentation/phase-status.md` for the full record.
 
-**Checkpoint:** three-browser green on the runner, history evidence present from unattended runs, no
-secrets and no A3 in uploads.
+**Checkpoint:** three-browser green on the runner — **met** (run `35365221584`); no secrets and no A3
+in uploads — **met** (exactly one metadata artifact on the green run). "History evidence present from
+unattended runs" is not asserted here: only one run is recorded and it was operated, not
+scheduled (AC itself is deferred by ADR-0021).
+
+**Close-out preparation (this step, documentation only):** stale/contradictory documentation is made
+current and the final local verification runs against the cleaned tree. The **candidate freeze
+commit** is the revision containing the documentation cleanup once local verification is green; it
+must then receive a successful GitHub Actions run, and **that commit/run becomes the frozen Phase 4
+baseline**, which the later close-out record documents in `documentation/phase-status.md`. This is
+not circular: the candidate is named first, the run executes against it, and only then is the
+committed baseline recorded.
 
 ### Close-out
 
 - Audit every row of this matrix: status must be ✅ or ⚪-by-ADR; no P0/P1 row may be red.
 - Tick the definition-of-done checklist (§9).
-- Update `documentation/phase-status.md` and record the close-out.
+- Update `documentation/phase-status.md` and record the close-out, documenting the frozen Phase 4
+  baseline (candidate freeze commit + its successful GitHub Actions run).
 
 **Endpoint (stated):** **the day all of §1 holds and every checkbox in §9 is ticked.** After that,
 the Lab is complete as a standalone QA product; changes are product-driven maintenance, not roadmap.
@@ -1302,19 +1334,27 @@ The QA Lab is complete when **every** checkbox holds — and every item is a sta
 requirement. Nothing in this checklist names an external application.
 
 **As of Phase 3 certification (2026-09-19), items 3, 4, 6, 7, 8, 9 and 10 are satisfied by the
-recorded green `npm run ci` (phase-status.md). The remaining items are runner-scoped (1, 2, 5), an
-operator bring-up review (11), and the close-out itself (12) — all Phase 4/close-out scope.**
+recorded green `npm run ci` (phase-status.md). The Phase 4 first-run record (2026-09-19, run
+`35365221584`, SUCCESS) now also satisfies the runner-scoped items 1, 2 and 5 — with item 5's
+fail-closed *failure modes* still proven locally on the identical gate code. Remaining: the operator
+bring-up review (11) and the close-out itself (12), which is not started. Item 12's close-out record
+will document the frozen Phase 4 baseline — the candidate freeze commit once it receives its own
+successful GitHub Actions run — so certification never requires the final HEAD to carry a
+pre-recorded run id.**
 
-- [ ] `npm run ci` (typecheck, verify, dependency audit, browser verdicts, policy gate, full suite)
-      passes **on a real runner**.
-- [ ] launch verdicts recorded on the CI host for chromium, Firefox **and** WebKit; matrix coherence
-      invariant green on the runner.
+- [x] `npm run ci` (typecheck, verify, dependency audit, browser verdicts, policy gate, full suite)
+      passes **on a real runner** — run `35365221584`, job "verify and run the suite", GitHub-hosted
+      `ubuntu-latest`, SUCCESS.
+- [x] launch verdicts recorded on the CI host for chromium, Firefox **and** WebKit; matrix coherence
+      invariant green on the runner — `probe:browsers` and the policy gate green on run `35365221584`;
+      verdicts in the downloaded `env/browser-launch-report.json`.
 - [x] all seven locally-enabled Chromium viewport profiles pass the RESP-001 injected-viewport
       assertion; `qa:all` stays bounded (no per-viewport spec duplication).
 - [x] a fully green suite ran against the Lab's own harness and its plan coverage reconciled with
       execution (no completeness or coverage gap); the run is recorded with evidence per policy.
-- [ ] the static gate is proven on the runner with secret-history scanning (verify check #14) and a
-      dependency audit at the stated severity, both fail-closed.
+- [x] the static gate is proven on the runner with secret-history scanning (verify check #14) and a
+      dependency audit at the stated severity, both fail-closed — `ci:static` green on run
+      `35365221584`; the fail-closed failure modes remain proven locally on the identical gate code.
 - [x] history store single-writer + append-only verified (INFRA-014); a backup/restore drill
       succeeded (OPS-002).
 - [x] trend report (`--baseline`, `--since`) and defect export (OPS-003) exercised in a recorded run;
@@ -1367,4 +1407,4 @@ target-dependent; those are ⚪ by ADR, never a future integration.
 - Reporting/analytics: `reporting/*`, `scripts/{catalog-report,history-report,latest-report}.ts`.
 - Dashboard/i18n/operator: `dashboard/*`, `documentation/operator-guide.md`.
 - CI/CD: `.github/workflows/qa.yml`, `documentation/ci.md`.
-- Governance: `documentation/*`, ADR-0001..0021, open decisions 1–6.
+- Governance: `documentation/*`, ADR-0001..0022, open decisions 1–6.

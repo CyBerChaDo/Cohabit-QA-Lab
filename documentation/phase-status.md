@@ -347,21 +347,86 @@ deleting" rule; genuinely dead code (`parseTestId`, `AUTH_DOC_PATH`, `describePr
 
 ---
 
-## Next: Phase 4 — CI/CD activation (ready to begin)
+## Phase 4 — CI/CD activation · IN PROGRESS
 
-Phase 3 is **certified** (2026-09-19; see the record above): the standalone suite is green on this
-host (**98/98**, 0 policy violations), every P0/P1 framework row in the capability matrix is ✅ or
-⚪-by-ADR, and the Phase 3 evidence (history, trend, defect export, backup/restore drill, dashboard)
-is recorded. The QA Lab remains a standalone product; Cohabit integration is permanently out of
-scope, and capabilities that would require a real external system-under-test stay deferred by
-ADR-0021.
+**Goal:** execute `qa.yml` on a real runner, record launch verdicts for chromium, Firefox and WebKit
+(ADR-0001), and prove A0/A1-only uploads — standalone infrastructure, with no external application.
 
-Phase 4 may begin now. It is standalone infrastructure:
+### Step 7 — first verified real GitHub Actions run · COMPLETE
 
-1. **Phase 4 — CI/CD activation:** resolve open decisions 1, 2, 4 (artifact retention, repository
-   visibility, CI provider); execute `qa.yml` on a real runner and record launch verdicts for
-   chromium, Firefox and WebKit (ADR-0001); prove A0/A1-only uploads.
-2. **Close-out:** tick the remaining runner-scoped items of the definition-of-done checklist in the
-   capability matrix (§9) and record the close-out here.
+The first real run is recorded — the verification step that `documentation/ci.md` explicitly reserved
+until a runner existed.
+
+| Fact | Value |
+|---|---|
+| Run | GitHub Actions run **`35365221584`** |
+| Commit | `7e82ebd` |
+| Workflow | `.github/workflows/qa.yml` |
+| Job | "verify and run the suite" |
+| Runner | GitHub-hosted **`ubuntu-latest`** (real CI execution host) |
+| Job result | **SUCCESS** |
+| Browser launch verification | **passed on the CI runner** — every browser the CI host enables starts there; ADR-0001's launch-verdict condition now has a real recorded verdict |
+| Full QA suite | **passed** on the runner |
+| Uploaded artifacts | exactly **one**: `qa-run-metadata` |
+| Downloaded artifact, verified content | `run-manifest.json`, `env/browser-launch-report.json`, `results/results.json` |
+| Failure-evidence artifact | **not produced** on the green run |
+| A0/A1 green-run confinement | **proven by the artifact evidence** — metadata only; no A2 failure evidence, no A3 |
+
+The GitHub Actions UI reported **one non-blocking Node.js 20 deprecation warning and one
+`ubuntu-latest` migration notice** on this run; neither caused a failure.
+
+### Exit criteria status
+
+| Criterion | Status |
+|---|---|
+| `qa.yml` executes on a real runner | **verified** — run `35365221584`, job result SUCCESS |
+| Launch verdicts recorded for chromium, Firefox and WebKit on the CI host (ADR-0001) | **verified** — `probe:browsers` green on the runner; verdicts recorded in `env/browser-launch-report.json` inside the downloaded artifact |
+| Full suite green on the runner | **verified** |
+| A0/A1-only uploads proven | **verified** — exactly one artifact (`qa-run-metadata`) holding the three expected metadata files; no `qa-failure-evidence` |
+| Open decisions 1, 2, 4 (retention, visibility, provider) | **resolved** — ADR-0022 |
+
+### Deliberately not done (this step)
+
+No application or test implementation changed, the workflow was not modified, no dependencies were
+added, caching was not started, final close-out was not begun, external-app integration was not
+reintroduced, and no broad audit was performed. The Phase 3 local certification (98/98, 0 policy
+violations) is unchanged; its counts still describe the local host.
+
+### Close-out preparation (this step) — documentation only
+
+The remaining Phase 4 work is documentation-only. This step:
+
+1. **Made stale and contradictory documentation current** — `documentation/operator-guide.md`,
+   `documentation/qa-lab-capability-matrix.md`, `documentation/decisions.md` and the README status
+   row/count were corrected. No code, test, configuration, `package.json` or workflow file changed;
+   the QA Lab stays fully standalone and no external application is involved.
+2. **Defines the frozen baseline without a circular requirement.** The **candidate freeze commit**
+   is the revision containing this documentation cleanup once the final local verification below is
+   green. That candidate commit must then receive a **successful GitHub Actions run**; the pair of
+   that commit and its run becomes the **frozen Phase 4 baseline**. The close-out record (Step 9) is
+   written only afterwards and documents that baseline — it does not require the final HEAD to
+   already contain a recorded run id.
+3. **Leaves the DoD open where evidence does not exist.** Items 11 (operator bring-up) and 12
+   (close-out record and a fully ticked checklist) of §9 remain unchecked — no evidence has been
+   produced for them yet, and they must not be marked satisfied until it exists.
+
+### Final verification commands (operator, on the cleaned tree)
+
+```bash
+npm ci
+npm run ci:static       # typecheck + verify + audit:deps
+npm run probe:browsers  # local chromium verdict; Firefox/WebKit are runner-verified
+npm run preflight
+npm run qa:all
+```
+
+Once these are green the operator names the candidate freeze commit; a subsequent successful GitHub
+Actions run against it fixes that commit/run as the frozen Phase 4 baseline.
+
+### Step 9 — close-out record (not started)
+
+The close-out record will be added to this document only after the baseline commit has received its
+successful run. It will record the frozen baseline (commit + run id), the operator bring-up evidence
+(DoD 11) and the fully ticked definition-of-done checklist (DoD 12).
 
 Nothing in this roadmap names an external application.

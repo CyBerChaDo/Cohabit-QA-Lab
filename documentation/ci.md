@@ -2,10 +2,13 @@
 
 ## Status
 
-The pipeline is defined and every step runs locally via `npm run ci`. **It has not yet executed on a
-runner**: this repository has no remote configured, so no GitHub Actions run exists. The first CI run
-is therefore itself a verification step — treat it as unproven until it is green. See
-"Unverified claims" below for exactly what is and is not established.
+The pipeline is defined and every step runs locally via `npm run ci`. **It has now executed on a real
+GitHub Actions runner** — run `35365221584` at commit `7e82ebd`, workflow
+`.github/workflows/qa.yml`, job "verify and run the suite", on a GitHub-hosted `ubuntu-latest`
+runner. The job ended **SUCCESS**: browser launch verification passed, the policy gate passed, and
+the full suite passed, with exactly one artifact (`qa-run-metadata`) uploaded and no failure evidence.
+The complete record is in "Verification record" below; what is and is not established is stated
+there.
 
 ## The pipeline
 
@@ -101,23 +104,47 @@ whichever occurs first. The repository is **private** (ADR-0022), so downloaded 
 only to the operator and collaborators; A3-secret evidence (storageState, traces, HAR, video) is
 never uploaded regardless of visibility.
 
-## Unverified claims
+## Verification record (first real run)
 
-Stated plainly, because a CI file that has never run is a design, not a result:
+The first real GitHub Actions run is recorded. Reported result: **SUCCESS**.
 
-- **Not verified:** that the workflow executes successfully on `ubuntu-latest`; that
-  `playwright install --with-deps` provides everything WebKit needs on that image; that all three
-  browsers start there.
-- **Verified locally:** every command the workflow invokes, that `npm run ci` fails fast on a broken
-  catalog, that the policy gate refuses an unrunnable browser, and that the suite passes on the
-  chromium project.
+| Fact | Value |
+|---|---|
+| Commit | `7e82ebd` |
+| Run | GitHub Actions run `35365221584` |
+| Workflow | `.github/workflows/qa.yml` |
+| Job | "verify and run the suite" |
+| Runner | GitHub-hosted **`ubuntu-latest`** (real CI execution host) |
+| Result | **SUCCESS** — all steps green: browser launch verification, policy gate, full suite |
+| Uploaded artifacts | exactly **one**: `qa-run-metadata` |
+| Artifact contents (downloaded and verified) | `run-manifest.json`, `env/browser-launch-report.json`, `results/results.json` |
+| Failure-evidence artifact | **none** — `qa-failure-evidence` was not produced on the green run |
+
+The green run's single artifact confirms the intended **A0/A1 green-run confinement**: metadata
+evidence (run manifest, environment + browser verdicts, JSON results) is uploaded, and no A2 failure
+evidence and no A3 content (storageState, traces, video, HAR) is present on the upload path.
+
+The GitHub Actions UI showed **one non-blocking Node.js 20 deprecation warning and one
+`ubuntu-latest` migration notice** on this run; **neither caused a failure**.
+
+What is and is not established:
+
+- **Verified on the real runner:** the workflow executes successfully on `ubuntu-latest`;
+  `playwright install --with-deps` provides what the browsers need on that image; all three enabled
+  browsers (chromium, Firefox, WebKit) start there (verdict recorded in
+  `env/browser-launch-report.json`); the full suite is green there.
+- **Verified locally, not on the runner:** that `npm run ci` fails fast on a broken catalog, that
+  the policy gate refuses an unrunnable browser, that the suite passes on the chromium project, and
+  the *failure* modes of the fail-closed gates. The runner executed the **same gate code** and it
+  was green; the failure-mode proofs themselves were not re-exercised on the runner.
 - **Rollback if a browser fails in CI:** remove that project name from
   `ENABLED_PROJECT_NAMES_BY_HOST.ci` in `configuration/projects.ts`; the matrix, the banner and the
   guards update themselves. The failure message names the missing packages.
 
 ## Suggested next step after the first green run
 
-Cache the Playwright browser download (`~/.cache/ms-playwright`, keyed on the Playwright version) to
-cut several minutes of download per run. It was not added now because the pipeline has not yet run and
-optimising an unmeasured pipeline is guesswork — the same reason `workers` and timeouts are still at
-their defaults.
+Now that the first real run is green and measured, the natural next step is to cache the Playwright
+browser download (`~/.cache/ms-playwright`, keyed on the Playwright version) to cut several minutes
+of download per run. It has deliberately **not** been started yet: this step only recorded the first
+verified run and did not change the workflow. `workers` and timeouts are likewise still at their
+defaults.

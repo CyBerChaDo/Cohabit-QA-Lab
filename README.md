@@ -17,7 +17,7 @@ interactions, with API-level and security verification where appropriate.
 | 0 — Feasibility | **complete.** Chromium runs on the development machine; environment verdict recorded |
 | 1 — Test infrastructure | **complete.** 5 catalog entries, three consecutive green runs, no flakes |
 | 1.5 — Provable detection | **complete.** 11 automated checks: deliberate defect detection, diagnostics/dataset fixtures, run-manifest contract, a11y/response foundations, console-error capture |
-| CI | **defined and locally verified.** Firefox and WebKit are enabled on the CI host |
+| CI | **verified on a real GitHub Actions runner** — run 35365221584 (commit 7e82ebd), SUCCESS; chromium, Firefox and WebKit verdicts recorded on the runner |
 | 2 — Cohabit basics | **foundation complete** (exit criteria met, verified 2026-09-15 — see `documentation/phase-status.md`). No-fake-auth contract, auth-reuse opt-in gate and a placeholder-only production health suite are built and hardened (23 automated checks total); the real connection stays blocked on a base URL, the sign-in flow and the role model |
 | 2 — hardening | **implemented and verified.** Catalog `environments` is enforced by eligibility, the artifact-tracking guard and the host allowlist fail closed for non-local environments, run-seed and plan-exclusion accounting were hardened (INFRA-010 pins eligibility; HEALTH-003 pins the allowlist); persistent history has one writer and a static isolation guard (INFRA-014 pins the boundary); the production health checks are proven in both directions (INFRA-015 pins the negative control, and every branch documented in `documentation/health-readiness.md` — non-200, cross-origin and confusable-origin, no-response, two headings, silent capture — is exercised by a harness control), and evidence retention follows the artifact policy (INFRA-016 pins it); gate green — smoke 48/48, production dry-run 4/4 (only HEALTH-001..003 are production-eligible; SEC-001 is scoped out until its baseline is calibrated against a real target), 0 policy violations |
 
@@ -29,7 +29,7 @@ evidence, and `documentation/environment-findings.md` for the measured environme
 ```bash
 npm ci
 npx playwright install --with-deps      # browsers plus system libraries
-npm run qa:smoke                        # the smoke suite (23 automated checks, chromium, no configuration needed)
+npm run qa:smoke                        # the smoke suite (26 automated checks, chromium, no configuration needed)
 ```
 
 Local runs need **no secrets and no Cohabit URL**: the smoke suite targets this repository's own
