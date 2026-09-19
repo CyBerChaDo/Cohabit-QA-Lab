@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "runId": "20260919195955599-5308",
+  "commit": "b9247393387b4f83cbd0e38f017d3107c8cc8c25",
+  "recordedAt": "2026-09-19T16:52:30.257Z",
+  "source": {
+    "manifest": "artifacts/run-manifest.json",
+    "browserReport": "artifacts/env/browser-launch-report.json"
+  },
+  "run": {
+    "startedAt": "2026-09-19T19:59:56.980Z",
+    "durationMs": 71499,
+    "expectedTests": 104,
+    "status": "failed"
+  },
+  "target": {
+    "environment": "local",
+    "baseUrlHost": "127.0.0.1:4173"
+  },
+  "browsers": [
+    {
+      "browser": "chromium",
+      "verdict": "runs",
+      "launchMs": 838,
+      "pageRenderMs": 115,
+      "rendered": true
+    },
+    {
+      "browser": "firefox",
+      "verdict": "fails",
+      "rendered": false
+    },
+    {
+      "browser": "webkit",
+      "verdict": "fails",
+      "rendered": false
+    }
+  ],
+  "suite": {
+    "total": 103,
+    "passed": 98,
+    "failed": 5,
+    "timedOut": 0,
+    "skipped": 0,
+    "interrupted": 0,
+    "flaky": 0
+  },
+  "setup": {
+    "projects": [
+      "auth-setup"
+    ],
+    "authReuseVariants": [
+      "chromium-desktop-authenticated"
+    ],
+    "totals": {
+      "total": 1,
+      "passed": 1,
+      "failed": 0
+    }
+  },
+  "catalogSnapshot": {
+    "catalogTotal": 40,
+    "automatedTotal": 31,
+    "nonRetiredTotal": 40,
+    "nonAutomated": 9
+  },
+  "risk": {
+    "readOnly": 31,
+    "mutating": 0,
+    "destructive": 0
+  },
+  "policyViolations": [
+    {
+      "catalogId": null,
+      "title": "schema pin: the store index carries schemaVersion 1",
+      "summary": "PolicyViolationError: test \"schema pin: the store index carries schemaVersion 1\" (/root/cohabit-qa-lab/tests/smoke/METRICS-001.spec.ts) declares no catalog ID tag. Add the catalog ID as a tag, e.g. test(\"…\", { tag: \"@INFRA-001\" }, …)."
+    },
+    {
+      "catalogId": null,
+      "title": "append-only: recording a run appends an immutable record keyed by the run id",
+      "summary": "PolicyViolationError: test \"append-only: recording a run appends an immutable record keyed by the run id\" (/root/cohabit-qa-lab/tests/smoke/METRICS-001.spec.ts) declares no catalog ID tag. Add the catalog ID as a tag, e.g. test(\"…\", { tag: \"@INFRA-001\" }, …)."
+    },
+    {
+      "catalogId": null,
+      "title": "immutability: a duplicate run id is refused rather than overwritten",
+      "summary": "PolicyViolationError: test \"immutability: a duplicate run id is refused rather than overwritten\" (/root/cohabit-qa-lab/tests/smoke/METRICS-001.spec.ts) declares no catalog ID tag. Add the catalog ID as a tag, e.g. test(\"…\", { tag: \"@INFRA-001\" }, …)."
+    },
+    {
+      "catalogId": null,
+      "title": "index/record consistency: the index references only existing records",
+      "summary": "PolicyViolationError: test \"index/record consistency: the index references only existing records\" (/root/cohabit-qa-lab/tests/smoke/METRICS-001.spec.ts) declares no catalog ID tag. Add the catalog ID as a tag, e.g. test(\"…\", { tag: \"@INFRA-001\" }, …)."
+    },
+    {
+      "catalogId": null,
+      "title": "catalog binding: METRICS-001 is present in the catalog and bound to its spec",
+      "summary": "PolicyViolationError: test \"catalog binding: METRICS-001 is present in the catalog and bound to its spec\" (/root/cohabit-qa-lab/tests/smoke/METRICS-001.spec.ts) declares no catalog ID tag. Add the catalog ID as a tag, e.g. test(\"…\", { tag: \"@INFRA-001\" }, …)."
+    }
+  ]
+}

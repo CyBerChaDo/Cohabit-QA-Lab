@@ -865,6 +865,43 @@ as a standalone product. Nothing in the roadmap depends on an external system-un
 
 ---
 
+## ADR-0024 — Metrics store + alerting hooks (capability Z)
+
+- **Status:** Accepted — in-progress (runtime verification against a live CI artifact pending)
+- **Date:** 2026-09-19
+- **Supersedes:** nothing; complements ADR-0023
+- **Enforced by:** `documentation/phase-status.md` (Phase 5 section), `documentation/qa-lab-capability-matrix.md` (§8 note), `scripts/verify-catalog.ts` (metrics-store check), `tests/smoke/METRICS-001.spec.ts`.
+
+### Context
+
+Phase 4 is complete and its baseline is frozen (commit `5a5451a`, run `35372685579`, SUCCESS). The Lab now runs green on a real GitHub Actions runner and produces a run manifest, browser launch verdicts, and JSON results every run. That evidence is currently ephemeral: it is uploaded as an artifact and then left unexamined, so trends, regressions, and flaky patterns are visible only by re-reading each run manually.
+
+### Decision
+
+1. **Add a local, self-hosted metrics store.** The store lives in `reporting/metrics/` as committed JSON (`metrics-store.json` + one immutable `records/<run-id>.json` per run). Each record is schema-pinned (schemaVersion 1), append-only, and keyed by run id; duplicate run ids are refused and index/record consistency is validated. No external telemetry provider is involved.
+2. **Record each verified run from verifiable artifacts only.** `npm run metrics:record` reads `artifacts/run-manifest.json` and `artifacts/env/browser-launch-report.json` and builds the record through `buildMetricsRecord` (`reporting/metrics.ts`). Every value is sourced from on-disk evidence; nothing is fabricated.
+3. **Add provider-agnostic alerting hooks.** `npm run metrics:alerts` reads the store and a registered rules file (`reporting/metrics/rules.json`), evaluates each rule against the latest record, and writes alert artifacts to `reporting/metrics/alerts/`. Delivery stays local-only by default (ADR-0024); an external delivery hook is a ⚪-by-ADR opt-in, never the default, and never a definition-of-done item.
+4. **Smoke-pin and verifier-pin the contract.** `METRICS-001` pins the store contract (schema pin, immutability, index/record consistency) and is catalog-bound; `scripts/verify-catalog.ts` validates the on-disk store whenever it exists (warn-and-skip when unseeded, fail-closed on corruption).
+5. **Must not gate the already-complete Phase 4 baseline.** The metrics store is additive enrichment (ADR-0023 item 2, ⚪-by-ADR). `npm run ci:metrics` is a separate, on-demand command — it is not part of `npm run ci` and does not reopen or alter the frozen Phase 4 baseline.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| External telemetry provider (Datadog, Prometheus, etc.) | Violates the standalone, no-provider constraint; requires a network destination and credentials. |
+| Unscheduled/automatic metric collection | Scheduling is deferred (ADR-0023, "Do not implement scheduling yet"); collection is on-demand via npm script. |
+| Failure clustering / flake analytics / SLOs / trend rollback (AF/AG/AH/AI) | These are ordered later in ADR-0023; Z is the foundation and does not depend on them. |
+| Gating the pipeline on alert evaluation | Would reopen the Phase 4 baseline; alerting records by default, with an opt-in `METRICS_ALERT_FAIL_ON_CRITICAL=1` for operators who want gating in their own pipeline. |
+
+### Consequences
+
+- `documentation/phase-status.md` marks item 2 (Z) as **in-progress**; `documentation/ci.md` records the metrics evidence.
+- The metrics store is seeded with the canonical frozen Phase 4 run skeleton (run `35372685579`, commit `5a5451a`, CI status `passed`). Fields not locally verifiable (`recordedAt`, per-browser launch timings, per-run `durationMs`, `catalogSnapshot`, `risk`) are optional and populated from the real CI artifact when `metrics:record` is run against that artifact — nothing is fabricated. Runtime verification against a live CI artifact is still required.
+- New npm scripts: `metrics:record`, `metrics:alerts`, `ci:metrics`. New catalog entry `METRICS-001` + smoke spec.
+- The Phase 4 frozen baseline is unchanged: commit `5a5451a`, run `35372685579`, SUCCESS.
+
+---
+
 ## ADR-0003 — The auth adapter never fabricates a session
 
 - **Status:** Accepted

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "runId": "35372685579",
+  "commit": "5a5451a",
+  "source": {
+    "manifest": "artifacts/run-manifest.json",
+    "browserReport": "artifacts/env/browser-launch-report.json"
+  },
+  "run": {
+    "status": "passed",
+    "expectedTests": 99
+  },
+  "target": {
+    "environment": "local",
+    "baseUrlHost": "127.0.0.1:4173"
+  },
+  "browsers": [
+    { "browser": "chromium", "verdict": "runs" },
+    { "browser": "firefox", "verdict": "runs" },
+    { "browser": "webkit", "verdict": "runs" }
+  ],
+  "suite": {
+    "total": 98,
+    "passed": 98,
+    "failed": 0,
+    "timedOut": 0,
+    "skipped": 0,
+    "interrupted": 0,
+    "flaky": 0,
+    "expectedTests": 99
+  },
+  "setup": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0
+  },
+  "policyViolations": []
+}

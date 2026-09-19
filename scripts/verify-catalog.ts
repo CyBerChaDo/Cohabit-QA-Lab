@@ -31,7 +31,7 @@
  */
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { posix } from 'node:path';
+import { posix, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { TEST_CATALOG } from '../test-cases/index.ts';
 import { RETIRED_TEST_IDS } from '../test-cases/retired-ids.ts';
@@ -44,6 +44,7 @@ import {
   findHistoryWriteIsolationViolations,
   type HistoryWriteSource,
 } from '../reporting/history-boundary.ts';
+import { MetricsStore } from '../reporting/metrics.ts';
 
 const TESTS_DIR = 'tests';
 
@@ -474,6 +475,27 @@ function main(): number {
   const isolationViolations = findHistoryWriteIsolationViolations(discoverHistoryWriteSources());
   for (const violation of isolationViolations) {
     failures.push(`history-write isolation violated — ${violation}`);
+  }
+
+  // Metrics store check (pinned by METRICS-001): schema, index/record consistency,
+  // immutability. If the store is not yet seeded (fresh checkout) the check warns
+  // and skips rather than failing; once seeded any corruption is fail-closed.
+  const metricsDir = join(process.cwd(), 'reporting', 'metrics');
+  const metricsStorePath = join(metricsDir, 'metrics-store.json');
+  if (existsSync(metricsStorePath)) {
+    const metricsStore = new MetricsStore(metricsDir);
+    const metricsFailures = metricsStore.validateStore();
+    for (const f of metricsFailures) failures.push(`metrics store: ${f}`);
+    // Immutability: no duplicate run ids across records.
+    const index = metricsStore.loadIndex();
+    const ids = index.records.map((f) => f.replace(/\.json$/, ''));
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (seen.has(id)) failures.push(`metrics store: duplicate run id ${id}`);
+      seen.add(id);
+    }
+  } else {
+    warnings.push('metrics store not yet seeded (metrics:record has not run); skipping metrics-store check');
   }
 
   const automated = TEST_CATALOG.filter(isAutomated).length;

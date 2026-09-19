@@ -33,6 +33,7 @@ export const DOMAINS: readonly DomainDefinition[] = [
   { code: 'NETW', title: 'Network resilience', intent: 'Network behaviour under conditioned and degraded links, including the QA Lab\u2019s own conditioning harness.' },
   { code: 'OPS', title: 'Operations', intent: 'Run, trend, evidence-export and recovery operations of the QA Lab itself.' },
   { code: 'VISUAL', title: 'Visual regression', intent: 'Pixel-level layout stability across pages and viewports.' },
+  { code: 'METRICS', title: 'Metrics and alerting', intent: 'Run telemetry, the metrics store, and alerting hooks of the QA Lab itself.' },
 ];
 
 export const DOMAIN_CODES: readonly string[] = DOMAINS.map((domain) => domain.code);

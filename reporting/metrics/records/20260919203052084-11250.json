@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "runId": "20260919203052084-11250",
+  "commit": "b9247393387b4f83cbd0e38f017d3107c8cc8c25",
+  "recordedAt": "2026-09-19T16:52:30.257Z",
+  "source": {
+    "manifest": "artifacts/run-manifest.json",
+    "browserReport": "artifacts/env/browser-launch-report.json"
+  },
+  "run": {
+    "startedAt": "2026-09-19T20:30:53.356Z",
+    "durationMs": 64459,
+    "expectedTests": 104,
+    "status": "passed"
+  },
+  "target": {
+    "environment": "local",
+    "baseUrlHost": "127.0.0.1:4173"
+  },
+  "browsers": [
+    {
+      "browser": "chromium",
+      "verdict": "runs",
+      "launchMs": 838,
+      "pageRenderMs": 115,
+      "rendered": true
+    },
+    {
+      "browser": "firefox",
+      "verdict": "fails",
+      "rendered": false
+    },
+    {
+      "browser": "webkit",
+      "verdict": "fails",
+      "rendered": false
+    }
+  ],
+  "suite": {
+    "total": 103,
+    "passed": 103,
+    "failed": 0,
+    "timedOut": 0,
+    "skipped": 0,
+    "interrupted": 0,
+    "flaky": 0
+  },
+  "setup": {
+    "projects": [
+      "auth-setup"
+    ],
+    "authReuseVariants": [
+      "chromium-desktop-authenticated"
+    ],
+    "totals": {
+      "total": 1,
+      "passed": 1,
+      "failed": 0
+    }
+  },
+  "catalogSnapshot": {
+    "catalogTotal": 40,
+    "automatedTotal": 31,
+    "nonRetiredTotal": 40,
+    "nonAutomated": 9
+  },
+  "risk": {
+    "readOnly": 31,
+    "mutating": 0,
+    "destructive": 0
+  },
+  "policyViolations": []
+}

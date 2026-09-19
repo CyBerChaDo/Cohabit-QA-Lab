@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "METRICS-ALERT-001",
+      "field": "suite.failed",
+      "op": ">",
+      "threshold": 0,
+      "severity": "critical",
+      "action": "record",
+      "description": "Any run with test failures is flagged."
+    },
+    {
+      "id": "METRICS-ALERT-002",
+      "field": "suite.timedOut",
+      "op": ">",
+      "threshold": 0,
+      "severity": "critical",
+      "action": "record",
+      "description": "Any run with timed-out tests is flagged."
+    },
+    {
+      "id": "METRICS-ALERT-003",
+      "field": "suite.passed",
+      "op": "<",
+      "threshold": 1,
+      "severity": "critical",
+      "action": "record",
+      "description": "Any run with zero passing tests is flagged."
+    }
+  ]
+}

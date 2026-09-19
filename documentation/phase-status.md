@@ -460,8 +460,8 @@ See `documentation/decisions.md` **ADR-0023** for the recorded decision.
 
 | Order | Item | Standalone? | Notes |
 |---|---|---|---|
-| 1 | CI browser-download caching | yes | `~/.cache/ms-playwright`, version-keyed; `probe:browsers` still fails-closed |
-| 2 | Metrics store + alerting hooks (Z) | yes | self-hosted, no provider |
+| 1 | CI browser-download caching | yes | `~/.cache/ms-playwright`, version-keyed; `probe:browsers` still fails-closed — **implemented (BUILD 1)** |
+| 2 | Metrics store + alerting hooks (Z) | yes | self-hosted, no provider — **in-progress (BUILD 2)**; canonical frozen-run seed recorded; `METRICS-001` smoke-pinned; runtime verification pending |
 | 3 | Failure clustering / trending (AF) | yes | operates on existing run history |
 | 4 | Flake-rate analytics + quarantine (AG) | yes | uses existing `flaky` marking |
 | 5 | SLO / defect-density analytics (AH) | yes | depends on AF/AG data |
@@ -480,3 +480,7 @@ See `documentation/decisions.md` **ADR-0023** for the recorded decision.
 The Phase 5 baseline is the candidate freeze commit that receives a successful GitHub
 Actions run; only that commit/run becomes the frozen baseline and is recorded here.
 Certification never requires the final HEAD to carry a pre-recorded run id.
+
+### Close-out evidence (BUILD 2 — metrics store + alerting hooks, Z)
+
+Item 2 is implemented and smoke-pinned (`METRICS-001`) but **not yet complete** — runtime verification against a live CI artifact is still required. The metrics store (`reporting/metrics/`) is seeded with the canonical frozen Phase 4 run as a skeleton: run `35372685579`, commit `5a5451a`, CI status `passed` (SUCCESS), 98 passed / 0 failed, all three browsers launching on the runner (per the close-out). Only values proven by preserved evidence are included; fields that are not locally verifiable (`recordedAt`, per-browser launch timings, per-run `durationMs`, `catalogSnapshot`, `risk`) are left empty so they can be populated from the real CI artifact when `npm run metrics:record` is run against that artifact — nothing is fabricated. The alerting hook interface (`reporting/metrics/rules.json`, `scripts/eval-alerts.ts`) is provider-agnostic and local-only by default; `METRICS_ALERT_FAIL_ON_CRITICAL=1` is opt-in. No scheduling, no external provider, no AF/AG/AH/AI work. The Phase 4 frozen baseline is unchanged.

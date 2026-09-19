@@ -150,3 +150,24 @@ restored browsers and re-downloads anything it cannot use, and the `probe:browse
 step still runs after install and fails-closed if an enabled browser cannot start —
 so caching cannot silently mask a missing browser. `workers` and timeouts are likewise
 still at their defaults.
+
+## Metrics store + alerting hooks (capability Z)
+
+Each verified run is recorded immutably in a local, self-hosted metrics store
+(`reporting/metrics/`), keyed by run id. The store is schema-pinned (schemaVersion 1),
+append-only, and index-consistent; duplicate run ids are refused and corruption fails
+closed. `npm run metrics:record` builds each record from the on-disk run manifest and
+browser launch report (`artifacts/run-manifest.json`, `artifacts/env/browser-launch-report.json`) — every value is sourced from preserved evidence; fields that are not locally verifiable are left empty so they can be populated from the real CI artifact later — nothing is fabricated.
+`npm run metrics:alerts` evaluates registered rules (`reporting/metrics/rules.json`)
+against the latest record and writes alert artifacts to `reporting/metrics/alerts/`.
+Alerting is provider-agnostic and local-only by default; `METRICS_ALERT_FAIL_ON_CRITICAL=1`
+is opt-in for operators who want gating in their own pipeline. `npm run ci:metrics`
+composes record and evaluate. The metrics store is separate from `npm run ci` and does
+not gate the already-complete Phase 4 baseline.
+
+The capability is smoke-pinned by `METRICS-001` (`tests/smoke/METRICS-001.spec.ts`),
+which asserts the schema pin, append-only immutability, index/record consistency, and
+the catalog binding. The store is seeded with the canonical frozen Phase 4 run skeleton
+(run `35372685579`, commit `5a5451a`, CI status `passed`, 98 passed / 0 failed, all three
+browsers launching on the runner). Runtime verification against a live CI artifact is
+still required before this capability is considered complete.

@@ -1221,7 +1221,7 @@ Remaining: close-out preparation (this step) — documentation cleanup plus the 
 verification — after which the **candidate freeze commit** must receive a successful GitHub Actions
 run and only then becomes the frozen Phase 4 baseline. Close-out itself is **not started**.
 
-There is no Phase 5 roadmap phase: nothing in this product's roadmap depends on an external system under test. An optional standalone enrichment phase (ADR-0023) may be recorded without reopening that deferral.
+There is no Phase 5 roadmap phase: nothing in this product's roadmap depends on an external system under test. An optional standalone enrichment phase (ADR-0023) may be recorded without reopening that deferral; capabilities Z (metrics store + alerting hooks), AF, AG, AH, and AI are implemented as post-completion enrichment and never form part of the Phase 4 definition-of-done.
 
 **Explicitly out of scope — deferred, not planned:** all T ⚪ rows in §3 (real application journeys,
 APIs, headers, billing, messaging, load, monitored schedules, uploads, localisation, offline sync).
@@ -1413,4 +1413,5 @@ target-dependent; those are ⚪ by ADR, never a future integration.
 - Reporting/analytics: `reporting/*`, `scripts/{catalog-report,history-report,latest-report}.ts`.
 - Dashboard/i18n/operator: `dashboard/*`, `documentation/operator-guide.md`.
 - CI/CD: `.github/workflows/qa.yml`, `documentation/ci.md`.
-- Governance: `documentation/*`, ADR-0001..0023, open decisions 1–6.
+- Governance: `documentation/*`, ADR-0001..0024, open decisions 1–6.
+- Metrics and alerting: `reporting/metrics.ts`, `reporting/metrics/rules.json`, `scripts/record-metrics.ts`, `scripts/eval-alerts.ts`, `tests/smoke/METRICS-001.spec.ts`.
