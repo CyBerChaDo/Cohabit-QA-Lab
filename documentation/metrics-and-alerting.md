@@ -2,7 +2,7 @@
 
 Provider-agnostic, local-first, no scheduling. Values are sourced from preserved evidence; fields that are not locally verifiable are left empty so they can be populated from the real CI artifact later — nothing is fabricated.
 
-**Status: in-progress** — runtime verification against a live CI artifact is still required. The store is seeded with the canonical frozen Phase 4 run skeleton (run `35372685579`, commit `5a5451a`, CI status `passed`).
+**Status: complete** — BUILD 2 verified. Commit `f8c713d`, GitHub Actions run `35392679944` (SUCCESS). All verification commands passed: `npm run ci:static`, `npm run metrics:record`, `npm run metrics:alerts` (no alerts fired on the clean run), `npm run qa:all` (104 passed, 0 failed, 0 timed out, 0 skipped, 0 policy violations), `npm run preflight`, `git diff --check`.
 
 ## The store
 

@@ -169,5 +169,8 @@ The capability is smoke-pinned by `METRICS-001` (`tests/smoke/METRICS-001.spec.t
 which asserts the schema pin, append-only immutability, index/record consistency, and
 the catalog binding. The store is seeded with the canonical frozen Phase 4 run skeleton
 (run `35372685579`, commit `5a5451a`, CI status `passed`, 98 passed / 0 failed, all three
-browsers launching on the runner). Runtime verification against a live CI artifact is
-still required before this capability is considered complete.
+browsers launching on the runner). **BUILD 2 is complete** (commit `f8c713d`, GitHub Actions
+run `35392679944`, SUCCESS): `npm run ci:static`, `npm run metrics:record`,
+`npm run metrics:alerts` (no alerts fired on the clean run), `npm run qa:all`
+(104 passed, 0 failed, 0 timed out, 0 skipped, 0 policy violations), `npm run preflight`,
+and `git diff --check` all passed.

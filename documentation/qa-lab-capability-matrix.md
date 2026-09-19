@@ -121,7 +121,7 @@ work.
 | W | Dependency / supply-chain | ✅ | — | P2 | yes | ADR-0008, ADR-0014, ADR-0016 |
 | X | Secret detection | ✅ | — | P0 | yes | ADR-0005, ADR-0008, ADR-0016 |
 | Y | Config validation | ✅ | — | P0 | yes | ADR-0006 |
-| Z | Observability / telemetry | ✅ | — | P1 | yes | ADR-0010, ADR-0015 |
+| Z | Observability / telemetry | ✅ | — | P1 | yes | ADR-0010, ADR-0015; metrics store + alerting hooks (Z) **COMPLETE — BUILD 2 verified** (commit `f8c713d`, run `35392679944`) |
 | AA | Release gates | ✅ | — | P0 | yes | — |
 | AB | CI/CD | ✅ | — | P0 | yes | pipeline defined & composed (ADR-0019); **runner execution verified** — run 35365221584 green on GitHub-hosted ubuntu-latest |
 | AC | Scheduling | ⚪ | ⚪ | P0 | no | deferred — ADR-0021 |

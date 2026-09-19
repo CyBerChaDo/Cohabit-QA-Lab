@@ -867,7 +867,7 @@ as a standalone product. Nothing in the roadmap depends on an external system-un
 
 ## ADR-0024 — Metrics store + alerting hooks (capability Z)
 
-- **Status:** Accepted — in-progress (runtime verification against a live CI artifact pending)
+- **Status:** Accepted — complete (BUILD 2 verified)
 - **Date:** 2026-09-19
 - **Supersedes:** nothing; complements ADR-0023
 - **Enforced by:** `documentation/phase-status.md` (Phase 5 section), `documentation/qa-lab-capability-matrix.md` (§8 note), `scripts/verify-catalog.ts` (metrics-store check), `tests/smoke/METRICS-001.spec.ts`.
@@ -895,10 +895,11 @@ Phase 4 is complete and its baseline is frozen (commit `5a5451a`, run `353726855
 
 ### Consequences
 
-- `documentation/phase-status.md` marks item 2 (Z) as **in-progress**; `documentation/ci.md` records the metrics evidence.
-- The metrics store is seeded with the canonical frozen Phase 4 run skeleton (run `35372685579`, commit `5a5451a`, CI status `passed`). Fields not locally verifiable (`recordedAt`, per-browser launch timings, per-run `durationMs`, `catalogSnapshot`, `risk`) are optional and populated from the real CI artifact when `metrics:record` is run against that artifact — nothing is fabricated. Runtime verification against a live CI artifact is still required.
+- `documentation/phase-status.md` marks item 2 (Z) as **COMPLETE** (BUILD 2); `documentation/ci.md` records the metrics evidence.
+- BUILD 2 verified: commit `f8c713d`, GitHub Actions run `35392679944` (SUCCESS). `npm run ci:static`, `npm run metrics:record`, `npm run metrics:alerts`, `npm run qa:all`, `npm run preflight`, and `git diff --check` all passed; no alerts fired on the clean run.
+- The metrics store is seeded with the canonical frozen Phase 4 run skeleton (run `35372685579`, commit `5a5451a`, CI status `passed`), and runtime verification against a live CI artifact has been completed on the GitHub Actions runner (run `35392679944`).
 - New npm scripts: `metrics:record`, `metrics:alerts`, `ci:metrics`. New catalog entry `METRICS-001` + smoke spec.
-- The Phase 4 frozen baseline is unchanged: commit `5a5451a`, run `35372685579`, SUCCESS.
+- **BUILD 3 / failure clustering (AF) is not started.** The Phase 4 frozen baseline is unchanged: commit `5a5451a`, run `35372685579`, SUCCESS.
 
 ---
 
