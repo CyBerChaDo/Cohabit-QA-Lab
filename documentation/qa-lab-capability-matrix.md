@@ -130,7 +130,7 @@ work.
 | AF | Failure analysis | ✅ | — | P1 | yes | enrichment (exact-signature clustering) — **BUILD 3 COMPLETE**, verified by commit `d4eff89` / GitHub Actions run `35398793006` |
 | AG | Flake detection | ✅ | — | P1 | yes | analytics/quarantine implemented — BUILD 4 complete and freeze-verified |
 | AH | Quality analytics | ✅ | — | P2 | yes | ADR-0027; BUILD 5 SLO + observed defect-density proxy analytics complete — freeze-verified by GitHub Actions run 35408665229 (job 105803625786) |
-| AI | Baselines / regression compare | ✅ | — | P1 | yes | ADR-0010; ADR-0028; BUILD 6 threshold / rollback-review comparison policy implemented — candidate, freeze verification pending |
+| AI | Baselines / regression compare | ✅ | — | P1 | yes | ADR-0010; ADR-0028; BUILD 6 threshold / rollback-review comparison policy implemented — freeze-verified by GitHub Actions run 35463894172 (job 105952496113) |
 | AJ | Traceability | ✅ | — | P0 | yes | — |
 | AK | Evidence & audit | ✅ | — | P0 | yes | — |
 | AL | Defect handoff | ✅ | — | P2 | yes | ADR-0011 |
@@ -849,7 +849,7 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
   `configuration/artifacts.ts` (retention).
 - **BUILD 6 files:** `reporting/trend-policy.ts`, `scripts/trend-policy-report.ts`,
   `tests/smoke/AI-001.spec.ts`, `test-cases/catalog/ai.ts`; **implementation candidate complete,
-  freeze verification pending** (ADR-0028).
+  freeze-verified by GitHub Actions run 35463894172 (job 105952496113)** (ADR-0028).
 - **Missing work:** none for BUILD 6. Deterministic threshold comparison and advisory
   rollback-review policy are implemented; no automatic rollback or run-plan mutation is performed.
 - **Dependencies:** none. **Standalone:** yes.

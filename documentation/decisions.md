@@ -1213,7 +1213,7 @@ The QA Lab already records a manifest-level flaky signal: a test execution is ma
 
 ## ADR-0028 — Trend threshold and rollback-review comparison policy (capability AI)
 
-- **Status:** Accepted — implementation candidate; freeze verification pending
+- **Status:** Accepted — freeze-verified by GitHub Actions run 35463894172 (job 105952496113)
 - **Date:** 2026-09-19
 - **Supersedes:** nothing; complements ADR-0023, ADR-0010 and ADR-0027
 - **Enforced by:** `reporting/trend-policy.ts`, `scripts/trend-policy-report.ts`, `tests/smoke/AI-001.spec.ts`, `test-cases/catalog/ai.ts`
