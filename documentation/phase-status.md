@@ -448,24 +448,24 @@ Nothing in this roadmap names an external application.
 
 ---
 
-## Phase 5 — optional enrichment · PLANNED
+## Phase 5 — optional enrichment · FREEZE-VERIFIED
 
 **Goal:** enrich the standalone QA Lab with optional, provider-agnostic capabilities —
 never definition-of-done, never a new external claim. Every item follows the existing
 freeze protocol (candidate commit → successful GitHub Actions run → close-out record).
-
 See `documentation/decisions.md` **ADR-0023** for the recorded decision.
 
 ### Ordered backlog (P-deferred)
 
 | Order | Item | Standalone? | Notes |
 |---|---|---|---|
-| 1 | CI browser-download caching | yes | `~/.cache/ms-playwright`, version-keyed; `probe:browsers` still fails-closed — **implemented (BUILD 1)** |
-| 2 | Metrics store + alerting hooks (Z) | yes | self-hosted, no provider — **COMPLETE (BUILD 2)**; commit `f8c713d`, GitHub Actions run `35392679944` (SUCCESS); `npm run ci:static` PASS, `npm run metrics:record` PASS, `npm run metrics:alerts` PASS (no alerts fired on the clean run), `npm run qa:all` PASS (104 passed, 0 failed, 0 timed out, 0 skipped, 0 policy violations), `npm run preflight` PASS, `git diff --check` PASS; working tree clean before push |
-| 3 | Failure clustering / trending (AF) | yes | deterministic exact-signature clustering; commit `d4eff89`, GitHub Actions run `35398793006` (SUCCESS) — **COMPLETE (BUILD 3)**; `npm run failures:cluster` implemented; `AF-001` smoke-pinned; `verify-catalog` check #15 added |
-| 4 | Flake-rate analytics + quarantine (AG) | yes | uses existing `flaky` marking | **COMPLETE (BUILD 4)** — freeze-verified by GitHub Actions run 35405892257 (job 105795459009)
-| 5 | SLO / defect-density analytics (AH) | yes | depends on AF/AG data | **COMPLETE (BUILD 5)** — freeze-verified by GitHub Actions run 35408665229 (job 105803625786)
-| 6 | Trend threshold / rollback comparison policy (AI) | yes | depends on AH | **COMPLETE (BUILD 6)** — freeze-verified by GitHub Actions run 35463894172 (job 105952496113)
+| 1 | CI browser-download caching | yes | `~/.cache/ms-playwright`, version-keyed; `probe:browsers` still fails-closed — **COMPLETE (BUILD 1)** |
+| 2 | Metrics store + alerting hooks (Z) | yes | self-hosted, no provider — **COMPLETE (BUILD 2)**; commit `f8c713d`; GitHub Actions run `35392679944` (SUCCESS) |
+| 3 | Failure clustering / trending (AF) | yes | deterministic exact-signature clustering — **COMPLETE (BUILD 3)**; commit `d4eff89`; GitHub Actions run `35398793006` (SUCCESS) |
+| 4 | Flake-rate analytics + quarantine (AG) | yes | uses existing `flaky` marking — **COMPLETE (BUILD 4)**; freeze-verified by GitHub Actions run `35405892257` (job `105795459009`) |
+| 5 | SLO / defect-density analytics (AH) | yes | depends on AF/AG data — **COMPLETE (BUILD 5)**; freeze-verified by GitHub Actions run `35408665229` (job `105803625786`) |
+| 6 | Trend threshold / rollback comparison policy (AI) | yes | depends on AH — **COMPLETE (BUILD 6)**; freeze-verified by GitHub Actions run `35463894172` (job `105952496113`) |
+
 
 ### Deliberately not in Phase 5
 
@@ -475,49 +475,33 @@ See `documentation/decisions.md` **ADR-0023** for the recorded decision.
   calibration) — both need a real external system-under-test; remain ⚪-by-ADR.
 - **Any external-application integration** — permanently out of scope (ADR-0021).
 
-### Freeze protocol (as for Phase 4)
+### Phase 5 freeze baseline
 
-The Phase 5 baseline is the candidate freeze commit that receives a successful GitHub
-Actions run; only that commit/run becomes the frozen baseline and is recorded here.
-Certification never requires the final HEAD to carry a pre-recorded run id.
-
-### Close-out evidence (BUILD 2 — metrics store + alerting hooks, Z) · COMPLETE
-
-BUILD 2 is complete and verified. Evidence:
+The Phase 5 freeze baseline is the final candidate implementation commit that received
+the successful freeze CI run:
 
 | Evidence | Value |
 |---|---|
-| Commit | `f8c713d` |
-| Commit message | Add local metrics store and alerting hooks |
-| GitHub Actions run | `35392679944` |
-| GitHub Actions status | SUCCESS |
-| `npm run ci:static` | PASS |
-| `npm run metrics:record` | PASS |
-| `npm run metrics:alerts` | PASS — no alerts fired on the clean run |
-| `npm run qa:all` | PASS — 104 passed, 0 failed, 0 timed out, 0 skipped, 0 policy violations |
-| `npm run preflight` | PASS |
-| `git diff --check` | PASS |
-| Working tree | Clean before push |
-
-Item 2 (Z) is **complete**. The metrics store (`reporting/metrics/`) and alerting hooks (`reporting/metrics/rules.json`, `scripts/eval-alerts.ts`) are implemented, smoke-pinned (`METRICS-001`), and verified against a live CI artifact on the GitHub Actions runner.
-
-**BUILD 3 / failure clustering (AF) is complete and verified.** Phase 5 remains optional enrichment and is **NOT** definition-of-done. BUILD 4 / flake-rate analytics (AG) is complete and freeze-verified.
-
-### Close-out evidence (BUILD 3 — failure clustering, AF) · COMPLETE
-
-BUILD 3 is complete and verified. Evidence:
-
-| Evidence | Value |
-|---|---|
-| Commit | `d4eff89` |
-| Commit message | Add deterministic failure clustering |
-| GitHub Actions run | `35398793006` |
+| Freeze baseline commit | `9612f60` |
+| Commit message | Complete BUILD 6 trend threshold rollback-review policy |
+| GitHub Actions run | `35463894172` |
+| Freeze verification job | `105952496113` |
 | GitHub Actions status | SUCCESS / green |
-| `npm run ci:static` | PASS |
-| `npm run failures:cluster` | PASS — 0 failure clusters across 2 recorded runs |
-| `npm run qa:all` | PASS — 110 passed, 0 failed, 0 timed out, 0 skipped |
-| `npm run preflight` | PASS |
-| `git diff --check` | PASS |
-| Working tree | Clean at candidate commit |
+| Phase 5 status | **FREEZE-VERIFIED** |
 
-Item 3 (AF) is **complete**. BUILD 4 / flake-rate analytics (AG) is complete and freeze-verified.
+The later documentation-only close-out record does not replace this baseline. Phase 5
+remains optional enrichment and is **not** definition-of-done.
+
+### Final Phase 5 disposition
+
+All six ordered standalone enrichment items are complete and freeze-verified.
+
+- **BUILD 1:** CI browser-download caching — complete.
+- **BUILD 2:** Metrics store + alerting hooks (Z) — complete and verified.
+- **BUILD 3:** Failure clustering (AF) — complete and verified.
+- **BUILD 4:** Flake-rate analytics + quarantine (AG) — freeze-verified.
+- **BUILD 5:** SLO / observed defect-density analytics (AH) — freeze-verified.
+- **BUILD 6:** Trend threshold / rollback-review comparison policy (AI) — freeze-verified.
+
+No scheduler, unattended monitor, external telemetry provider, automatic rollback,
+production mutation, or external-application integration was introduced.
