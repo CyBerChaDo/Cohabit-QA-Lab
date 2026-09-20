@@ -129,7 +129,7 @@ work.
 | AE | Test-data generation & cleanup | ✅ | ⚪ | P1 | yes | ADR-0013; real environments deferred (ADR-0021) |
 | AF | Failure analysis | ✅ | — | P1 | yes | enrichment (exact-signature clustering) — **BUILD 3 COMPLETE**, verified by commit `d4eff89` / GitHub Actions run `35398793006` |
 | AG | Flake detection | ✅ | — | P1 | yes | analytics/quarantine implemented — BUILD 4 complete and freeze-verified |
-| AH | Quality analytics | ✅ | — | P2 | yes | ADR-0027; BUILD 5 SLO + observed defect-density proxy analytics complete — candidate complete; awaiting freeze CI |
+| AH | Quality analytics | ✅ | — | P2 | yes | ADR-0027; BUILD 5 SLO + observed defect-density proxy analytics complete — freeze-verified by GitHub Actions run 35408665229 (job 105803625786) |
 | AI | Baselines / regression compare | ✅ | — | P1 | yes | ADR-0010 |
 | AJ | Traceability | ✅ | — | P0 | yes | — |
 | AK | Evidence & audit | ✅ | — | P0 | yes | — |

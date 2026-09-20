@@ -1189,7 +1189,7 @@ The QA Lab already records a manifest-level flaky signal: a test execution is ma
 
 ## ADR-0027 — SLO and observed defect-density analytics (capability AH)
 
-- **Status:** Accepted — candidate complete; awaiting freeze CI
+- **Status:** Accepted — freeze-verified by GitHub Actions run 35408665229 (job 105803625786)
 - **Date:** 2026-09-19
 - **Supersedes:** nothing; complements ADR-0023, ADR-0025 and ADR-0026
 - **Enforced by:** `reporting/slo.ts`, `scripts/slo-report.ts`, `tests/smoke/AH-001.spec.ts`, `test-cases/catalog/slo.ts`.
