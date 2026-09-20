@@ -1189,12 +1189,9 @@ verified 2026-09-15).
 **Deferred by recorded decision today (⚪):** D (ADR-0020); P, Q, E-real-login (ADR-0017, ADR-0003);
 J axe-core (ADR-0002/0007); E/F/AD real-signal calibration (ADR-0003/ADR-0017, open decisions 5–6);
 C Firefox/WebKit translation to a runner (ADR-0001); I, L, M, R, S, T, U, V, AC, AQ, AV, AW, AX, AY,
-AZ (ADR-0021); the optional enrichment set (AF/AG/AH/AI/Z) (ADR-0021).
+AZ (ADR-0021); the target-dependent deferrals that remain under ADR-0021; Phase 5 is governed by ADR-0023.
 
-**Not verified yet (remaining work → §5):** Firefox/WebKit launch verdicts on a real runner and
-execution of `qa.yml` on a runner were Phase 4 items and are now **recorded** (run `35365221584`,
-SUCCESS — see §5 and `documentation/phase-status.md`); open decisions 1, 2 and 4 are resolved
-(ADR-0022). Remaining: the definition-of-done tick/operator review/close-out only.
+**Phase 4 verification status:** Firefox/WebKit launch verdicts on a real runner and execution of `qa.yml` are **recorded** (run `35365221584`, SUCCESS); open decisions 1, 2 and 4 are resolved (ADR-0022). **Phase 4 close-out is complete; no Phase 4 work remains.**
 
 ---
 
@@ -1221,11 +1218,9 @@ exercised in the recorded run. **No Phase 3 work remains.**
   (`qa-run-metadata` → `run-manifest.json`, `env/browser-launch-report.json`, `results/results.json`)
   and no failure-evidence artifact.
 
-Remaining: close-out preparation (this step) — documentation cleanup plus the final local
-verification — after which the **candidate freeze commit** must receive a successful GitHub Actions
-run and only then becomes the frozen Phase 4 baseline. Close-out itself is **not started**.
+Phase 4 close-out is complete; the frozen Phase 4 baseline is recorded in `documentation/phase-status.md`.
 
-There is no Phase 5 roadmap phase: nothing in this product's roadmap depends on an external system under test. An optional standalone enrichment phase (ADR-0023) may be recorded without reopening that deferral; capabilities Z (metrics store + alerting hooks), AF, AG, AH, and AI are implemented as post-completion enrichment and never form part of the Phase 4 definition-of-done.
+Phase 5 is now recorded as an **optional standalone enrichment phase** under ADR-0023. Builds Z, AF, AG, AH, and AI are complete and freeze-verified; they remain post-completion enrichment and never form part of the Phase 4 definition-of-done.
 
 **Explicitly out of scope — deferred, not planned:** all T ⚪ rows in §3 (real application journeys,
 APIs, headers, billing, messaging, load, monitored schedules, uploads, localisation, offline sync).
@@ -1251,7 +1246,7 @@ Every deferral has a recorded decision, so a fresh reader knows why:
 | AC — scheduling | unattended monitoring has no target; not required for completion | ADR-0021 (`decisions.md`) |
 | AQ — hosted disaster recovery | local-first by design; backed by verifiable backup/restore (AP) | ADR-0021 (`decisions.md`) |
 | AV, AW, AX, AY, AZ — overlooked product areas | require an external application's surfaces | ADR-0021 (`decisions.md`) |
-| AF/AG/AH/AI/Z enrichment (clustering, quarantine, SLO, threshold policy, metrics/alerting) | optional post-completion enhancements, not definition-of-done | ADR-0021 (`decisions.md`) |
+| AF/AG/AH/AI/Z enrichment (clustering, quarantine, SLO, threshold policy, metrics/alerting) | complete standalone post-completion enhancements; not definition-of-done | ADR-0023 (`decisions.md`) |
 | Artifact retention window (14 days) | resolved — 14 days, re-review trigger recorded | ADR-0022 (was open decision 1) |
 | Repository visibility | resolved — private | ADR-0022 (was open decision 2) |
 | CI provider | resolved — GitHub Actions, GitHub-hosted `ubuntu-latest`; runner run verified (`35365221584`) | ADR-0022 (was open decision 4) |

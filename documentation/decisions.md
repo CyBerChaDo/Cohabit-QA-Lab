@@ -812,7 +812,7 @@ classes, or the local workflow.
    lives inside this repository.
 
 
-## ADR-0023 — Phase 5 is optional standalone enrichment, not a roadmap phase
+## ADR-0023 — Phase 5 is optional standalone enrichment
 
 - **Status:** Accepted
 - **Date:** 2026-09-19
@@ -853,7 +853,7 @@ as a standalone product. Nothing in the roadmap depends on an external system-un
 
 ### Consequences
 
-- `documentation/phase-status.md` carries a `## Phase 5 — optional enrichment · PLANNED`
+- `documentation/phase-status.md` carries a `## Phase 5 — optional enrichment · FREEZE-VERIFIED`
   section; the matrix carries a one-line note under §8.
 - Each enrichment is recorded individually — nothing here commits to a date, a provider, or
   an external system.
