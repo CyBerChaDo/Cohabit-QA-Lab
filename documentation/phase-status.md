@@ -463,9 +463,9 @@ See `documentation/decisions.md` **ADR-0023** for the recorded decision.
 | 1 | CI browser-download caching | yes | `~/.cache/ms-playwright`, version-keyed; `probe:browsers` still fails-closed — **implemented (BUILD 1)** |
 | 2 | Metrics store + alerting hooks (Z) | yes | self-hosted, no provider — **COMPLETE (BUILD 2)**; commit `f8c713d`, GitHub Actions run `35392679944` (SUCCESS); `npm run ci:static` PASS, `npm run metrics:record` PASS, `npm run metrics:alerts` PASS (no alerts fired on the clean run), `npm run qa:all` PASS (104 passed, 0 failed, 0 timed out, 0 skipped, 0 policy violations), `npm run preflight` PASS, `git diff --check` PASS; working tree clean before push |
 | 3 | Failure clustering / trending (AF) | yes | deterministic exact-signature clustering; commit `d4eff89`, GitHub Actions run `35398793006` (SUCCESS) — **COMPLETE (BUILD 3)**; `npm run failures:cluster` implemented; `AF-001` smoke-pinned; `verify-catalog` check #15 added |
-| 4 | Flake-rate analytics + quarantine (AG) | yes | uses existing `flaky` marking | **COMPLETE (BUILD 5)** — freeze-verified by GitHub Actions run 35408665229 (job 105803625786)
+| 4 | Flake-rate analytics + quarantine (AG) | yes | uses existing `flaky` marking | **COMPLETE (BUILD 4)** — freeze-verified by GitHub Actions run 35405892257 (job 105795459009)
 | 5 | SLO / defect-density analytics (AH) | yes | depends on AF/AG data | **COMPLETE (BUILD 5)** — freeze-verified by GitHub Actions run 35408665229 (job 105803625786)
-| 6 | Trend threshold / rollback comparison policy (AI) | yes | depends on AH |
+| 6 | Trend threshold / rollback comparison policy (AI) | yes | depends on AH | **IMPLEMENTATION COMPLETE (BUILD 6)** — candidate; freeze verification pending
 
 ### Deliberately not in Phase 5
 

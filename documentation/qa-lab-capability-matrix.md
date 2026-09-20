@@ -130,7 +130,7 @@ work.
 | AF | Failure analysis | ✅ | — | P1 | yes | enrichment (exact-signature clustering) — **BUILD 3 COMPLETE**, verified by commit `d4eff89` / GitHub Actions run `35398793006` |
 | AG | Flake detection | ✅ | — | P1 | yes | analytics/quarantine implemented — BUILD 4 complete and freeze-verified |
 | AH | Quality analytics | ✅ | — | P2 | yes | ADR-0027; BUILD 5 SLO + observed defect-density proxy analytics complete — freeze-verified by GitHub Actions run 35408665229 (job 105803625786) |
-| AI | Baselines / regression compare | ✅ | — | P1 | yes | ADR-0010 |
+| AI | Baselines / regression compare | ✅ | — | P1 | yes | ADR-0010; ADR-0028; BUILD 6 threshold / rollback-review comparison policy implemented — candidate, freeze verification pending |
 | AJ | Traceability | ✅ | — | P0 | yes | — |
 | AK | Evidence & audit | ✅ | — | P0 | yes | — |
 | AL | Defect handoff | ✅ | — | P2 | yes | ADR-0011 |
@@ -842,16 +842,20 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
   detection, opt-in failure gate scoped to the latest execution run, **trend and baseline comparison**
   (`npm run trend:report -- --baseline=<runId>`, `compareLatestToPrevious`, dashboard `/api/trend`)
   (ADR-0010).
-- **Status:** F ✅ (baseline store, reconciliation and trend comparison) | T — (comparison operates on
-  the Lab's own recorded runs).
+- **Status:** F ✅ (baseline store, reconciliation, trend comparison and BUILD 6 threshold policy) | T —
+  (comparison operates on the Lab's own recorded runs).
 - **Existing files:** `reporting/history.ts`, `reporting/manifest.ts`, `reporting/trend.ts`,
   `scripts/history-report.ts`, `scripts/history-repair.ts`, `scripts/trend-report.ts`,
   `configuration/artifacts.ts` (retention).
-- **Missing work:** automatic threshold-compare policy and rollback comparison are optional
-  post-completion enrichment (ADR-0021).
+- **BUILD 6 files:** `reporting/trend-policy.ts`, `scripts/trend-policy-report.ts`,
+  `tests/smoke/AI-001.spec.ts`, `test-cases/catalog/ai.ts`; **implementation candidate complete,
+  freeze verification pending** (ADR-0028).
+- **Missing work:** none for BUILD 6. Deterministic threshold comparison and advisory
+  rollback-review policy are implemented; no automatic rollback or run-plan mutation is performed.
 - **Dependencies:** none. **Standalone:** yes.
-- **Acceptance criteria:** a report contrasts the latest run against a recorded baseline and flags
-  regression in counts or coverage; `trend:report --baseline` exits 0 and names the baseline.
+- **Acceptance criteria:** a report contrasts the latest run against an explicit recorded baseline,
+  applies the fixed threshold policy, and returns an advisory `rollbackReviewRequired` signal;
+  `ai:policy --baseline=<runId>` refuses unknown, zero-test, same-run and newer-than-current baselines.
 - **What this means for me:** the Lab shows whether today is better or worse than last week.
 - **Gain:** regression visibility, not just pass/fail.
 

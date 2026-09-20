@@ -1210,3 +1210,30 @@ The QA Lab already records a manifest-level flaky signal: a test execution is ma
 - `npm run slo:report` produces reproducible SLO, error-budget, observed defect-density proxy and flake summaries.
 - AH adds no persistent store and does not mutate AF, AG or history evidence.
 - `AH-001` smoke-pins the schema, thresholds, denominator semantics, error budget and catalog binding.
+
+## ADR-0028 — Trend threshold and rollback-review comparison policy (capability AI)
+
+- **Status:** Accepted — implementation candidate; freeze verification pending
+- **Date:** 2026-09-19
+- **Supersedes:** nothing; complements ADR-0023, ADR-0010 and ADR-0027
+- **Enforced by:** `reporting/trend-policy.ts`, `scripts/trend-policy-report.ts`, `tests/smoke/AI-001.spec.ts`, `test-cases/catalog/ai.ts`
+
+### Decision
+
+1. Require an **explicit, named execution run** as the baseline; an unknown or zero-test invocation is refused.
+2. Require the selected baseline to be **older than the current latest execution run**.
+3. Reuse the existing deterministic catalog-level trend comparison rather than introducing a second comparison model.
+4. Use the fixed **99% advisory pass-rate SLO** inherited from AH.
+5. Treat any pass-rate drop greater than **1 percentage point** as a threshold breach.
+6. Allow **zero regressions**, **zero introduced failures** and **zero dropped checks**.
+7. Set `rollbackReviewRequired` whenever any threshold is breached.
+8. Keep rollback review **advisory only**. AI never performs a rollback, mutates a run, changes a baseline, changes the run plan, or contacts an external system.
+9. Keep AI deterministic, read-only, provider-agnostic and on-demand. No scheduling, autonomous remediation, external telemetry or production mutation is introduced.
+
+### Consequences
+
+- `npm run ai:policy -- --baseline=<runId>` produces a reproducible comparison between the pinned baseline and the latest execution run.
+- A clean comparison returns no threshold breaches and `rollbackReviewRequired: false`.
+- Regressions, introduced failures, dropped checks or excessive pass-rate loss produce explicit breach reasons and `rollbackReviewRequired: true`.
+- AI adds no persistent store and does not mutate history or other evidence.
+- `AI-001` smoke-pins the schema, SLO, thresholds, breach semantics and catalog binding.
