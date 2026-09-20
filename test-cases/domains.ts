@@ -36,6 +36,7 @@ export const DOMAINS: readonly DomainDefinition[] = [
   { code: 'METRICS', title: 'Metrics and alerting', intent: 'Run telemetry, the metrics store, and alerting hooks of the QA Lab itself.' },
   { code: 'AF', title: 'Failure clustering', intent: 'Deterministic grouping of failed test executions into explainable clusters based on normalized failure evidence from the QA Lab.' },
   { code: 'AG', title: 'Flake analytics and quarantine', intent: 'Deterministic flake analytics and advisory quarantine evidence for QA Lab test stability.' },
+  { code: 'AH', title: 'SLO and defect-density analytics', intent: 'Deterministic SLO and observed defect-density proxy analytics for QA Lab execution evidence.' },
 ];
 
 export const DOMAIN_CODES: readonly string[] = DOMAINS.map((domain) => domain.code);

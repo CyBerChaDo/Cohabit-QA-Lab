@@ -1186,3 +1186,27 @@ The QA Lab already records a manifest-level flaky signal: a test execution is ma
 - `AG-001` pins thresholds, flaky-signal semantics, deterministic candidate generation, and advisory quarantine expiry.
 - The current repository quarantine registry is empty; no test is quarantined.
 - The Phase 5 freeze was verified by GitHub Actions run 35405892257 (job 105795459009) for commit f39d18d.
+
+## ADR-0027 — SLO and observed defect-density analytics (capability AH)
+
+- **Status:** Accepted — candidate complete; awaiting freeze CI
+- **Date:** 2026-09-19
+- **Supersedes:** nothing; complements ADR-0023, ADR-0025 and ADR-0026
+- **Enforced by:** `reporting/slo.ts`, `scripts/slo-report.ts`, `tests/smoke/AH-001.spec.ts`, `test-cases/catalog/slo.ts`.
+
+### Decision
+
+1. Use a fixed **99% advisory pass-rate SLO** for QA Lab test executions.
+2. Use a fixed **1% error budget** derived from hard failure observations.
+3. Count logical run totals from manifests; retries must not inflate the denominator.
+4. Report failure density as an **observed defect-density proxy**, not proof of product defects.
+5. Surface AF evidence coverage explicitly so missing failure-store history cannot be mistaken for zero failures.
+6. Reuse AG flake analytics as a reliability signal and expose quarantined IDs without changing the run plan.
+7. Keep AH deterministic, read-only, provider-agnostic and on-demand. No scheduling, automatic gating, external telemetry, or production claims are introduced.
+8. Analyze execution history only; invocation-only history entries are excluded.
+
+### Consequences
+
+- `npm run slo:report` produces reproducible SLO, error-budget, observed defect-density proxy and flake summaries.
+- AH adds no persistent store and does not mutate AF, AG or history evidence.
+- `AH-001` smoke-pins the schema, thresholds, denominator semantics, error budget and catalog binding.

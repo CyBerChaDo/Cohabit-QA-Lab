@@ -17,6 +17,7 @@ import { cohabitCases } from './catalog/cohabit.ts';
 import { metricsCases } from './catalog/metrics.ts';
 import { failuresCases } from './catalog/failures.ts';
 import { flakeCases } from './catalog/flake.ts';
+import { sloCases } from './catalog/slo.ts';
 import { isAutomated, type TestCaseDefinition } from './types.ts';
 
 export const TEST_CATALOG: readonly TestCaseDefinition[] = [
@@ -32,6 +33,7 @@ export const TEST_CATALOG: readonly TestCaseDefinition[] = [
   ...metricsCases,
   ...failuresCases,
   ...flakeCases,
+  ...sloCases,
 ];
 
 export function findTestCase(id: string): TestCaseDefinition | null {
