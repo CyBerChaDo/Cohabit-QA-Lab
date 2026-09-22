@@ -505,3 +505,87 @@ All six ordered standalone enrichment items are complete and freeze-verified.
 
 No scheduler, unattended monitor, external telemetry provider, automatic rollback,
 production mutation, or external-application integration was introduced.
+
+---
+
+## Phase 6 — Quality Intelligence dashboard · IN PROGRESS
+
+**Goal:** expose the existing AI/trend-policy signals in a dedicated read-only dashboard
+section — no new policy engine, no new data store.
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Quality Intelligence API route | `dashboard/server.ts` (`/api/quality-intelligence`, `buildQualityIntelligenceState()`) |
+| Quality Intelligence dashboard panel | `dashboard/web/index.html` (`#quality-intelligence`), `dashboard/web/app.js` (`renderQualityIntelligence`, `qualityIntelligenceNode`) |
+| Bilingual EN/FR translations | `dashboard/web/app.js` (`sec.qualityIntelligence.*`, `quality.*`, `quality.policy.*`, `quality.failureGate.*`, `quality.slo.*`) |
+| ADR-0029 recorded | `documentation/decisions.md` |
+
+### Exit criteria (pending verification)
+
+| Criterion | Status |
+|---|---|
+| `GET /api/quality-intelligence` returns valid `QualityIntelligenceState` | **to verify** |
+| Dashboard renders `#quality-intelligence` section | **to verify** |
+| `npm run ci:static` green | **to verify** |
+| `npm run verify` green (catalog + catalog check #15) | **to verify** |
+
+### Context
+
+The AI domain (BUILD 6 / ADR-0028) produces deterministic trend-policy signals via
+`buildTrendPolicy`, `evaluateHistoryFailureGate`, and the fixed 99% SLO. Phase 6 adds a
+dedicated dashboard view of these existing signals — baseline vs current pass rate,
+threshold breaches, rollback-review state, catalog comparison counts, and failure gate
+status. The dashboard reuses the existing server route and types; no new policy engine is introduced.
+
+### Build 6.1 — Panel De-clutter + Required Verification · COMPLETE
+
+**Goal:** improve the existing Quality Intelligence presentation without creating a new
+engine or store — visual de-clutter only.
+
+| Change | Where | Verification |
+|---|---|---|
+| Split QI panel into **A. SLO / Error Budget** and **B. Policy / Rollback** subsections, keep trend, flake, clusters, alerts available, preserve `section-subhead` visual language and EN/FR `TRANSLATIONS` | `dashboard/web/app.js` (`quality.section.slo`, `quality.section.policy`, `qualityIntelligenceNode` `section-subhead`) | `tests/smoke/AI-001.spec.ts` — Build 6.1 subsection + fail-closed tests |
+| Verify `buildQualityIntelligenceState()` fail-closed for 0, 1, 2+ execution runs and malformed/missing optional data (defect density, clusters, alerts) | `dashboard/server.ts:644` (`executionEntries.length < 2` early return, `current===undefined||baseline===undefined` guard, best-effort `try/catch` for `defectDensity`/`failureClusters`/`alerts`, outer `catch` → `available:false`) | Same AI-001 Build 6.1 tests + `npm run typecheck`/`verify` |
+| No change to `reporting/trend.ts`, `trend-policy.ts`, `slo.ts`, `failures.ts`, `flake.ts` — reuse only | — | `npm run qa:smoke` / `qa:all` green |
+
+Deliberately not done: new AI provider, LLM summarization, scheduling, notifications, external services, new persistent store, auto-quarantine/rollback, production mutation, separate page.
+
+### Build 6.2 — Metrics Store Visibility · COMPLETE
+
+**Goal:** expose the existing `reporting/metrics.ts` time-series in the existing `GET /api/quality-intelligence` response and render it in the dashboard — reuse only, no new engine/store.
+
+| Change | Where | Verification |
+|---|---|---|
+| `dashboard/server.ts` imports `MetricsStore` + `METRICS_DIR`, extends `QualityIntelligenceState` with `metrics: {points: Array<{runId,passed,failed,evaluated}>} | null`, loads via `MetricsStore.loadRecords()` fail-closed (`try/catch`, unseeded → `null`) and exposes through existing `GET /api/quality-intelligence` | `dashboard/server.ts:61,72,604,660,780,792,803` |
+| `dashboard/web/app.js` adds `quality.metrics.*` EN/FR keys and renders Metrics History subsection inside QI (`section-subhead` + `tableWrap` `th.runId`/`evaluated`/`passed`/`failed`, recent 10, empty `muted` warning) | `dashboard/web/app.js:316,707,2147` |
+| No `reporting/metrics.ts` change, no threshold/policy change, no dependencies, keep A/B intact | — | `tests/smoke/AI-001.spec.ts` metrics assertion + `npm run typecheck`/`verify` |
+
+Fail-closed: unseeded/missing store → `metrics: null` + dashboard shows `quality.metrics.empty` muted warning, no fabricated data. Read-only, no production mutation.
+
+### Build 6.3 — Deterministic QA Recommendations (AI-Ready, Safety-Controlled) · COMPLETE
+
+**Goal:** synthesize existing QA evidence into deterministic, evidence-backed, actionable recommendations — reuse only, no new analytics engine, no new store, AI-ready but deterministic by default.
+
+| Change | Where | Verification |
+|---|---|---|
+| New `reporting/recommendations.ts` `buildRecommendations(QI)` — pure, deterministic, separates `observedFacts` vs `interpretation`, `costCents=0`, `aiAssisted=false`, `MAX_RECOMMENDATIONS=5`, safety `RECOMMENDATIONS_ENABLED=true`, `AI_ASSIST_ENABLED=false`, `AI_COST_CENTS_LIMIT=0`, fail-closed when QI unavailable | `reporting/recommendations.ts:1` |
+| `dashboard/server.ts` extends `QualityIntelligenceState` with `recommendations: Array<{id,kind,severity,title,description,observedFacts,interpretation,evidence,costCents,aiAssisted,createdAt}> | null`, loads via `buildRecommendations({policy,failureGate,slo,failureClusters,alerts,metrics,trend})` best-effort, exposes through existing `GET /api/quality-intelligence` | `dashboard/server.ts:62,643,782,817,829` |
+| `dashboard/web/app.js` adds `quality.recommendations.*` EN/FR keys and renders Recommendations subsection inside QI (`section-subhead` `QA Recommendations` + `grid` `card-tone-bad/warn/info` with `observedFacts` vs `interpretation` + `cost/aiOff`, empty `muted` warning) | `dashboard/web/app.js:321,718,2208` |
+| No `reporting/*` engine change, no threshold change, no dependencies, keep A/B + Metrics intact, local-first/read-only | — | `tests/smoke/REC-001.spec.ts` + `tests/smoke/AI-001.spec.ts` metrics/recommendations assertions + `npm run typecheck`/`verify` |
+
+Safety: `AI_ASSIST_ENABLED=false` default, `AI_COST_CENTS_LIMIT=0`, no paid/cloud, no production mutation, degrades gracefully to deterministic `cost 0` when no provider; `observedFacts` never generated, `interpretation` clearly separated. Read-only, no scheduling, no notifications, no external services.
+
+### Build 6.4 — Test-Risk & Anomaly Intelligence · COMPLETE
+
+**Goal:** add deterministic, evidence-backed per-test risk scoring and trend/metrics anomaly detection using existing QA evidence — reuse only, no new store, AI-ready but deterministic by default.
+
+| Change | Where | Verification |
+|---|---|---|
+| New `reporting/risk.ts` `buildRiskScores(history)` + `detectAnomalies(trend,metrics)` — pure, deterministic, `RISK_SCHEMA_VERSION=1`, `MAX_RISK=100`, `PerTestRisk {catalogId,riskScore 0-100,severity,factors,observedFacts,interpretation,evidence,costCents=0,aiAssisted=false}` reusing `flakeRate` `reporting/flake.ts`, `regressionCount` `reporting/trend.ts`, `defectDensity` `reporting/slo.ts`, `trendSlope`/`evaluated` variance | `reporting/risk.ts:1` |
+| `dashboard/server.ts` extends `QualityIntelligenceState` with `risks: PerTestRisk[]|null, anomalies: Anomaly[]|null`, loads via `buildRiskScores(entries)` + `detectAnomalies(trend.points, metrics.points)` best-effort fail-closed, exposes through existing `GET /api/quality-intelligence` | `dashboard/server.ts:63,643,782,829` |
+| `dashboard/web/app.js` adds `quality.risk.*`/`quality.anomaly.*` EN/FR keys and renders Top 3 Risks (`card-tone-bad/warn/info` `riskScore` + `observedFacts` vs `interpretation`) and Anomalies (`tableWrap` `kind/runId/observed/expected`) inside QI, reuse `section-subhead`/`grid`/`card` | `dashboard/web/app.js:326,728,2215` |
+| New domain `RISK` + catalog `RISK-001` + `tests/smoke/RISK-001.spec.ts` (schema, deterministic, evidence reuse, observedFacts vs interpretation, empty-history degrade, anomaly detection, catalog binding, QI exposes risks/anomalies) | `test-cases/domains.ts:41`, `test-cases/catalog/risk.ts:1`, `test-cases/index.ts:22,37` |
+
+Safety: deterministic, `cost 0`, `aiAssisted false`, no paid/cloud, no production mutation, local-first/read-only, no new dependency, keep A/B + Metrics + Recommendations intact.

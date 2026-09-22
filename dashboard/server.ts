@@ -11,9 +11,11 @@
  *   - GET /app.css     styling
  *   - GET /api/state   the aggregate: current config, catalog coverage, latest run, history,
  *                      browser verdicts and the environment report
- *   - GET /api/trend   pass-rate trend over recorded execution runs, plus the newest run's
- *                      catalog delta against the one before it
- *   - GET /api/run/latest      the raw latest run manifest
+*   - GET /api/trend              pass-rate trend over recorded execution runs, plus the newest run's
+*                                   catalog delta against the one before it
+*   - GET /api/quality-intelligence AI/trend intelligence: policy thresholds, baseline vs current,
+*                                   regressions, introduced/fixed/dropped checks, rollback-review state
+*   - GET /api/run/latest      the raw latest run manifest
  *   - GET /api/run/<runId>     the raw recorded manifest for one historical run
  *   - GET /evidence/<path>     a recorded evidence file, served only when the latest run manifest
  *                              explicitly references it (a tight allowlist, never a directory walk)
@@ -28,7 +30,7 @@
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -52,6 +54,14 @@ import { readLaunchReport } from '../helpers/browser-verdicts.ts';
 import { isPlaceholderOrigin } from '../helpers/origin.ts';
 import type { QaConfig } from '../configuration/env.ts';
 import type { RunPlan } from '../configuration/plan.ts';
+import { buildTrendPolicy, type TrendPolicyReport } from '../reporting/trend-policy.ts';
+import { evaluateHistoryFailureGate, type HistoryFailureGate } from '../reporting/history.ts';
+import { SLO_ERROR_BUDGET_PERCENT, SLO_TARGET_PASS_RATE_PERCENT, buildSloAnalytics } from '../reporting/slo.ts';
+import { analyzeFlakes, validateQuarantineRegistry } from '../reporting/flake.ts';
+import { FailuresStore } from '../reporting/failures.ts';
+import { MetricsStore } from '../reporting/metrics.ts';
+import { buildRecommendations } from '../reporting/recommendations.ts';
+import { buildRiskScores, detectAnomalies } from '../reporting/risk.ts';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -59,6 +69,10 @@ const WEB_DIR = join(SERVER_DIR, 'web');
 const ARTIFACTS_DIR = resolve(REPO_ROOT, ARTIFACTS_ROOT);
 const HISTORY_DIR = resolve(REPO_ROOT, HISTORY_STORE_DIR);
 const LATEST_MANIFEST_PATH = join(ARTIFACTS_DIR, 'run-manifest.json');
+const FAILURES_DIR = join(REPO_ROOT, 'reporting', 'failures');
+const QUARANTINE_PATH = join(REPO_ROOT, 'reporting', 'flake', 'quarantine.json');
+const ALERT_RULES_PATH = join(REPO_ROOT, 'reporting', 'metrics', 'rules.json');
+const METRICS_DIR = join(REPO_ROOT, 'reporting', 'metrics');
 
 const DEFAULT_PORT = 4180;
 const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -589,6 +603,322 @@ function buildTrendState(): TrendState {
   }
 }
 
+/* ---------------------------------------------------------------- quality-intel --- */
+
+export interface QualityIntelligenceState {
+  available: boolean;
+  error: string | null;
+  generatedAt: string;
+  policy: TrendPolicyReport | null;
+  failureGate: HistoryFailureGate | null;
+  slo: {
+    available: boolean;
+    targetPassRatePercent: number;
+    currentPassRate: number | null;
+    met: boolean | null;
+    errorBudgetPercent: number;
+    errorBudgetConsumedPercent: number | null;
+    errorBudgetRemainingPercent: number | null;
+    defectDensity: {
+      observedDefectDensityProxyPer100Tests: number | null;
+      failureClusterDensityPer100Tests: number | null;
+    } | null;
+    flake: {
+      flakeRatePercent: number | null;
+      quarantinedIds: string[];
+    } | null;
+  } | null;
+  failureClusters: Array<{
+    clusterId: string;
+    catalogId: string | null;
+    failureClass: string | null;
+    occurrenceCount: number;
+    affectedTests: string[];
+    sampleFailureSummary: string | null;
+  }> | null;
+  alerts: Array<{
+    ruleId: string;
+    severity: string;
+    description: string;
+    triggered: boolean;
+  }> | null;
+  metrics: {
+    points: Array<{
+      runId: string;
+      passed: number;
+      failed: number;
+      evaluated: number;
+    }>;
+  } | null;
+  recommendations: Array<{
+    id: string;
+    kind: string;
+    severity: string;
+    title: string;
+    description: string;
+    observedFacts: Record<string, unknown>;
+    interpretation: string;
+    evidence: { runIds?: string[]; catalogIds?: string[]; clusterIds?: string[] };
+    costCents: number;
+    aiAssisted: boolean;
+    createdAt: string;
+  }> | null;
+  risks: Array<{
+    catalogId: string;
+    riskScore: number;
+    severity: string;
+    factors: Record<string, number>;
+    observedFacts: Record<string, unknown>;
+    interpretation: string;
+    evidence: { runIds: string[]; flakeEvidenceRunIds: string[]; regressionRunIds: string[] };
+    costCents: number;
+    aiAssisted: boolean;
+  }> | null;
+  anomalies: Array<{
+    kind: string;
+    runId: string;
+    observedValue: number;
+    expectedRange: [number, number];
+    severity: string;
+    observedFacts: Record<string, unknown>;
+    interpretation: string;
+    costCents: number;
+    aiAssisted: boolean;
+  }> | null;
+  trend: TrendState | null;
+}
+
+export function buildQualityIntelligenceState(): QualityIntelligenceState {
+  try {
+    const entries = historyStoreForMaintenance(HISTORY_DIR).loadHistory();
+    const trend = buildTrendState();
+
+    const executionEntries = entries.filter((entry) => entry.manifest.totals.total > 0);
+    if (executionEntries.length < 2) {
+      return {
+        available: true,
+        error: null,
+        generatedAt: new Date().toISOString(),
+        policy: null,
+        failureGate: evaluateHistoryFailureGate(entries),
+        slo: null,
+        failureClusters: null,
+        alerts: null,
+        metrics: null,
+        recommendations: null,
+        risks: null,
+        anomalies: null,
+        trend,
+      };
+    }
+
+    const current = executionEntries[executionEntries.length - 1];
+    const baseline = executionEntries[executionEntries.length - 2];
+    if (current === undefined || baseline === undefined) {
+      return {
+        available: true,
+        error: null,
+        generatedAt: new Date().toISOString(),
+        policy: null,
+        failureGate: evaluateHistoryFailureGate(entries),
+        slo: null,
+        failureClusters: null,
+        alerts: null,
+        metrics: null,
+        recommendations: null,
+        risks: null,
+        anomalies: null,
+        trend,
+      };
+    }
+    const policy = buildTrendPolicy(entries, baseline, current);
+    const failureGate = evaluateHistoryFailureGate(entries);
+
+    const currentTrendPoint = trend.points.length > 0 ? trend.points[trend.points.length - 1] : null;
+    const currentPassRate = currentTrendPoint?.passRate ?? null;
+    const sloMet = currentPassRate !== null ? currentPassRate >= SLO_TARGET_PASS_RATE_PERCENT : null;
+    const errorBudgetConsumed = currentPassRate !== null ? Math.round(Math.min(100, (100 - currentPassRate) / SLO_ERROR_BUDGET_PERCENT * 100)) : null;
+    const errorBudgetRemaining = errorBudgetConsumed !== null ? Math.round(100 - errorBudgetConsumed) : null;
+
+    // Compute full SLO analytics for defect density and flake data
+    let defectDensity: { observedDefectDensityProxyPer100Tests: number | null; failureClusterDensityPer100Tests: number | null } | null = null;
+    let flake: { flakeRatePercent: number | null; quarantinedIds: string[] } | null = null;
+    try {
+      const quarantine = existsSync(QUARANTINE_PATH)
+        ? validateQuarantineRegistry(JSON.parse(readFileSync(QUARANTINE_PATH, 'utf8')))
+        : { schemaVersion: 1 as const, entries: [] };
+      const executionHistory = executionEntries.filter((e) => historyRunKind(e) === 'execution');
+      const flakeAnalytics = analyzeFlakes(executionHistory, quarantine);
+      const failuresStore = new FailuresStore(FAILURES_DIR);
+      const failureClusterObservations = failuresStore.loadAllClusters().reduce((sum, c) => sum + c.occurrenceCount, 0);
+      const sloAnalytics = buildSloAnalytics(executionHistory, flakeAnalytics, failureClusterObservations, failuresStore.loadIndex().runCount);
+      defectDensity = {
+        observedDefectDensityProxyPer100Tests: sloAnalytics.defectDensity.observedDefectDensityProxyPer100Tests,
+        failureClusterDensityPer100Tests: sloAnalytics.defectDensity.failureClusterDensityPer100Tests,
+      };
+      flake = {
+        flakeRatePercent: sloAnalytics.flake.flakeRatePercent,
+        quarantinedIds: sloAnalytics.flake.quarantinedIds,
+      };
+    } catch {
+      // Defect density and flake data are best-effort; omit if unavailable
+    }
+
+    // Load top failure clusters
+    let failureClusters: QualityIntelligenceState['failureClusters'] = null;
+    try {
+      const failuresStore = new FailuresStore(FAILURES_DIR);
+      const allClusters = failuresStore.loadAllClusters();
+      failureClusters = allClusters
+        .sort((a, b) => b.occurrenceCount - a.occurrenceCount)
+        .slice(0, 5)
+        .map((c) => ({
+          clusterId: c.clusterId,
+          catalogId: c.catalogId,
+          failureClass: c.failureClass,
+          occurrenceCount: c.occurrenceCount,
+          affectedTests: c.affectedTests,
+          sampleFailureSummary: c.evidence.sampleFailureSummary,
+        }));
+    } catch {
+      // Failure clusters are best-effort; omit if unavailable
+    }
+
+    // Evaluate alert rules against latest totals
+    let alerts: QualityIntelligenceState['alerts'] = null;
+    try {
+      if (existsSync(ALERT_RULES_PATH)) {
+        const rulesRaw = JSON.parse(readFileSync(ALERT_RULES_PATH, 'utf8'));
+        const rules = rulesRaw.rules ?? [];
+        const totals = current.manifest.totals;
+        alerts = rules.map((rule: { id: string; field: string; op: string; threshold: number; severity: string; description?: string }) => {
+          const parts = rule.field.split('.');
+          let value: unknown = totals;
+          for (const p of parts) {
+            if (value == null || typeof value !== 'object') { value = undefined; break; }
+            value = (value as Record<string, unknown>)[p];
+          }
+          const numValue = typeof value === 'number' ? value : Number(value);
+          let triggered = false;
+          if (!Number.isNaN(numValue)) {
+            switch (rule.op) {
+              case '>': triggered = numValue > rule.threshold; break;
+              case '>=': triggered = numValue >= rule.threshold; break;
+              case '<': triggered = numValue < rule.threshold; break;
+              case '<=': triggered = numValue <= rule.threshold; break;
+              case '==': triggered = numValue === rule.threshold; break;
+              case '!=': triggered = numValue !== rule.threshold; break;
+            }
+          }
+          return {
+            ruleId: rule.id,
+            severity: rule.severity,
+            description: rule.description ?? rule.id,
+            triggered,
+          };
+        });
+      }
+    } catch {
+      // Alert evaluation is best-effort; omit if unavailable
+    }
+
+    // Load metrics history (reuse existing MetricsStore, fail-closed if unseeded)
+    let metrics: QualityIntelligenceState['metrics'] = null;
+    try {
+      const metricsStore = new MetricsStore(METRICS_DIR);
+      const records = metricsStore.loadRecords();
+      if (records.length > 0) {
+        metrics = {
+          points: records.map((r) => ({
+            runId: r.runId,
+            passed: r.suite.passed,
+            failed: r.suite.failed,
+            evaluated: r.suite.total,
+          })),
+        };
+      }
+    } catch {
+      // Metrics is best-effort; omit if unavailable
+    }
+
+    const slo = {
+      available: true,
+      targetPassRatePercent: SLO_TARGET_PASS_RATE_PERCENT,
+      currentPassRate,
+      met: sloMet,
+      errorBudgetPercent: SLO_TARGET_PASS_RATE_PERCENT > 100 ? 0 : 100 - SLO_TARGET_PASS_RATE_PERCENT,
+      errorBudgetConsumedPercent: errorBudgetConsumed,
+      errorBudgetRemainingPercent: errorBudgetRemaining,
+      defectDensity,
+      flake,
+    };
+
+    // Build deterministic QA recommendations (AI-ready, safety-controlled, evidence-backed)
+    let recommendations: QualityIntelligenceState['recommendations'] = null;
+    try {
+      recommendations = buildRecommendations({
+        policy,
+        failureGate,
+        slo,
+        failureClusters,
+        alerts,
+        metrics,
+        trend,
+      });
+    } catch {
+      // Recommendations is best-effort; omit if unavailable
+      recommendations = null;
+    }
+
+    // Build per-test risk scores and anomaly detection (deterministic, reuse existing evidence)
+    let risks: QualityIntelligenceState['risks'] = null;
+    let anomalies: QualityIntelligenceState['anomalies'] = null;
+    try {
+      const allRisks = buildRiskScores(entries);
+      risks = allRisks.slice(0, 20);
+      const trendPointsForAnomaly = trend.points.map((p) => ({ runId: p.runId, passRate: p.passRate }));
+      const metricsPointsForAnomaly = metrics?.points.map((p) => ({ runId: p.runId, evaluated: p.evaluated })) ?? null;
+      anomalies = detectAnomalies(trendPointsForAnomaly, metricsPointsForAnomaly);
+    } catch {
+      // Risks/anomalies is best-effort; omit if unavailable
+      risks = null;
+      anomalies = null;
+    }
+
+    return {
+      available: true,
+      error: null,
+      generatedAt: new Date().toISOString(),
+      policy,
+      failureGate,
+      slo,
+      failureClusters,
+      alerts,
+      metrics,
+      recommendations,
+      risks,
+      anomalies,
+      trend,
+    };
+  } catch (error) {
+    return {
+      available: false,
+      error: `quality intelligence is unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      generatedAt: new Date().toISOString(),
+      policy: null,
+      failureGate: null,
+      slo: null,
+      failureClusters: null,
+      alerts: null,
+      metrics: null,
+      recommendations: null,
+      risks: null,
+      anomalies: null,
+      trend: null,
+    };
+  }
+}
+
 /* -------------------------------------------------------------------- system --- */
 
 interface BrowserState {
@@ -780,6 +1110,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   if (pathname === '/api/trend') {
     sendJson(res, 200, buildTrendState());
+    return;
+  }
+
+  if (pathname === '/api/quality-intelligence') {
+    sendJson(res, 200, buildQualityIntelligenceState());
     return;
   }
 

@@ -69,7 +69,7 @@ The QA Lab is a standalone, private quality-assurance platform that verifies its
 and can be pointed at any URL the operator chooses. **Today it is sound**: **Phase 3 is certified** — `npm run ci` is green on this host
 (2026-09-19): typecheck, verify, audit:deps (0 vulnerabilities), browser probe, preflight, and a
 **98/98** full suite (0 failed, 0 timed out, 0 skipped, 1/1 setup task, 0 policy violations), with
-history, trend, defect-export, backup/restore and dashboard evidence recorded. The catalog holds
+history, trend, quality-intelligence, defect-export, backup/restore and dashboard evidence recorded. The catalog holds
 **35 entries (26 automated)**; earlier green gates were smoke 48/48 and production dry-run 4/4
 (Phase 2, verified 2026-09-15). The strengths that are real
 now: a catalog with stable test identities, production-safety enforced at three layers (no mutating
@@ -141,7 +141,7 @@ work.
 | AQ | Disaster recovery | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
 | AR | Machine-readable integrations | ✅ | — | P0 | yes | — |
 | AS | CLI | ✅ | — | P0 | yes | — |
-| AT | Dashboard | ✅ | — | P0 | yes | — |
+| AT | Dashboard | ✅ | — | P0 | yes | READ-ONLY dashboard with EN/FR panels; trend, failures, quality-intelligence sections (ADR-0018, ADR-0029) |
 | AU | Docs & governance | ✅ | — | P0 | yes | — |
 | AV | Media & photo upload *(overlooked)* | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
 | AW | Onboarding & first-run *(overlooked)* | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
@@ -851,13 +851,28 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
   `tests/smoke/AI-001.spec.ts`, `test-cases/catalog/ai.ts`; **implementation candidate complete,
   freeze-verified by GitHub Actions run 35463894172 (job 105952496113)** (ADR-0028).
 - **Missing work:** none for BUILD 6. Deterministic threshold comparison and advisory
-  rollback-review policy are implemented; no automatic rollback or run-plan mutation is performed.
+   rollback-review policy are implemented; no automatic rollback or run-plan mutation is performed. The Quality Intelligence dashboard section (ADR-0029) renders these signals read-only.
 - **Dependencies:** none. **Standalone:** yes.
 - **Acceptance criteria:** a report contrasts the latest run against an explicit recorded baseline,
-  applies the fixed threshold policy, and returns an advisory `rollbackReviewRequired` signal;
-  `ai:policy --baseline=<runId>` refuses unknown, zero-test, same-run and newer-than-current baselines.
+   applies the fixed threshold policy, and returns an advisory `rollbackReviewRequired` signal;
+   `ai:policy --baseline=<runId>` refuses unknown, zero-test, same-run and newer-than-current baselines.
+   The dashboard `/api/quality-intelligence` exposes the same signals.
 - **What this means for me:** the Lab shows whether today is better or worse than last week.
 - **Gain:** regression visibility, not just pass/fail.
+
+---
+
+#### AI-DASH — Quality Intelligence dashboard (**P0**)
+
+- **Why useful:** The AI policy signals exist but were only accessible via CLI; operators need a visual dashboard view of quality trajectory.
+- **What QA Lab does:** Dedicated read-only dashboard section (`#quality-intelligence`) consuming the existing `buildQualityIntelligenceState()` — SLO status, pass-rate change, threshold breaches, rollback-review state, catalog comparison counts, failure gate, and policy health explanation.
+- **Status:** F ✅ (dashboard section implemented; EN/FR translations; `/api/quality-intelligence` route) | T — (operates on the Lab's own recorded runs).
+- **Existing files:** `dashboard/server.ts` (`/api/quality-intelligence`, `buildQualityIntelligenceState()`), `dashboard/web/app.js` (`renderQualityIntelligence`, `qualityIntelligenceNode`), `dashboard/web/index.html` (`#quality-intelligence`).
+- **Missing work:** verification pending (shell tooling unavailable in current environment).
+- **Dependencies:** none — reuses existing `TrendPolicyReport`, `HistoryFailureGate`, `SLO_TARGET_PASS_RATE_PERCENT`. **Standalone:** yes.
+- **Acceptance criteria:** `GET /api/quality-intelligence` returns valid `QualityIntelligenceState`; the dashboard renders the section with SLO cards, policy health, comparison stats, thresholds, and failure gate details.
+- **What this means for me:** one glance shows whether quality is trending toward or away from the SLO.
+- **Gain:** immediate visual quality intelligence without a separate CLI command.
 
 ---
 

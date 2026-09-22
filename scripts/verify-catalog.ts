@@ -522,6 +522,20 @@ function main(): number {
     ].join('\n') + '\n',
   );
 
+  // Quality Intelligence dashboard route check: verify /api/quality-intelligence
+  // is wired in dashboard/server.ts and the AI-001 catalog entry exists.
+  const serverSource = readFileSync(join(process.cwd(), 'dashboard', 'server.ts'), 'utf8');
+  if (!serverSource.includes('/api/quality-intelligence')) {
+    failures.push('dashboard server.ts: missing /api/quality-intelligence route');
+  }
+  if (!serverSource.includes('buildQualityIntelligenceState')) {
+    failures.push('dashboard server.ts: missing buildQualityIntelligenceState function');
+  }
+  const qiEntry = TEST_CATALOG.find((c) => c.id === 'AI-001');
+  if (!qiEntry) {
+    failures.push('AI-001 catalog entry missing (required by quality intelligence dashboard)');
+  }
+
   if (failures.length > 0) {
     process.stderr.write(`\ncatalog verification FAILED (${failures.length}):\n`);
     for (const failure of failures) process.stderr.write(`  ✗ ${failure}\n`);
@@ -530,7 +544,7 @@ function main(): number {
   }
 
 process.stdout.write(
-    'catalog verification: OK (catalog, IDs, spec bindings, artifact hygiene, git-history scan, history-write isolation, metrics store, failures cluster store)\n\n',
+    'catalog verification: OK (catalog, IDs, spec bindings, artifact hygiene, git-history scan, history-write isolation, metrics store, failures cluster store, quality-intelligence dashboard route)\n\n',
     );
   return 0;
 }

@@ -1237,3 +1237,107 @@ The QA Lab already records a manifest-level flaky signal: a test execution is ma
 - Regressions, introduced failures, dropped checks or excessive pass-rate loss produce explicit breach reasons and `rollbackReviewRequired: true`.
 - AI adds no persistent store and does not mutate history or other evidence.
 - `AI-001` smoke-pins the schema, SLO, thresholds, breach semantics and catalog binding.
+
+---
+
+## ADR-0029 — Quality Intelligence dashboard section
+
+- **Status:** Accepted
+- **Date:** 2026-09-21
+- **Supersedes:** nothing
+- **Enforced by:** `dashboard/server.ts` (`/api/quality-intelligence`), `dashboard/web/app.js` (`renderQualityIntelligence`, `qualityIntelligenceNode`), `dashboard/web/index.html` (`#quality-intelligence`).
+
+### Context
+
+The AI domain (ADR-0028) produces deterministic trend-policy signals — baseline vs current pass rate, threshold breaches, and advisory rollback-review state — but these signals were only accessible through the `ai:policy` CLI command and the `/api/trend` endpoint. Operators opening the dashboard had no dedicated view of whether the quality trajectory was healthy, whether thresholds were breached, or whether a rollback review was warranted.
+
+### Decision
+
+1. Expose a dedicated read-only **Quality Intelligence** dashboard section that consumes the existing `buildQualityIntelligenceState()` function — no new policy engine, no new data store, no new comparison model.
+2. The section displays: current SLO status, pass-rate change (baseline → current), threshold status and breaches, rollback-review state, catalog comparison counts (regressions, introduced, fixed, still failing, dropped, unchanged), failure gate status, and policy health explanation.
+3. Reuse the existing `TrendPolicyReport`, `HistoryFailureGate`, and `SLO_TARGET_PASS_RATE_PERCENT` types and values. The dashboard is a read-only view layer over data already produced by the AI domain.
+4. Bilingual EN/FR via the existing `TRANSLATIONS` object in `app.js`.
+5. The section fetches `/api/quality-intelligence` on load and renders a loading → data/error state. Zero-dependency, local-first, consistent with all other dashboard panels.
+
+### Consequences
+
+- `GET /api/quality-intelligence` returns `QualityIntelligenceState` combining `buildTrendPolicy`, `evaluateHistoryFailureGate`, `SLO_TARGET_PASS_RATE_PERCENT`, and `historyStoreForMaintenance`.
+- The dashboard renders a new `#quality-intelligence` section with SLO cards, policy health banners, comparison stats, threshold tables, and failure gate details.
+- `AI-001` covers the engine; the dashboard is a new presentation layer. No new smoke test is required for the dashboard view itself beyond the existing `AI-001` spec which pins the engine contract.
+- No scheduling, autonomous remediation, external telemetry, or production mutation is introduced.
+
+**Build 6.1 amendment — Panel De-clutter (2026-09-22):** the existing QI panel is split visually into **A. SLO / Error Budget** and **B. Policy / Rollback** subsections via `dashboard/web/app.js` (`quality.section.slo` / `quality.section.policy`, `section-subhead` `EN: "A. SLO / Error Budget" / "B. Policy / Rollback"`, `FR: "A. SLO / Budget d’erreur" / "B. Politique / Repli"`). Trend, flake, clusters and alerts remain available, no separate page, no new engine/store, no `reporting/*` change. Fail-closed for `0`, `1`, `2+` execution runs (`dashboard/server.ts:650` `<2` early return + `dashboard/server.ts:666` `undefined` guard) and malformed optional data (`defectDensity`/`failureClusters`/`alerts` best-effort `try/catch`, outer `catch` → `available:false`) is explicitly verified by `tests/smoke/AI-001.spec.ts` Build 6.1 tests.
+
+**Build 6.2 amendment — Metrics Store Visibility (2026-09-22):** the existing `GET /api/quality-intelligence` is extended with `metrics: {points: Array<{runId,passed,failed,evaluated}>} | null` derived read-only from `reporting/metrics.ts` `MetricsStore` (`METRICS_DIR` `reporting/metrics`, `loadRecords()` `records/<runId>.json` `metrics-store.json`). `dashboard/server.ts:61,72,604,660,780` imports `MetricsStore`, extends `QualityIntelligenceState`, loads fail-closed (`try/catch`, empty/unseeded → `null`). Dashboard renders inside QI a `Metrics History` subsection (`quality.metrics.label` `EN: "Metrics History"` / `FR: "Historique des métriques"`) with recent 10 `tableWrap` `runId/evaluated/passed/failed` and `quality.metrics.empty` muted warning when `null`. No `reporting/metrics.ts` change, no threshold/policy change, no dependencies, A/B intact. Verified by `tests/smoke/AI-001.spec.ts` metrics assertion.
+
+---
+
+## ADR-0030 — Deterministic QA Recommendations (AI-Ready, Safety-Controlled)
+
+- **Status:** Accepted
+- **Date:** 2026-09-22
+- **Supersedes:** nothing; complements ADR-0023, ADR-0028, ADR-0029
+- **Enforced by:** `reporting/recommendations.ts` (`buildRecommendations`), `dashboard/server.ts` (`QualityIntelligenceState.recommendations`), `dashboard/web/app.js` (`quality.recommendations.*`, Recommendations subsection), `tests/smoke/REC-001.spec.ts`, `test-cases/catalog/recommendations.ts`
+
+### Context
+
+Step 5 provides deterministic analytics (trend `reporting/trend.ts`, policy `reporting/trend-policy.ts`, SLO `reporting/slo.ts`, failure clustering `reporting/failures.ts`, flake `reporting/flake.ts`, metrics `reporting/metrics.ts`) and Step 6 BUILD 6.2 exposes `metrics` in `GET /api/quality-intelligence`, but there is no synthesis into actionable, prioritized QA recommendations. An AI-assisted layer must be safety-controlled, deterministic by default, and degrade gracefully when no provider is configured — no paid/cloud, no production mutation, no new store.
+
+### Decision
+
+1. **Add deterministic recommendations engine** `reporting/recommendations.ts` — pure `buildRecommendations(QI)` reusing existing `QualityIntelligenceState` evidence (`policy`, `failureGate`, `slo`, `failureClusters`, `alerts`, `metrics`, `trend`) with no new analytics engine or store.
+2. **Separate observed facts vs generated interpretation:** every `Recommendation` carries `observedFacts: Record<string,unknown>` (runIds, rates, counts from evidence) and `interpretation: string` (generated), plus `evidence: {runIds,catalogIds,clusterIds}`. Facts are never generated.
+3. **Deterministic, evidence-backed:** `rollback-review` when `policy.rollbackReviewRequired`, `fix-regression` when `regressions>0`, `investigate-introduced` when `introduced>0`, `address-dropped` when `dropped>0`, `slo-breach` when `slo.met===false`, `incomplete-run` when `gate.incomplete||coverageGap`, `quarantine-flake` when `flakeRate>0`, `investigate-cluster` for top `failureClusters[0]`; severity `critical/warn/info` + `MAX_RECOMMENDATIONS=5` sorted deterministic, `costCents=0`.
+4. **Safety/cost controls:** `RECOMMENDATIONS_ENABLED=true` (kill-switch), `AI_ASSIST_ENABLED=false` default, `AI_COST_CENTS_LIMIT=0`, no network, no production mutation, no scheduling, no notifications, local-first/read-only, `read` only. When `AI_ASSIST_ENABLED` true but no provider, degrades gracefully to deterministic `aiAssisted=false, costCents=0`.
+5. **Dashboard:** extend existing `GET /api/quality-intelligence` with `recommendations: Recommendation[]|null` fail-closed (`try/catch` → `null`), render inside QI `Recommendations` subsection (`section-subhead` `EN: "QA Recommendations"` / `FR: "Recommandations QA"`) with `grid` `card-tone-bad/warn/info` showing `title/description` + `observedFacts` vs `interpretation` + `cost/aiOff`, empty `muted` warning when `null/[]`.
+6. **Tests/docs:** new catalog `REC-001` + `tests/smoke/REC-001.spec.ts` pins deterministic behavior, `AI-001` extended for `metrics`+`recommendations` smoke, `phase-status.md` Build 6.3, no `reporting/*` engine change.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| LLM-first recommendations | Non-deterministic, cost, requires paid/cloud, violates safety/determinism. |
+| New analytics engine/store for recommendations | Duplicates existing evidence; violates reuse. |
+| Auto-quarantine/rollback | Production mutation + violates advisory-only. |
+
+### Consequences
+
+- `GET /api/quality-intelligence` returns `recommendations` deterministic, `cost 0`, `aiAssisted false` by default.
+- Dashboard QI shows prioritized Recommendations with facts vs interpretation clearly separated.
+- Safety: AI off by default, cost-capped, no network, degrades gracefully.
+- No dependencies, no `reporting/*` engine change, no threshold/policy change.
+
+---
+
+## ADR-0031 — Per-Test Risk Scoring and Anomaly Detection
+
+- **Status:** Accepted
+- **Date:** 2026-09-22
+- **Supersedes:** nothing; complements ADR-0028, ADR-0029, ADR-0030
+- **Enforced by:** `reporting/risk.ts` (`buildRiskScores`, `detectAnomalies`), `dashboard/server.ts` (`QualityIntelligenceState.risks/anomalies`), `dashboard/web/app.js` (`quality.risk.*`, `quality.anomaly.*`), `tests/smoke/RISK-001.spec.ts`, `test-cases/catalog/risk.ts`
+
+### Context
+
+Step 5 analytics (`trend` `reporting/trend.ts`, `trend-policy` `reporting/trend-policy.ts`, `slo` `reporting/slo.ts`, `flake` `reporting/flake.ts`, `metrics` `reporting/metrics.ts`) and Step 6 `recommendations` `reporting/recommendations.ts` expose pass rates, regressions, defect density, and flake, but there is no per-test risk score or deterministic anomaly signal to prioritize investigation. Visual dashboard intelligence alone re-visualizes existing data without new evidence.
+
+### Decision
+
+1. **Add deterministic risk/anomaly engine** `reporting/risk.ts` — pure `buildRiskScores(history)` + `detectAnomalies(trendPoints, metricsPoints)` reusing existing evidence (`flakeRate` `reporting/flake.ts:80`, `regressionCount` `reporting/trend.ts:126`, `defectDensity` `reporting/slo.ts:103`, `trendSlope` `reporting/trend.ts:138`, `evaluated` variance `reporting/metrics.ts:54`).
+2. **Risk score 0–100** `RISK_SCHEMA_VERSION=1`, `MAX_RISK=100`, `severity low/medium/high` `severityForScore`, factors `flake*0.4 + regression*0.3 + defect-density*0.2 + trend-anomaly*0.1` capped 100, `observedFacts {flakeRate, regressionCount, defectDensity, trendSlope, evaluatedCount}` vs `interpretation` separated, `evidence {runIds,flakeEvidenceRunIds,regressionRunIds}`, `costCents=0`, `aiAssisted=false`, deterministic sort `riskScore desc` + `catalogId`.
+3. **Anomaly detection** deterministic `z-score >2` on `trend.points[].passRate` and `metrics.points[].evaluated` (last point vs history mean/stdev), `expectedRange [mean±2*stdev]`, `severity medium/high`, `observedFacts {runId,kind,observedValue,mean,stdev}` vs `interpretation`, `cost 0`, sorted `runId/kind`.
+4. **Dashboard:** extend existing `GET /api/quality-intelligence` with `risks: PerTestRisk[]|null, anomalies: Anomaly[]|null` fail-closed (`try/catch` → `null`, `slice(0,20)`), render inside QI top 3 `risks` `card-tone-bad/warn/info` `quality.risk.label` `EN: "Top Risks"` / `FR: "Risques principaux"` + `anomalies` `tableWrap` `kind/runId/observed/expected`, reuse `section-subhead`/`grid`/`card`, empty `muted` warnings.
+5. **Safety/cost:** no I/O, no network, no AI provider, no paid/cloud, no new store, `cost 0`, `aiAssisted false`, local-first/read-only, `read` only, degrades gracefully `[]` when history `<1` or `null` when `trend`/`metrics` insufficient.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Visual-only sparklines first | Re-visualizes existing `passRate` already `bar` `dashboard/web/app.css:742` without new evidence; risk data is foundation for visual and AI. |
+| New store for risk/anomaly | Duplicates existing `history`/`trend`/`metrics` evidence; derived scores are computed, not stored. |
+| LLM anomaly detection | Non-deterministic, cost, requires paid/cloud. |
+
+### Consequences
+
+- `GET /api/quality-intelligence` returns `risks`/`anomalies` deterministic, `cost 0`.
+- Dashboard QI shows top 3 risks and anomalies with facts vs interpretation.
+- No dependencies, no `reporting/*` engine change, no threshold change.

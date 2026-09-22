@@ -318,6 +318,17 @@
       'quality.metrics.evaluated': 'Evaluated',
       'quality.metrics.passed': 'Passed',
       'quality.metrics.failed': 'Failed',
+      'quality.recommendations.label': 'QA Recommendations',
+      'quality.recommendations.empty': 'No recommendations — quality is stable or not enough history yet.',
+      'quality.recommendations.fact': 'Observed facts',
+      'quality.recommendations.interpretation': 'Interpretation',
+      'quality.recommendations.cost': 'Cost',
+      'quality.recommendations.aiOff': 'Deterministic (AI off, cost 0)',
+      'quality.risk.label': 'Top Risks',
+      'quality.risk.empty': 'No risks — not enough history yet.',
+      'quality.risk.score': 'Risk {score}',
+      'quality.anomaly.label': 'Anomalies',
+      'quality.anomaly.empty': 'No anomalies detected.',
       'quality.section.slo': 'A. SLO / Error Budget',
       'quality.section.policy': 'B. Policy / Rollback',
 
@@ -709,6 +720,17 @@
       'quality.metrics.evaluated': 'Évalués',
       'quality.metrics.passed': 'Réussis',
       'quality.metrics.failed': 'Échoués',
+      'quality.recommendations.label': 'Recommandations QA',
+      'quality.recommendations.empty': 'Aucune recommandation — qualité stable ou historique insuffisant.',
+      'quality.recommendations.fact': 'Faits observés',
+      'quality.recommendations.interpretation': 'Interprétation',
+      'quality.recommendations.cost': 'Coût',
+      'quality.recommendations.aiOff': 'Déterministe (IA désactivée, coût 0)',
+      'quality.risk.label': 'Risques principaux',
+      'quality.risk.empty': 'Aucun risque — historique insuffisant.',
+      'quality.risk.score': 'Risque {score}',
+      'quality.anomaly.label': 'Anomalies',
+      'quality.anomaly.empty': 'Aucune anomalie détectée.',
       'quality.section.slo': 'A. SLO / Budget d\u2019erreur',
       'quality.section.policy': 'B. Politique / Repli',
       'trend.footer':
@@ -2191,6 +2213,73 @@
       ));
     } else {
       parts.push(el('p', { class: 'muted', text: t('quality.metrics.empty') }));
+    }
+
+    // Recommendations (BUILD 6.3 — deterministic, evidence-backed, AI-ready)
+    parts.push(el('h3', { class: 'section-subhead', text: t('quality.recommendations.label') }));
+    if (qi.recommendations && qi.recommendations.length > 0) {
+      var recCards = qi.recommendations.map(function (r) {
+        var tone = r.severity === 'critical' ? 'bad' : r.severity === 'warn' ? 'warn' : 'info';
+        var factText = t('quality.recommendations.fact') + ': ' + JSON.stringify(r.observedFacts).slice(0, 140);
+        var interpText = t('quality.recommendations.interpretation') + ': ' + r.interpretation;
+        var costText = t('quality.recommendations.cost') + ': ' + String(r.costCents) + ' | ' + (r.aiAssisted ? 'AI' : t('quality.recommendations.aiOff'));
+        return el('div', { class: 'card card-tone-' + tone }, [
+          el('div', { class: 'label', text: r.kind + ' · ' + r.severity }),
+          el('div', { class: 'value', text: r.title }),
+          el('div', { class: 'note', text: r.description }),
+          el('div', { class: 'muted', text: factText }),
+          el('div', { class: 'muted', text: interpText }),
+          el('div', { class: 'muted', text: costText }),
+        ]);
+      });
+      parts.push(el('div', { class: 'grid' }, recCards));
+    } else {
+      parts.push(el('p', { class: 'muted', text: t('quality.recommendations.empty') }));
+    }
+
+    // Risks — top 3 (BUILD 6.4 — per-test risk scoring, reuse cards)
+    parts.push(el('h3', { class: 'section-subhead', text: t('quality.risk.label') }));
+    if (qi.risks && qi.risks.length > 0) {
+      var topRisks = qi.risks.slice(0, 3);
+      var riskCards = topRisks.map(function (r) {
+        var tone = r.severity === 'high' ? 'bad' : r.severity === 'medium' ? 'warn' : 'info';
+        return el('div', { class: 'card card-tone-' + tone }, [
+          el('div', { class: 'label', text: r.catalogId + ' · ' + t('quality.risk.score', { score: String(r.riskScore) }) }),
+          el('div', { class: 'value', text: r.severity }),
+          el('div', { class: 'note', text: r.interpretation }),
+          el('div', { class: 'muted', text: t('quality.recommendations.fact') + ': ' + JSON.stringify(r.observedFacts).slice(0, 120) }),
+        ]);
+      });
+      parts.push(el('div', { class: 'grid' }, riskCards));
+    } else {
+      parts.push(el('p', { class: 'muted', text: t('quality.risk.empty') }));
+    }
+
+    // Anomalies (BUILD 6.4 — deterministic, reuse existing trend/metrics)
+    parts.push(el('h3', { class: 'section-subhead', text: t('quality.anomaly.label') }));
+    if (qi.anomalies && qi.anomalies.length > 0) {
+      var anomalyRows = qi.anomalies.map(function (a) {
+        return el('tr', {}, [
+          el('td', { class: 'mono', text: a.kind }),
+          el('td', { class: 'mono', text: a.runId }),
+          el('td', { class: 'mono', text: String(a.observedValue) }),
+          el('td', { class: 'mono', text: a.expectedRange[0] + '–' + a.expectedRange[1] }),
+        ]);
+      });
+      parts.push(tableWrap(
+        el('table', {}, [
+          el('thead', {}, [el('tr', {}, [
+            el('th', { scope: 'col', text: 'kind' }),
+            el('th', { scope: 'col', text: t('th.runId') }),
+            el('th', { scope: 'col', text: 'observed' }),
+            el('th', { scope: 'col', text: 'expected' }),
+          ])]),
+          el('tbody', {}, anomalyRows),
+        ]),
+        true,
+      ));
+    } else {
+      parts.push(el('p', { class: 'muted', text: t('quality.anomaly.empty') }));
     }
 
     return el('div', {}, parts);
