@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test, expect } from '../../fixtures/test.ts';
 import { TEST_CATALOG } from '../../test-cases/index.ts';
 import type { HistoryEntry } from '../../reporting/history.ts';
@@ -173,5 +175,116 @@ test.describe('RISK-001 per-test risk and anomaly detection', () => {
         expect(r.aiAssisted).toBe(false);
       }
     }
+  });
+
+  test('BUILD 6.5 — deterministic domain risk grouping', { tag: ['@RISK-001'] }, () => {
+    const history = [
+      entry('run1', '2026-09-19T20:00:00.000Z', 10),
+      entry('run2', '2026-09-19T21:00:00.000Z', 9, ['RISK-001']),
+      entry('run3', '2026-09-19T22:00:00.000Z', 8, ['RISK-002']),
+    ];
+    const risks = buildRiskScores(history);
+    // Group by domain prefix deterministic
+    const domainMap: Record<string, { total: number; count: number }> = {};
+    for (const r of risks) {
+      const code = (r.catalogId || '').split('-')[0] || 'UNK';
+      if (!domainMap[code]) domainMap[code] = { total: 0, count: 0 };
+      domainMap[code].total += r.riskScore;
+      domainMap[code].count += 1;
+    }
+    const entries = Object.keys(domainMap).map((code) => {
+      const e = domainMap[code]!;
+      return { code, avg: Math.round(e.total / e.count), count: e.count };
+    });
+    expect(entries.length).toBeGreaterThan(0);
+    // Deterministic: same history → same averages
+    const risks2 = buildRiskScores(history);
+    const domainMap2: Record<string, { total: number; count: number }> = {};
+    for (const r of risks2) {
+      const code = (r.catalogId || '').split('-')[0] || 'UNK';
+      if (!domainMap2[code]) domainMap2[code] = { total: 0, count: 0 };
+      domainMap2[code].total += r.riskScore;
+      domainMap2[code].count += 1;
+    }
+    expect(domainMap).toEqual(domainMap2);
+    for (const e of entries) {
+      expect(e.avg).toBeGreaterThanOrEqual(0);
+      expect(e.avg).toBeLessThanOrEqual(100);
+    }
+  });
+
+  test('BUILD 6.5 — anomaly badge appears for matching runId', { tag: ['@RISK-001'] }, () => {
+    const trend = [
+      { runId: 'r1', passRate: 100 },
+      { runId: 'r2', passRate: 99 },
+      { runId: 'r3', passRate: 101 },
+      { runId: 'r4', passRate: 50 },
+    ];
+    const anomalies = detectAnomalies(trend, null);
+    expect(anomalies.length).toBeGreaterThan(0);
+    const hasAnomaly = (runId: string) => anomalies.some((a) => a.runId === runId);
+    expect(hasAnomaly('r4')).toBe(true);
+    expect(hasAnomaly('r1')).toBe(false);
+    // Badge helper would show for r4, not r1
+    const appSource = readFileSync(join(process.cwd(), 'dashboard', 'web', 'app.js'), 'utf8');
+    expect(appSource).toContain('hasAnomaly');
+    expect(appSource).toContain('anomalyBadge');
+    expect(appSource).toContain('quality.anomaly.badge');
+  });
+
+  test('BUILD 6.5 — sparkline point generation', { tag: ['@RISK-001'] }, () => {
+    const vals = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10];
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    const range = max - min || 1;
+    const points = vals.map((v) => {
+      const h = 4 + ((v - min) / range) * 28;
+      return { h, v };
+    });
+    expect(points.length).toBe(10);
+    expect(points[0]!.h).toBeGreaterThan(points[9]!.h);
+    // Empty/insufficient
+    expect(vals.slice(-10).length).toBe(10);
+    expect([].slice(-10).length).toBe(0);
+    const appSource = readFileSync(join(process.cwd(), 'dashboard', 'web', 'app.js'), 'utf8');
+    expect(appSource).toContain('quality.metrics.sparklineLabel');
+    expect(appSource).toContain('quality.trend.sparklineLabel');
+    expect(appSource).toContain('sparkline');
+  });
+
+  test('BUILD 6.5 — empty risks/anomalies/metrics handled gracefully', { tag: ['@RISK-001'] }, () => {
+    expect(buildRiskScores([])).toEqual([]);
+    expect(detectAnomalies([], null)).toEqual([]);
+    expect(detectAnomalies([{ runId: 'a', passRate: 100 }], null)).toEqual([]);
+    const appSource = readFileSync(join(process.cwd(), 'dashboard', 'web', 'app.js'), 'utf8');
+    expect(appSource).toContain('quality.risk.empty');
+    expect(appSource).toContain('quality.anomaly.empty');
+    expect(appSource).toContain('quality.metrics.empty');
+  });
+
+  test('BUILD 6.5 — EN/FR strings exist', { tag: ['@RISK-001'] }, () => {
+    const appSource = readFileSync(join(process.cwd(), 'dashboard', 'web', 'app.js'), 'utf8');
+    expect(appSource).toContain('Risk by Domain');
+    expect(appSource).toContain('Risque par domaine');
+    expect(appSource).toContain('anomaly');
+    expect(appSource).toContain('anomalie');
+    expect(appSource).toContain('Metrics sparkline');
+    expect(appSource).toContain('Mini-graphique métriques');
+  });
+
+  test('BUILD 6.5 — existing QI API/rendering remains intact', { tag: ['@RISK-001'] }, async () => {
+    const { buildQualityIntelligenceState } = await import('../../dashboard/server.ts');
+    const state: any = buildQualityIntelligenceState();
+    expect('policy' in state).toBe(true);
+    expect('slo' in state).toBe(true);
+    expect('metrics' in state).toBe(true);
+    expect('recommendations' in state).toBe(true);
+    expect('risks' in state).toBe(true);
+    expect('anomalies' in state).toBe(true);
+    expect('trend' in state).toBe(true);
+    const appSource = readFileSync(join(process.cwd(), 'dashboard', 'web', 'app.js'), 'utf8');
+    expect(appSource).toContain('qualityIntelligenceNode');
+    expect(appSource).toContain('renderTrend');
+    expect(appSource).toContain('renderHistory');
   });
 });

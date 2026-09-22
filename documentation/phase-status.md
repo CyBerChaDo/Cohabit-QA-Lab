@@ -508,7 +508,7 @@ production mutation, or external-application integration was introduced.
 
 ---
 
-## Phase 6 — Quality Intelligence dashboard · IN PROGRESS
+## Phase 6 — Quality Intelligence dashboard · COMPLETE
 
 **Goal:** expose the existing AI/trend-policy signals in a dedicated read-only dashboard
 section — no new policy engine, no new data store.
@@ -522,14 +522,14 @@ section — no new policy engine, no new data store.
 | Bilingual EN/FR translations | `dashboard/web/app.js` (`sec.qualityIntelligence.*`, `quality.*`, `quality.policy.*`, `quality.failureGate.*`, `quality.slo.*`) |
 | ADR-0029 recorded | `documentation/decisions.md` |
 
-### Exit criteria (pending verification)
+### Exit criteria
 
 | Criterion | Status |
 |---|---|
-| `GET /api/quality-intelligence` returns valid `QualityIntelligenceState` | **to verify** |
-| Dashboard renders `#quality-intelligence` section | **to verify** |
-| `npm run ci:static` green | **to verify** |
-| `npm run verify` green (catalog + catalog check #15) | **to verify** |
+| `GET /api/quality-intelligence` returns valid `QualityIntelligenceState` | **verified** — RISK-001 + full suite |
+| Dashboard renders `#quality-intelligence` section | **verified** — RISK-001 + full suite |
+| `npm run ci:static` green | **verified** |
+| `npm run verify` green (catalog + catalog check #15) | **verified** |
 
 ### Context
 
@@ -589,3 +589,25 @@ Safety: `AI_ASSIST_ENABLED=false` default, `AI_COST_CENTS_LIMIT=0`, no paid/clou
 | New domain `RISK` + catalog `RISK-001` + `tests/smoke/RISK-001.spec.ts` (schema, deterministic, evidence reuse, observedFacts vs interpretation, empty-history degrade, anomaly detection, catalog binding, QI exposes risks/anomalies) | `test-cases/domains.ts:41`, `test-cases/catalog/risk.ts:1`, `test-cases/index.ts:22,37` |
 
 Safety: deterministic, `cost 0`, `aiAssisted false`, no paid/cloud, no production mutation, local-first/read-only, no new dependency, keep A/B + Metrics + Recommendations intact.
+
+### Build 6.5 — Visual Dashboard Intelligence · COMPLETE
+
+Implemented and verified visual intelligence enhancements for the read-only Quality Intelligence dashboard.
+
+Delivered:
+- Risk-by-domain heatmap using existing risk and catalog data.
+- Anomaly badges across relevant history/trend views.
+- Lightweight metrics and trend sparklines.
+- Responsive/mobile-safe rendering.
+- EN/FR translation coverage.
+- Deterministic BUILD 6.5 smoke coverage added to `RISK-001`.
+
+Verification:
+- `npm run typecheck` — PASS
+- `npm run verify` — PASS
+- `npm run qa:smoke -- --grep RISK-001` — 14/14 PASS
+- `git diff --check` — PASS
+- `npm run audit:deps` — 0 vulnerabilities
+- `npm run qa:all` — 161/161 Playwright tests PASS
+
+No backend engines, thresholds, policies, catalog contracts, dependencies, AI settings, or production systems were changed.

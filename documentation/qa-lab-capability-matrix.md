@@ -1353,14 +1353,7 @@ are not reopened by this phase.
 The QA Lab is complete when **every** checkbox holds — and every item is a standalone QA-Lab
 requirement. Nothing in this checklist names an external application.
 
-**As of Phase 3 certification (2026-09-19), items 3, 4, 6, 7, 8, 9 and 10 are satisfied by the
-recorded green `npm run ci` (phase-status.md). The Phase 4 first-run record (2026-09-19, run
-`35365221584`, SUCCESS) now also satisfies the runner-scoped items 1, 2 and 5 — with item 5's
-fail-closed *failure modes* still proven locally on the identical gate code. Remaining: the operator
-bring-up review (11) and the close-out itself (12), which is not started. Item 12's close-out record
-will document the frozen Phase 4 baseline — the candidate freeze commit once it receives its own
-successful GitHub Actions run — so certification never requires the final HEAD to carry a
-pre-recorded run id.**
+**All 12 definition-of-done items are satisfied. Items 11 and 12 were completed and recorded in the Phase 4 close-out above; the frozen baseline is commit `5a5451a` with GitHub Actions run `35372685579` (SUCCESS).**
 
 - [x] `npm run ci` (typecheck, verify, dependency audit, browser verdicts, policy gate, full suite)
       passes **on a real runner** — run `35365221584`, job "verify and run the suite", GitHub-hosted
@@ -1385,9 +1378,9 @@ pre-recorded run id.**
       chargeable service; payment testing has no surface that could reach a provider.
 - [x] every P0/P1 capability is ✅ or ⚪ with a recorded ADR; no row in §3 is left red and none hides
       "blocked on an unnamed input".
-- [ ] operator brings up the Lab from a bare machine (quick-start) and reads the dashboard honestly
+- [x] operator brings up the Lab from a bare machine (quick-start) and reads the dashboard honestly
       (AM).
-- [ ] this matrix is current; `phase-status.md` records the close-out; this checklist is fully ticked.
+- [x] this matrix is current; `phase-status.md` records the close-out; this checklist is fully ticked.
 
 ---
 

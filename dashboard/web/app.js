@@ -15,6 +15,8 @@
   var STORAGE_KEY = 'cohabit-qa-lang';
   var state = null;
   var currentLang = 'en';
+  var qiAnomaliesCache = null;
+  var qiCache = null;
 
   /* ------------------------------------------------------------ translations */
 
@@ -327,8 +329,12 @@
       'quality.risk.label': 'Top Risks',
       'quality.risk.empty': 'No risks — not enough history yet.',
       'quality.risk.score': 'Risk {score}',
+      'quality.risk.heatmap': 'Risk by Domain',
       'quality.anomaly.label': 'Anomalies',
       'quality.anomaly.empty': 'No anomalies detected.',
+      'quality.anomaly.badge': 'anomaly',
+      'quality.metrics.sparklineLabel': 'Metrics sparkline (evaluated)',
+      'quality.trend.sparklineLabel': 'Trend sparkline (pass rate)',
       'quality.section.slo': 'A. SLO / Error Budget',
       'quality.section.policy': 'B. Policy / Rollback',
 
@@ -729,8 +735,12 @@
       'quality.risk.label': 'Risques principaux',
       'quality.risk.empty': 'Aucun risque — historique insuffisant.',
       'quality.risk.score': 'Risque {score}',
+      'quality.risk.heatmap': 'Risque par domaine',
       'quality.anomaly.label': 'Anomalies',
       'quality.anomaly.empty': 'Aucune anomalie détectée.',
+      'quality.anomaly.badge': 'anomalie',
+      'quality.metrics.sparklineLabel': 'Mini-graphique métriques (évalués)',
+      'quality.trend.sparklineLabel': 'Mini-graphique tendance (taux de réussite)',
       'quality.section.slo': 'A. SLO / Budget d\u2019erreur',
       'quality.section.policy': 'B. Politique / Repli',
       'trend.footer':
@@ -996,6 +1006,34 @@
 
   function hasData(obj) {
     return obj !== null && obj !== undefined && 'available' in obj && obj.available === true;
+  }
+
+  function hasAnomaly(runId) {
+    if (!qiAnomaliesCache || !runId) return false;
+    for (var i = 0; i < qiAnomaliesCache.length; i++) {
+      if (qiAnomaliesCache[i].runId === runId) return true;
+    }
+    return false;
+  }
+
+  function anomalyBadge() {
+    return chip(t('quality.anomaly.badge'), 'warn');
+  }
+
+  function refreshAnomalyBadges() {
+    if (!qiAnomaliesCache) return;
+    var histRows = document.querySelectorAll('#history tr[data-run]');
+    for (var i = 0; i < histRows.length; i++) {
+      var runId = histRows[i].getAttribute('data-run');
+      if (hasAnomaly(runId) && !histRows[i].querySelector('.chip')) {
+        var firstCell = histRows[i].querySelector('td.mono');
+        if (firstCell) {
+          var badge = anomalyBadge();
+          badge.style.marginLeft = '6px';
+          firstCell.appendChild(badge);
+        }
+      }
+    }
   }
 
   function tableWrap(tableEl, wide) {
@@ -1657,7 +1695,10 @@
             'aria-label': t('history.viewRun', { runId: entry.runId }),
           },
           [
-            el('td', { class: 'mono', text: entry.runId }),
+            el('td', { class: 'mono' }, [
+              el('span', { text: entry.runId }),
+              hasAnomaly(entry.runId) ? el('span', { style: 'margin-left:6px;vertical-align:middle;', 'aria-label': t('quality.anomaly.badge') }, [anomalyBadge()]) : null,
+            ]),
             el('td', { text: fmtDate(entry.startedAt) }),
             el('td', { text: entry.environment + ' \u00b7 ' + entry.baseUrlHost }),
             el('td', {}, [outcomeChip(entry.kind === 'invocation' ? 'invocation' : entry.status)]),
@@ -1815,7 +1856,10 @@
       var pct = Math.max(0, Math.min(100, point.passRate));
       var tone = point.green ? 'seg-passed' : point.passRate > 0 ? 'seg-timedOut' : 'seg-failed';
       return el('div', { class: 'trend-row' }, [
-        el('span', { class: 'trend-run mono', text: point.runId }),
+        el('span', { class: 'trend-run mono' }, [
+          el('span', { text: point.runId }),
+          hasAnomaly(point.runId) ? el('span', { style: 'margin-left:6px;vertical-align:middle;', 'aria-label': t('quality.anomaly.badge') }, [anomalyBadge()]) : null,
+        ]),
         el('div', { class: 'bar', role: 'img', 'aria-label': point.passed + '/' + point.total }, [
           el('span', { class: tone, style: 'width:' + pct + '%' }),
         ]),
@@ -1877,7 +1921,10 @@
       .reverse()
       .map(function (point) {
         return el('tr', {}, [
-          el('td', { class: 'mono', text: point.runId }),
+          el('td', { class: 'mono' }, [
+            el('span', { text: point.runId }),
+            hasAnomaly(point.runId) ? el('span', { style: 'margin-left:6px;vertical-align:middle;', 'aria-label': t('quality.anomaly.badge') }, [anomalyBadge()]) : null,
+          ]),
           el('td', { text: fmtDate(point.startedAt) }),
           el('td', { class: 'mono', text: point.passed + '/' + point.total }),
           el('td', { class: 'mono', text: point.passRate + '%' }),
@@ -1926,6 +1973,8 @@
   }
 
   function qualityIntelligenceNode(qi) {
+    qiCache = qi;
+    qiAnomaliesCache = qi.anomalies || null;
     if (!qi.available) {
       return el('div', {
         class: 'alert alert-warn',
@@ -2190,6 +2239,29 @@
     // Metrics history (BUILD 6.2 — reuse existing MetricsStore, fail-closed if unseeded)
     parts.push(el('h3', { class: 'section-subhead', text: t('quality.metrics.label') }));
     if (qi.metrics && qi.metrics.points && qi.metrics.points.length > 0) {
+      // Sparklines (BUILD 6.5 — compact inline, last 10 points, accessible, no library)
+      (function () {
+        var valsM = qi.metrics.points.slice(-10).map(function (p) { return p.evaluated; });
+        var valsT = (qi.trend && qi.trend.points) ? qi.trend.points.slice(-10).map(function (p) { return p.passRate; }) : [];
+        function sparkline(vals, label) {
+          if (!vals || vals.length < 2) return null;
+          var min = Math.min.apply(null, vals);
+          var max = Math.max.apply(null, vals);
+          var range = max - min || 1;
+          var bars = vals.map(function (v) {
+            var h = 4 + ((v - min) / range) * 28;
+            return el('span', { style: 'flex:1;background:var(--accent);height:' + h + 'px;border-radius:2px;', 'aria-hidden': 'true' });
+          });
+          return el('div', { style: 'margin-bottom:12px;' }, [
+            el('div', { class: 'card-label-sm', text: label }),
+            el('div', { style: 'display:flex;align-items:end;gap:2px;height:32px;', role: 'img', 'aria-label': label + ' ' + vals.join('→') }, bars),
+          ]);
+        }
+        var ms = sparkline(valsM, t('quality.metrics.sparklineLabel'));
+        if (ms) parts.push(ms);
+        var ts = sparkline(valsT, t('quality.trend.sparklineLabel'));
+        if (ts) parts.push(ts);
+      })();
       var recentMetrics = qi.metrics.points.slice(-10).reverse();
       var metricRows = recentMetrics.map(function (p) {
         return el('tr', {}, [
@@ -2255,6 +2327,41 @@
       parts.push(el('p', { class: 'muted', text: t('quality.risk.empty') }));
     }
 
+    // Domain risk heatmap (BUILD 6.5 — Risk by Domain, deterministic avg)
+    parts.push(el('h3', { class: 'section-subhead', text: t('quality.risk.heatmap') }));
+    if (qi.risks && qi.risks.length > 0) {
+      var domainMap = {};
+      for (var ri = 0; ri < qi.risks.length; ri++) {
+        var rr = qi.risks[ri];
+        var code = (rr.catalogId || '').split('-')[0] || 'UNK';
+        if (!domainMap[code]) domainMap[code] = { code: code, total: 0, count: 0 };
+        domainMap[code].total += rr.riskScore;
+        domainMap[code].count += 1;
+      }
+      var domainEntries = Object.keys(domainMap).map(function (code) {
+        var e = domainMap[code];
+        var avg = Math.round(e.total / e.count);
+        var title = code;
+        if (state && state.catalog && state.catalog.byDomain) {
+          for (var di = 0; di < state.catalog.byDomain.length; di++) {
+            if (state.catalog.byDomain[di].code === code) { title = state.catalog.byDomain[di].title; break; }
+          }
+        }
+        return { code: code, title: title, avg: avg, count: e.count };
+      }).sort(function (a, b) { return b.avg - a.avg; });
+      var heatmapCards = domainEntries.map(function (d) {
+        var tone = d.avg >= 70 ? 'bad' : d.avg >= 40 ? 'warn' : 'info';
+        return el('div', { class: 'card card-tone-' + tone }, [
+          el('div', { class: 'label', text: d.code + ' · ' + d.title }),
+          el('div', { class: 'value', text: String(d.avg) + '%' }),
+          el('div', { class: 'note', text: d.count + ' tests' }),
+        ]);
+      });
+      parts.push(el('div', { class: 'grid' }, heatmapCards));
+    } else {
+      parts.push(el('p', { class: 'muted', text: t('quality.risk.empty') }));
+    }
+
     // Anomalies (BUILD 6.4 — deterministic, reuse existing trend/metrics)
     parts.push(el('h3', { class: 'section-subhead', text: t('quality.anomaly.label') }));
     if (qi.anomalies && qi.anomalies.length > 0) {
@@ -2281,6 +2388,8 @@
     } else {
       parts.push(el('p', { class: 'muted', text: t('quality.anomaly.empty') }));
     }
+
+    setTimeout(refreshAnomalyBadges, 0);
 
     return el('div', {}, parts);
   }
