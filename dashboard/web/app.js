@@ -249,6 +249,78 @@
       'trend.footer':
         'The comparison here is against the previous execution run, not a pinned baseline. For a pinned comparison, use "npm run trend:report -- --baseline=<runId>".',
 
+      'sec.qualityIntelligence.title': 'Quality Intelligence',
+      'sec.qualityIntelligence.desc': 'Deterministic trend-policy signals — baseline vs current pass rate, threshold status, and rollback-review state.',
+      'quality.loading': 'Loading quality intelligence…',
+      'quality.unavailable': 'Quality intelligence is unavailable: {message}',
+      'quality.nodata': 'No execution runs recorded yet. Run the suite to generate trend-policy signals.',
+      'quality.slo.label': 'SLO',
+      'quality.slo.target': 'SLO target',
+      'quality.slo.current': 'Current pass rate',
+      'quality.slo.met': 'SLO met',
+      'quality.slo.notMet': 'SLO not met',
+      'quality.policy.label': 'Policy report',
+      'quality.policy.schemaVersion': 'Policy schema v{version}',
+      'quality.policy.baseline': 'Baseline run',
+      'quality.policy.baselineValue': '{runId} ({date})',
+      'quality.policy.current': 'Current run',
+      'quality.policy.currentValue': '{runId} ({date})',
+      'quality.policy.passRate': 'Pass rate change',
+      'quality.policy.passRateValue': '{drop}pp drop',
+      'quality.policy.passRateStable': 'No significant pass-rate change',
+      'quality.policy.thresholds': 'Thresholds',
+      'quality.policy.thresholdSlo': 'SLO: {percent}% pass rate',
+      'quality.policy.thresholdDrop': 'Max {max}pp pass-rate drop',
+      'quality.policy.thresholdRegressions': 'Zero regressions',
+      'quality.policy.thresholdIntroduced': 'Zero introduced failures',
+      'quality.policy.thresholdDropped': 'Zero dropped checks',
+      'quality.policy.breach': 'Threshold breach',
+      'quality.policy.breachNone': 'No threshold breaches',
+      'quality.policy.breaches': '{count} threshold breach(es)',
+      'quality.policy.rollbackReview': 'Rollback review',
+      'quality.policy.rollbackReviewRequired': 'Required',
+      'quality.policy.rollbackReviewNotRequired': 'Not required',
+      'quality.policy.comparison': 'Catalog comparison',
+      'quality.policy.regressions': 'Regressions',
+      'quality.policy.introduced': 'Introduced',
+      'quality.policy.fixed': 'Fixed',
+      'quality.policy.stillFailing': 'Still failing',
+      'quality.policy.dropped': 'Dropped',
+      'quality.policy.unchanged': 'Unchanged',
+      'quality.failureGate.label': 'Latest run failure gate',
+      'quality.failureGate.failed': 'Latest execution run has failures',
+      'quality.failureGate.passing': 'Latest execution run is clean',
+      'quality.failureGate.runId': 'Run {runId}',
+      'quality.failureGate.failedCount': '{n} failed',
+      'quality.failureGate.timedOutCount': '{n} timed out',
+      'quality.failureGate.incomplete': 'Incomplete: {defect}',
+      'quality.failureGate.coverageGap': 'Coverage gap: {gap}',
+      'quality.policy.healthy': 'Policy healthy — no threshold breaches',
+      'quality.policy.unhealthy': 'Policy unhealthy — threshold breach detected',
+      'quality.errorBudget.label': 'Error Budget',
+      'quality.errorBudget.consumed': '{value}% consumed',
+      'quality.errorBudget.remaining': '{value}% remaining',
+      'quality.defectDensity.label': 'Defect Density',
+      'quality.defectDensity.value': '{value} per 100 tests',
+      'quality.defectDensity.clusterValue': '{value} cluster obs. per 100 tests',
+      'quality.flake.label': 'Flake Analytics',
+      'quality.flake.rate': '{value}% flake rate',
+      'quality.flake.quarantined': '{count} quarantined',
+      'quality.clusters.label': 'Top Failure Clusters',
+      'quality.clusters.none': 'No failure clusters recorded.',
+      'quality.clusters.occurrences': '{count} occurrence(s)',
+      'quality.clusters.affectedTests': 'Affected tests',
+      'quality.alerts.label': 'Alert Rules',
+      'quality.alerts.passed': 'All rules passing',
+      'quality.alerts.fired': '{count} rule(s) fired',
+      'quality.metrics.label': 'Metrics History',
+      'quality.metrics.empty': 'No metrics recorded yet — run "npm run metrics:record" to seed the store.',
+      'quality.metrics.evaluated': 'Evaluated',
+      'quality.metrics.passed': 'Passed',
+      'quality.metrics.failed': 'Failed',
+      'quality.section.slo': 'A. SLO / Error Budget',
+      'quality.section.policy': 'B. Policy / Rollback',
+
       'browsers.none':
         'No browser-launch verdict recorded yet. Run "npm run probe:browsers" to establish which browsers can start on this machine.',
       'th.browser': 'browser',
@@ -322,6 +394,12 @@
 
       'common.na': 'n/a',
       'common.unknown': 'unknown',
+      'common.failed': 'failed',
+      'common.timedOut': 'timed out',
+      'th.check': 'check',
+      'th.value': 'value',
+      'th.threshold': 'threshold',
+      'th.status': 'status',
     },
 
     fr: {
@@ -560,6 +638,79 @@
       'th.trendFlaky': 'instables',
       'trend.green.yes': 'verte',
       'trend.green.no': 'non verte',
+      'sec.qualityIntelligence.title': 'Intelligence qualit\u00e9',
+      'sec.qualityIntelligence.desc':
+        'Signaux d\u00e9terministes de politique de tendance \u2014 taux de r\u00e9ussite de base vs courant, \u00e9tat des seuils, et \u00e9tat de la r\u00e9vision de repli.',
+      'quality.loading': 'Chargement de l\u2019intelligence qualit\u00e9\u2026',
+      'quality.unavailable': 'L\u2019intelligence qualit\u00e9 est indisponible : {message}',
+      'quality.nodata':
+        'Aucune ex\u00e9cution enregistr\u00e9e pour l\u2019instant. Lancez la suite pour g\u00e9n\u00e9rer les signaux de politique de tendance.',
+      'quality.slo.label': 'SLO',
+      'quality.slo.target': 'Objectif SLO',
+      'quality.slo.current': 'Taux de r\u00e9ussite actuel',
+      'quality.slo.met': 'SLO atteint',
+      'quality.slo.notMet': 'SLO non atteint',
+      'quality.policy.label': 'Rapport de politique',
+      'quality.policy.schemaVersion': 'Version du sch\u00e9ma de politique v{version}',
+      'quality.policy.baseline': 'Ex\u00e9cution de base',
+      'quality.policy.baselineValue': '{runId} ({date})',
+      'quality.policy.current': 'Ex\u00e9cution courante',
+      'quality.policy.currentValue': '{runId} ({date})',
+      'quality.policy.passRate': 'Variation du taux de r\u00e9ussite',
+      'quality.policy.passRateValue': 'Baisse de {drop}pp',
+      'quality.policy.passRateStable': 'Variation insignifiante du taux de r\u00e9ussite',
+      'quality.policy.thresholds': 'Seuils',
+      'quality.policy.thresholdSlo': 'SLO : {percent}% de taux de r\u00e9ussite',
+      'quality.policy.thresholdDrop': 'Baisse max de {max}pp du taux de r\u00e9ussite',
+      'quality.policy.thresholdRegressions': 'Z\u00e9ro r\u00e9gression',
+      'quality.policy.thresholdIntroduced': 'Z\u00e9ro \u00e9chec introduit',
+      'quality.policy.thresholdDropped': 'Z\u00e9ro v\u00e9rification supprim\u00e9e',
+      'quality.policy.breach': 'Violation de seuil',
+      'quality.policy.breachNone': 'Aucune violation de seuil',
+      'quality.policy.breaches': '{count} violation(s) de seuil',
+      'quality.policy.rollbackReview': 'R\u00e9vision de repli',
+      'quality.policy.rollbackReviewRequired': 'Requise',
+      'quality.policy.rollbackReviewNotRequired': 'Non requise',
+      'quality.policy.comparison': 'Comparaison du catalogue',
+      'quality.policy.regressions': 'R\u00e9gressions',
+      'quality.policy.introduced': 'Introduites',
+      'quality.policy.fixed': 'Corrig\u00e9es',
+      'quality.policy.stillFailing': 'Toujours en \u00e9chec',
+      'quality.policy.dropped': 'Supprim\u00e9es',
+      'quality.policy.unchanged': 'Inchang\u00e9es',
+      'quality.failureGate.label': 'Porte d\u2019\u00e9chec de la derni\u00e8re ex\u00e9cution',
+      'quality.failureGate.failed': 'La derni\u00e8re ex\u00e9cution comporte des \u00e9checs',
+      'quality.failureGate.passing': 'La derni\u00e8re ex\u00e9cution est propre',
+      'quality.failureGate.runId': 'Ex\u00e9cution {runId}',
+      'quality.failureGate.failedCount': '{n} \u00e9chou\u00e9(s)',
+      'quality.failureGate.timedOutCount': '{n} expir\u00e9(s)',
+      'quality.failureGate.incomplete': 'Incomplet : {defect}',
+      'quality.failureGate.coverageGap': 'Lacune de couverture : {gap}',
+      'quality.policy.healthy': 'Politique saine \u2014 aucune violation de seuil',
+      'quality.policy.unhealthy': 'Politique insalubre \u2014 violation de seuil d\u00e9tect\u00e9e',
+      'quality.errorBudget.label': 'Budget d\u2019erreur',
+      'quality.errorBudget.consumed': '{value}% consomm\u00e9',
+      'quality.errorBudget.remaining': '{value}% restant',
+      'quality.defectDensity.label': 'Densit\u00e9 de d\u00e9fauts',
+      'quality.defectDensity.value': '{value} pour 100 tests',
+      'quality.defectDensity.clusterValue': '{value} obs. de clusters pour 100 tests',
+      'quality.flake.label': 'Analyse de la fiabilit\u00e9',
+      'quality.flake.rate': '{value}% de taux d\u2019instabilit\u00e9',
+      'quality.flake.quarantined': '{count} en quarantaine',
+      'quality.clusters.label': 'Principaux clusters d\u2019\u00e9checs',
+      'quality.clusters.none': 'Aucun cluster d\u2019\u00e9chec enregistr\u00e9.',
+      'quality.clusters.occurrences': '{count} occurrence(s)',
+      'quality.clusters.affectedTests': 'Tests affect\u00e9s',
+      'quality.alerts.label': 'R\u00e8gles d\u2019alerte',
+      'quality.alerts.passed': 'Toutes les r\u00e8gles sont satisfaites',
+      'quality.alerts.fired': '{count} r\u00e8gle(s) d\u00e9clench\u00e9e(s)',
+      'quality.metrics.label': 'Historique des métriques',
+      'quality.metrics.empty': 'Aucune métrique enregistrée — exécutez « npm run metrics:record » pour initialiser le stockage.',
+      'quality.metrics.evaluated': 'Évalués',
+      'quality.metrics.passed': 'Réussis',
+      'quality.metrics.failed': 'Échoués',
+      'quality.section.slo': 'A. SLO / Budget d\u2019erreur',
+      'quality.section.policy': 'B. Politique / Repli',
       'trend.footer':
         'La comparaison ici porte sur l’exécution précédente, pas sur une base figée. Pour une comparaison figée, utilisez « npm run trend:report -- --baseline=<runId> ».',
 
@@ -640,6 +791,12 @@
 
       'common.na': 'n/d',
       'common.unknown': 'inconnu',
+      'common.failed': 'échoué',
+      'common.timedOut': 'expiré',
+      'th.check': 'vérification',
+      'th.value': 'valeur',
+      'th.threshold': 'seuil',
+      'th.status': 'état',
     },
   };
 
@@ -1722,6 +1879,323 @@
     ]);
   }
 
+  /* ---------------------------------------------------------------- quality-intelligence --- */
+
+  function renderQualityIntelligence() {
+    var section = document.getElementById('quality-intelligence');
+    renderInto(section, function () {
+      return el('div', { class: 'muted', text: t('quality.loading') });
+    });
+    fetch('/api/quality-intelligence')
+      .then(function (res) {
+        if (!res.ok) throw new Error('quality-intelligence API returned ' + res.status);
+        return res.json();
+      })
+      .then(function (qi) {
+        renderInto(section, function () {
+          return qualityIntelligenceNode(qi);
+        });
+      })
+      .catch(function (error) {
+        renderInto(section, function () {
+          return el('div', { class: 'alert alert-warn', text: t('quality.unavailable', { message: error.message }) });
+        });
+      });
+  }
+
+  function qualityIntelligenceNode(qi) {
+    if (!qi.available) {
+      return el('div', {
+        class: 'alert alert-warn',
+        text: t('quality.unavailable', { message: qi.error || t('common.unknown') }),
+      });
+    }
+    if (!qi.policy && !qi.failureGate) {
+      return el('p', { class: 'muted', text: t('quality.nodata') });
+    }
+
+    var parts = [];
+
+    // A. SLO / Error Budget
+    if (qi.slo) {
+      parts.push(el('h3', { class: 'section-subhead', text: t('quality.section.slo') }));
+      var sloTone = qi.slo.met ? 'ok' : qi.slo.currentPassRate !== null ? 'warn' : 'info';
+      parts.push(el('div', { class: 'grid' }, [
+        card(
+          t('quality.slo.label'),
+          qi.slo.met ? t('quality.slo.met') : t('quality.slo.notMet'),
+          t('quality.policy.thresholdSlo', { percent: String(qi.slo.targetPassRatePercent) }),
+          sloTone,
+        ),
+        card(
+          t('quality.policy.current'),
+          qi.policy ? qi.policy.currentRunId : t('common.na'),
+          qi.policy ? t('quality.policy.passRateValue', { drop: String(qi.policy.passRateDropPercentPoints) }) : t('common.na'),
+          qi.policy && qi.policy.rollbackReviewRequired ? 'bad' : 'ok',
+        ),
+      ]));
+
+      // Error budget progress bar
+      if (qi.slo.errorBudgetConsumedPercent !== null) {
+        var consumed = qi.slo.errorBudgetConsumedPercent;
+        var remaining = qi.slo.errorBudgetRemainingPercent !== null ? qi.slo.errorBudgetRemainingPercent : 100 - consumed;
+        var barTone = consumed >= 100 ? 'bad' : consumed >= 50 ? 'warn' : 'ok';
+        parts.push(el('div', { class: 'section section-quiet', style: 'padding:12px 16px' }, [
+          el('div', { class: 'card-label-sm', text: t('quality.errorBudget.label') }),
+          el('div', { class: 'progress-bar', role: 'img', 'aria-label': t('quality.errorBudget.consumed', { value: String(consumed) }) }, [
+            el('div', { class: 'progress-fill progress-fill-' + barTone, style: 'width:' + Math.min(100, consumed) + '%' }),
+          ]),
+          el('div', { class: 'progress-legend' }, [
+            el('span', { class: 'progress-legend-item', text: t('quality.errorBudget.consumed', { value: String(consumed) }) }),
+            el('span', { class: 'progress-legend-item', text: t('quality.errorBudget.remaining', { value: String(remaining) }) }),
+          ]),
+        ]));
+      }
+
+      // Defect density and flake summary cards
+      if (qi.slo.defectDensity || qi.slo.flake) {
+        var intelCards = [];
+        if (qi.slo.defectDensity) {
+          var dd = qi.slo.defectDensity;
+          intelCards.push(card(
+            t('quality.defectDensity.label'),
+            dd.observedDefectDensityProxyPer100Tests !== null
+              ? t('quality.defectDensity.value', { value: String(dd.observedDefectDensityProxyPer100Tests) })
+              : t('common.na'),
+            dd.failureClusterDensityPer100Tests !== null
+              ? t('quality.defectDensity.clusterValue', { value: String(dd.failureClusterDensityPer100Tests) })
+              : '',
+            dd.observedDefectDensityProxyPer100Tests !== null && dd.observedDefectDensityProxyPer100Tests > 0 ? 'warn' : 'ok',
+          ));
+        }
+        if (qi.slo.flake) {
+          var fl = qi.slo.flake;
+          var flakeTone = fl.flakeRatePercent !== null && fl.flakeRatePercent > 0 ? 'warn' : 'ok';
+          intelCards.push(card(
+            t('quality.flake.label'),
+            fl.flakeRatePercent !== null
+              ? t('quality.flake.rate', { value: String(fl.flakeRatePercent) })
+              : t('common.na'),
+            fl.quarantinedIds.length > 0
+              ? t('quality.flake.quarantined', { count: String(fl.quarantinedIds.length) })
+              : '',
+            flakeTone,
+          ));
+        }
+        if (intelCards.length > 0) {
+          parts.push(el('div', { class: 'grid' }, intelCards));
+        }
+      }
+    }
+
+    // B. Policy / Rollback
+    if (qi.policy) {
+      parts.push(el('h3', { class: 'section-subhead', text: t('quality.section.policy') }));
+      var policyTone = qi.policy.rollbackReviewRequired ? 'bad' : 'ok';
+      parts.push(el('div', { class: 'grid' }, [
+        card(
+          t('quality.policy.rollbackReview'),
+          qi.policy.rollbackReviewRequired ? t('quality.policy.rollbackReviewRequired') : t('quality.policy.rollbackReviewNotRequired'),
+          qi.policy.thresholdBreaches.length > 0 ? t('quality.policy.breaches', { count: String(qi.policy.thresholdBreaches.length) }) : t('quality.policy.breachNone'),
+          policyTone,
+        ),
+      ]));
+
+      // Health banner
+      parts.push(
+        qi.policy.rollbackReviewRequired
+          ? el('div', { class: 'alert alert-bad', text: t('quality.policy.unhealthy') })
+          : el('div', { class: 'alert alert-ok', text: t('quality.policy.healthy') }),
+      );
+
+      // Policy details table
+      var policyRows = [];
+      policyRows.push(['Policy schema v' + qi.policy.schemaVersion, 'version']);
+      policyRows.push([t('quality.policy.baseline') + ':', qi.policy.baselineRunId]);
+      policyRows.push([t('quality.policy.current') + ':', qi.policy.currentRunId]);
+      policyRows.push([t('quality.policy.passRate'), String(qi.policy.baselinePassRate) + '% → ' + String(qi.policy.currentPassRate) + '% (' + String(qi.policy.passRateDropPercentPoints) + 'pp)']);
+      parts.push(
+        tableWrap(
+          el('table', {}, [
+            el('thead', {}, [el('tr', {}, ['th.check', 'th.value'].map(function (h) { return el('th', { scope: 'col', text: t(h) }); }))]),
+            el('tbody', {}, policyRows.map(function (row) {
+              return el('tr', {}, [el('td', { text: row[0] }), el('td', { class: 'mono', text: row[1] })]);
+            })),
+          ]),
+          true,
+        ),
+      );
+
+      // Comparison stats
+      if (qi.policy.comparison) {
+        var c = qi.policy.comparison;
+        parts.push(
+          el('div', { class: 'grid' }, [
+            card(t('quality.policy.regressions'), String(c.regressions), '', c.regressions > 0 ? 'bad' : 'ok'),
+            card(t('quality.policy.introduced'), String(c.introduced), '', c.introduced > 0 ? 'bad' : 'ok'),
+            card(t('quality.policy.fixed'), String(c.fixed), '', c.fixed > 0 ? 'ok' : 'info'),
+            card(t('quality.policy.stillFailing'), String(c.stillFailing), '', c.stillFailing > 0 ? 'warn' : 'ok'),
+            card(t('quality.policy.dropped'), String(c.dropped), '', c.dropped > 0 ? 'warn' : 'ok'),
+            card(t('quality.policy.unchanged'), String(c.unchanged), '', 'info'),
+          ]),
+        );
+      }
+    }
+
+    // Failure gate
+    if (qi.failureGate) {
+      var gateTone = qi.failureGate.failed ? 'bad' : 'ok';
+      parts.push(
+        card(
+          t('quality.failureGate.label'),
+          qi.failureGate.failed ? t('quality.failureGate.failed') : t('quality.failureGate.passing'),
+          qi.failureGate.runId ? t('quality.failureGate.runId', { runId: qi.failureGate.runId }) : t('common.na'),
+          gateTone,
+        ),
+      );
+
+      var gateDetails = [];
+      gateDetails.push([t('common.failed'), String(qi.failureGate.failedCount)]);
+      gateDetails.push([t('common.timedOut'), String(qi.failureGate.timedOutCount)]);
+      if (qi.failureGate.incomplete) {
+        gateDetails.push(['Incomplete', qi.failureGate.incomplete]);
+      }
+      if (qi.failureGate.coverageGap) {
+        gateDetails.push(['Coverage gap', qi.failureGate.coverageGap]);
+      }
+      if (gateDetails.length > 0) {
+        parts.push(
+          tableWrap(
+            el('table', {}, [
+            el('thead', {}, [el('tr', {}, ['th.check', 'th.value'].map(function (h) { return el('th', { scope: 'col', text: t(h) }); }))]),
+              el('tbody', {}, gateDetails.map(function (row) {
+                return el('tr', {}, [el('td', { text: row[0] }), el('td', { class: 'mono', text: row[1] })]);
+              })),
+            ]),
+            true,
+          ),
+        );
+      }
+    }
+
+    // Thresholds
+    if (qi.policy && qi.policy.thresholds) {
+      var th = qi.policy.thresholds;
+      parts.push(
+        tableWrap(
+          el('table', {}, [
+            el('thead', {}, [el('tr', {}, ['th.threshold', 'th.value'].map(function (h) { return el('th', { scope: 'col', text: t(h) }); }))]),
+            el('tbody', {}, [
+              [t('quality.policy.thresholdSlo'), String(th.targetPassRatePercent) + '%'],
+              [t('quality.policy.thresholdDrop'), String(th.maxPassRateDropPercentPoints) + 'pp'],
+              [t('quality.policy.thresholdRegressions'), String(th.maxRegressions)],
+              [t('quality.policy.thresholdIntroduced'), String(th.maxIntroducedFailures)],
+              [t('quality.policy.thresholdDropped'), String(th.maxDroppedChecks)],
+            ].map(function (row) {
+              return el('tr', {}, [el('td', { text: row[0] }), el('td', { class: 'mono', text: row[1] })]);
+            })),
+          ]),
+          true,
+        ),
+      );
+    }
+
+    // Threshold breaches
+    if (qi.policy && qi.policy.thresholdBreaches) {
+      if (qi.policy.thresholdBreaches.length > 0) {
+        parts.push(
+          el('div', { class: 'alert alert-bad' }, [
+            el('strong', { text: t('quality.policy.breaches', { count: String(qi.policy.thresholdBreaches.length) }) }),
+            el('ul', {}, qi.policy.thresholdBreaches.map(function (breach) {
+              return el('li', { text: breach });
+            })),
+          ]),
+        );
+      } else {
+        parts.push(el('div', { class: 'alert alert-ok', text: t('quality.policy.breachNone') }));
+      }
+    }
+
+    // Failure clusters
+    if (qi.failureClusters && qi.failureClusters.length > 0) {
+      var clusterRows = qi.failureClusters.map(function (c) {
+        return el('tr', {}, [
+          el('td', { class: 'mono', text: c.clusterId }),
+          el('td', { text: c.catalogId || '\u2014' }),
+          el('td', { text: c.failureClass || '\u2014' }),
+          el('td', { class: 'mono', text: String(c.occurrenceCount) }),
+          el('td', { class: 'mono muted', text: c.sampleFailureSummary ? c.sampleFailureSummary.slice(0, 80) : '\u2014' }),
+        ]);
+      });
+      parts.push(el('h3', { class: 'section-subhead', text: t('quality.clusters.label') }));
+      parts.push(
+        tableWrap(
+          el('table', {}, [
+            el('thead', {}, [el('tr', {}, ['th.check', 'th.check', 'th.check', 'th.value', 'th.value'].map(function (h) {
+              return el('th', { scope: 'col', text: h === 'th.check' ? '' : t(h) });
+            }))]),
+            el('tbody', {}, clusterRows),
+          ]),
+          true,
+        ),
+      );
+    } else if (qi.policy) {
+      parts.push(el('p', { class: 'muted', text: t('quality.clusters.none') }));
+    }
+
+    // Alert rules
+    if (qi.alerts && qi.alerts.length > 0) {
+      var firedCount = qi.alerts.filter(function (a) { return a.triggered; }).length;
+      var alertCards = [];
+      alertCards.push(card(
+        t('quality.alerts.label'),
+        firedCount > 0 ? t('quality.alerts.fired', { count: String(firedCount) }) : t('quality.alerts.passed'),
+        '',
+        firedCount > 0 ? 'bad' : 'ok',
+      ));
+      for (var ai = 0; ai < qi.alerts.length; ai++) {
+        var alert = qi.alerts[ai];
+        alertCards.push(card(
+          alert.ruleId,
+          alert.triggered ? '\u26a0 ' + alert.severity : '\u2713 ' + alert.severity,
+          alert.description,
+          alert.triggered ? 'bad' : 'ok',
+        ));
+      }
+      parts.push(el('div', { class: 'grid' }, alertCards));
+    }
+
+    // Metrics history (BUILD 6.2 — reuse existing MetricsStore, fail-closed if unseeded)
+    parts.push(el('h3', { class: 'section-subhead', text: t('quality.metrics.label') }));
+    if (qi.metrics && qi.metrics.points && qi.metrics.points.length > 0) {
+      var recentMetrics = qi.metrics.points.slice(-10).reverse();
+      var metricRows = recentMetrics.map(function (p) {
+        return el('tr', {}, [
+          el('td', { class: 'mono', text: p.runId }),
+          el('td', { class: 'mono', text: String(p.evaluated) }),
+          el('td', { class: 'mono', text: String(p.passed) }),
+          el('td', { class: 'mono', text: String(p.failed) }),
+        ]);
+      });
+      parts.push(tableWrap(
+        el('table', {}, [
+          el('thead', {}, [el('tr', {}, [
+            el('th', { scope: 'col', text: t('th.runId') }),
+            el('th', { scope: 'col', text: t('quality.metrics.evaluated') }),
+            el('th', { scope: 'col', text: t('quality.metrics.passed') }),
+            el('th', { scope: 'col', text: t('quality.metrics.failed') }),
+          ])]),
+          el('tbody', {}, metricRows),
+        ]),
+        true,
+      ));
+    } else {
+      parts.push(el('p', { class: 'muted', text: t('quality.metrics.empty') }));
+    }
+
+    return el('div', {}, parts);
+  }
+
   /* ---------------------------------------------------------------- browsers --- */
 
   function renderBrowsers() {
@@ -1944,10 +2418,10 @@
     renderCoverage();
     renderHistory();
     renderTrend();
+    renderQualityIntelligence();
     renderBrowsers();
     renderEnvironment();
     renderConfig();
-    renderTests();
     renderFooterNote();
     var refreshed = document.getElementById('refreshed-at');
     if (refreshed && state.generatedAt) {
@@ -1969,22 +2443,65 @@
     status.textContent = '';
     status.appendChild(el('span', { class: 'dot dot-bad', 'aria-hidden': 'true' }));
     status.appendChild(el('span', { text: t('fatal.offline') }));
+    // Ensure the page is not blank when the main state fails — always clear placeholders before injecting
+    var overview = document.getElementById('overview');
+    if (overview) {
+      overview.textContent = '';
+      overview.appendChild(el('div', { class: 'alert alert-bad', text: t('fatal.title') + ': ' + String(message) }));
+    }
+    var runSection = document.getElementById('run');
+    if (runSection) {
+      runSection.textContent = '';
+      runSection.appendChild(el('div', { class: 'alert alert-warn', text: String(message) }));
+    }
+    // Clear other dashboard section placeholders as appropriate
+    var extraSections = ['coverage', 'history', 'trend', 'quality-intelligence', 'browsers', 'environment', 'config'];
+    for (var i = 0; i < extraSections.length; i++) {
+      var sec = document.getElementById(extraSections[i]);
+      if (sec && sec.querySelector('p.muted')) sec.textContent = '';
+    }
   }
 
-  initLanguage();
+  function bootstrap() {
+    try {
+      initLanguage();
+    } catch (error) {
+      console.error('initLanguage failed', error);
+    }
+    var controller = new AbortController();
+    var timeoutId = setTimeout(function () {
+      controller.abort();
+    }, 8000);
+    fetch('/api/state', { signal: controller.signal })
+      .then(function (res) {
+        clearTimeout(timeoutId);
+        if (!res.ok) throw new Error('state API returned ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        clearTimeout(timeoutId);
+        state = data;
+        var loading = document.getElementById('loading');
+        if (loading) loading.remove();
+        try {
+          renderAll();
+        } catch (error) {
+          reportFatal(error.message || String(error));
+        }
+      })
+      .catch(function (error) {
+        clearTimeout(timeoutId);
+        if (error && error.name === 'AbortError') {
+          reportFatal('Dashboard state request timed out');
+        } else {
+          reportFatal(error.message || String(error));
+        }
+      });
+  }
 
-  fetch('/api/state')
-    .then(function (res) {
-      if (!res.ok) throw new Error('state API returned ' + res.status);
-      return res.json();
-    })
-    .then(function (data) {
-      state = data;
-      var loading = document.getElementById('loading');
-      if (loading) loading.remove();
-      renderAll();
-    })
-    .catch(function (error) {
-      reportFatal(error.message);
-    });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrap);
+  } else {
+    bootstrap();
+  }
 })();
