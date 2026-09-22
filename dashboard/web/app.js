@@ -17,6 +17,8 @@
   var currentLang = 'en';
   var qiAnomaliesCache = null;
   var qiCache = null;
+  var qiStatePromise = null;
+  var qiStateError = null;
 
   /* ------------------------------------------------------------ translations */
 
@@ -49,6 +51,8 @@
       'sec.environment.desc': 'The machine the QA Lab runs on, recorded by the environment report.',
       'sec.config.title': 'Next run configuration',
       'sec.config.desc': 'What the QA Lab is configured to target for the next run.',
+
+      'sections.label': 'Sections',
 
       'status.noRun': 'No run yet',
       'status.passing': 'Latest run passing',
@@ -148,6 +152,7 @@
       'tests.loading': 'Loading run {runId}…',
       'tests.loadError': 'Could not load run detail: {message}',
       'tests.loadRunError': 'Could not load {runId}: {message}',
+      'tests.announce': 'Showing run {runId}',
       'tests.setupSuffix': ' setup',
       'tests.retry': 'retry {n}',
       'th.outcome': 'outcome',
@@ -256,9 +261,13 @@
       'quality.loading': 'Loading quality intelligence…',
       'quality.unavailable': 'Quality intelligence is unavailable: {message}',
       'quality.nodata': 'No execution runs recorded yet. Run the suite to generate trend-policy signals.',
+      'quality.insufficient.title': 'More execution history needed',
+      'quality.insufficient.body':
+        'Trend-policy signals require at least two recorded execution runs. Run the suite twice (for example npm run qa:all), then reload this page.',
       'quality.slo.label': 'SLO',
       'quality.slo.target': 'SLO target',
       'quality.slo.current': 'Current pass rate',
+      'quality.slo.currentNote': 'run {runId} · {drop}pp vs baseline',
       'quality.slo.met': 'SLO met',
       'quality.slo.notMet': 'SLO not met',
       'quality.policy.label': 'Policy report',
@@ -330,9 +339,24 @@
       'quality.risk.empty': 'No risks — not enough history yet.',
       'quality.risk.score': 'Risk {score}',
       'quality.risk.heatmap': 'Risk by Domain',
+      'quality.risk.levelLow': 'Low risk',
+      'quality.risk.levelMedium': 'Medium risk',
+      'quality.risk.levelHigh': 'High risk',
+      'quality.risk.legend': 'Risk level',
+      'quality.risk.heatmapTitle': 'Domain {code}: average risk score {avg}/100 over {count} tests',
       'quality.anomaly.label': 'Anomalies',
       'quality.anomaly.empty': 'No anomalies detected.',
       'quality.anomaly.badge': 'anomaly',
+      'quality.anomaly.kind': 'kind',
+      'quality.anomaly.observed': 'observed',
+      'quality.anomaly.expected': 'expected',
+      'quality.gate.incomplete': 'Incomplete',
+      'quality.gate.coverageGap': 'Coverage gap',
+      'quality.risk.tests': '{count} tests',
+      'qi.clusters.th.id': 'cluster id',
+      'qi.clusters.th.class': 'failure class',
+      'qi.clusters.th.occurrences': 'occurrences',
+      'qi.clusters.th.sample': 'sample summary',
       'quality.metrics.sparklineLabel': 'Metrics sparkline (evaluated)',
       'quality.trend.sparklineLabel': 'Trend sparkline (pass rate)',
       'quality.section.slo': 'A. SLO / Error Budget',
@@ -450,6 +474,8 @@
       'sec.config.title': 'Configuration de la prochaine exécution',
       'sec.config.desc': 'Ce que le QA Lab est configuré pour cibler lors de la prochaine exécution.',
 
+      'sections.label': 'Sections',
+
       'status.noRun': 'Aucune exécution pour l’instant',
       'status.passing': 'Dernière exécution réussie',
       'status.attention': 'La dernière exécution nécessite une intervention',
@@ -554,6 +580,7 @@
       'tests.loading': 'Chargement de l’exécution {runId}…',
       'tests.loadError': 'Impossible de charger le détail de l’exécution : {message}',
       'tests.loadRunError': 'Impossible de charger {runId} : {message}',
+      'tests.announce': 'Affichage de l’exécution {runId}',
       'tests.setupSuffix': ' préparation',
       'tests.retry': 'nouvelle tentative {n}',
       'th.outcome': 'résultat',
@@ -662,9 +689,13 @@
       'quality.unavailable': 'L\u2019intelligence qualit\u00e9 est indisponible : {message}',
       'quality.nodata':
         'Aucune ex\u00e9cution enregistr\u00e9e pour l\u2019instant. Lancez la suite pour g\u00e9n\u00e9rer les signaux de politique de tendance.',
+      'quality.insufficient.title': 'Historique d\u2019ex\u00e9cution insuffisant',
+      'quality.insufficient.body':
+        'Les signaux de politique de tendance exigent au moins deux ex\u00e9cutions enregistr\u00e9es. Lancez la suite deux fois (par exemple npm run qa:all), puis rechargez cette page.',
       'quality.slo.label': 'SLO',
       'quality.slo.target': 'Objectif SLO',
       'quality.slo.current': 'Taux de r\u00e9ussite actuel',
+      'quality.slo.currentNote': 'ex\u00e9cution {runId} \u00b7 {drop}pp vs base',
       'quality.slo.met': 'SLO atteint',
       'quality.slo.notMet': 'SLO non atteint',
       'quality.policy.label': 'Rapport de politique',
@@ -736,9 +767,24 @@
       'quality.risk.empty': 'Aucun risque — historique insuffisant.',
       'quality.risk.score': 'Risque {score}',
       'quality.risk.heatmap': 'Risque par domaine',
+      'quality.risk.levelLow': 'Risque faible',
+      'quality.risk.levelMedium': 'Risque moyen',
+      'quality.risk.levelHigh': 'Risque élevé',
+      'quality.risk.legend': 'Niveau de risque',
+      'quality.risk.heatmapTitle': 'Domaine {code} : score de risque moyen {avg}/100 sur {count} tests',
       'quality.anomaly.label': 'Anomalies',
       'quality.anomaly.empty': 'Aucune anomalie détectée.',
       'quality.anomaly.badge': 'anomalie',
+      'quality.anomaly.kind': 'type',
+      'quality.anomaly.observed': 'observé',
+      'quality.anomaly.expected': 'attendu',
+      'quality.gate.incomplete': 'Incomplet',
+      'quality.gate.coverageGap': 'Lacune de couverture',
+      'quality.risk.tests': '{count} tests',
+      'qi.clusters.th.id': 'id cluster',
+      'qi.clusters.th.class': 'classe d’échec',
+      'qi.clusters.th.occurrences': 'occurrences',
+      'qi.clusters.th.sample': 'résumé de l’échantillon',
       'quality.metrics.sparklineLabel': 'Mini-graphique métriques (évalués)',
       'quality.trend.sparklineLabel': 'Mini-graphique tendance (taux de réussite)',
       'quality.section.slo': 'A. SLO / Budget d\u2019erreur',
@@ -1034,6 +1080,53 @@
         }
       }
     }
+  }
+
+  function announceLive(message) {
+    var announcer = document.getElementById('sr-announcer');
+    if (!announcer) return;
+    announcer.textContent = '';
+    announcer.textContent = message;
+  }
+
+  function flashFocus(node) {
+    if (!node) return;
+    if (node._flashTimer) clearTimeout(node._flashTimer);
+    node.classList.add('section-flash');
+    node._flashTimer = setTimeout(function () {
+      node.classList.remove('section-flash');
+      node._flashTimer = null;
+    }, 1200);
+  }
+
+  /**
+   * Single source of truth for resolved quality-intelligence data.
+   *
+   * History and trend must badge against the SAME anomaly set. History renders synchronously
+   * from /api/state, so it is patched by refreshAnomalyBadges() once this promise resolves. Trend,
+   * in contrast, waits on this promise before building rows, so its badges are correct at build
+   * time. Either way, qiAnomaliesCache is set the moment the shared payload resolves, which removes
+   * the fetch-order race between /api/trend and /api/quality-intelligence.
+   */
+  function qualityIntelligenceData() {
+    if (!qiStatePromise) {
+      qiStatePromise = fetch('/api/quality-intelligence')
+        .then(function (res) {
+          if (!res.ok) throw new Error('quality-intelligence API returned ' + res.status);
+          return res.json();
+        })
+        .then(function (qi) {
+          qiStateError = null;
+          qiAnomaliesCache = (qi && qi.anomalies) || null;
+          return qi;
+        })
+        .catch(function (error) {
+          qiStateError = error;
+          qiAnomaliesCache = null;
+          return null;
+        });
+    }
+    return qiStatePromise;
   }
 
   function tableWrap(tableEl, wide) {
@@ -1742,6 +1835,9 @@
     var title = document.getElementById('tests-title');
     wrapper.hidden = false;
     title.textContent = t('tests.titleHistory');
+    announceLive(t('tests.announce', { runId: runId }));
+    flashFocus(wrapper);
+    wrapper.scrollIntoView({ block: 'start' });
     renderInto(section, function () {
       return el('div', { class: 'muted', text: t('tests.loading', { runId: runId }) });
     });
@@ -1784,8 +1880,10 @@
         return res.json();
       })
       .then(function (trend) {
-        renderInto(section, function () {
-          return trendNode(trend);
+        return qualityIntelligenceData().then(function () {
+          renderInto(section, function () {
+            return trendNode(trend);
+          });
         });
       })
       .catch(function (error) {
@@ -1955,21 +2053,20 @@
     renderInto(section, function () {
       return el('div', { class: 'muted', text: t('quality.loading') });
     });
-    fetch('/api/quality-intelligence')
-      .then(function (res) {
-        if (!res.ok) throw new Error('quality-intelligence API returned ' + res.status);
-        return res.json();
-      })
-      .then(function (qi) {
+    qualityIntelligenceData().then(function (qi) {
+      if (qi === null) {
         renderInto(section, function () {
-          return qualityIntelligenceNode(qi);
+          return el('div', {
+            class: 'alert alert-warn',
+            text: t('quality.unavailable', { message: qiStateError ? qiStateError.message : t('common.unknown') }),
+          });
         });
-      })
-      .catch(function (error) {
-        renderInto(section, function () {
-          return el('div', { class: 'alert alert-warn', text: t('quality.unavailable', { message: error.message }) });
-        });
+        return;
+      }
+      renderInto(section, function () {
+        return qualityIntelligenceNode(qi);
       });
+    });
   }
 
   function qualityIntelligenceNode(qi) {
@@ -1981,8 +2078,15 @@
         text: t('quality.unavailable', { message: qi.error || t('common.unknown') }),
       });
     }
-    if (!qi.policy && !qi.failureGate) {
-      return el('p', { class: 'muted', text: t('quality.nodata') });
+    if (!qi.policy && !qi.slo) {
+      var historyParts = failureGateNode(qi);
+      historyParts.push(
+        el('div', { class: 'alert alert-info' }, [
+          el('strong', { text: t('quality.insufficient.title') }),
+          el('div', { text: t('quality.insufficient.body') }),
+        ]),
+      );
+      return el('div', {}, historyParts);
     }
 
     var parts = [];
@@ -1999,9 +2103,16 @@
           sloTone,
         ),
         card(
-          t('quality.policy.current'),
-          qi.policy ? qi.policy.currentRunId : t('common.na'),
-          qi.policy ? t('quality.policy.passRateValue', { drop: String(qi.policy.passRateDropPercentPoints) }) : t('common.na'),
+          t('quality.slo.current'),
+          qi.slo.currentPassRate !== null && qi.slo.currentPassRate !== undefined
+            ? String(qi.slo.currentPassRate) + '%'
+            : t('common.na'),
+          qi.policy
+            ? t('quality.slo.currentNote', {
+                runId: qi.policy.currentRunId,
+                drop: String(qi.policy.passRateDropPercentPoints),
+              })
+            : t('common.na'),
           qi.policy && qi.policy.rollbackReviewRequired ? 'bad' : 'ok',
         ),
       ]));
@@ -2081,7 +2192,7 @@
 
       // Policy details table
       var policyRows = [];
-      policyRows.push(['Policy schema v' + qi.policy.schemaVersion, 'version']);
+      policyRows.push([t('quality.policy.schemaVersion', { version: String(qi.policy.schemaVersion) }), String(qi.policy.schemaVersion)]);
       policyRows.push([t('quality.policy.baseline') + ':', qi.policy.baselineRunId]);
       policyRows.push([t('quality.policy.current') + ':', qi.policy.currentRunId]);
       policyRows.push([t('quality.policy.passRate'), String(qi.policy.baselinePassRate) + '% → ' + String(qi.policy.currentPassRate) + '% (' + String(qi.policy.passRateDropPercentPoints) + 'pp)']);
@@ -2114,40 +2225,7 @@
     }
 
     // Failure gate
-    if (qi.failureGate) {
-      var gateTone = qi.failureGate.failed ? 'bad' : 'ok';
-      parts.push(
-        card(
-          t('quality.failureGate.label'),
-          qi.failureGate.failed ? t('quality.failureGate.failed') : t('quality.failureGate.passing'),
-          qi.failureGate.runId ? t('quality.failureGate.runId', { runId: qi.failureGate.runId }) : t('common.na'),
-          gateTone,
-        ),
-      );
-
-      var gateDetails = [];
-      gateDetails.push([t('common.failed'), String(qi.failureGate.failedCount)]);
-      gateDetails.push([t('common.timedOut'), String(qi.failureGate.timedOutCount)]);
-      if (qi.failureGate.incomplete) {
-        gateDetails.push(['Incomplete', qi.failureGate.incomplete]);
-      }
-      if (qi.failureGate.coverageGap) {
-        gateDetails.push(['Coverage gap', qi.failureGate.coverageGap]);
-      }
-      if (gateDetails.length > 0) {
-        parts.push(
-          tableWrap(
-            el('table', {}, [
-            el('thead', {}, [el('tr', {}, ['th.check', 'th.value'].map(function (h) { return el('th', { scope: 'col', text: t(h) }); }))]),
-              el('tbody', {}, gateDetails.map(function (row) {
-                return el('tr', {}, [el('td', { text: row[0] }), el('td', { class: 'mono', text: row[1] })]);
-              })),
-            ]),
-            true,
-          ),
-        );
-      }
-    }
+    parts = parts.concat(failureGateNode(qi));
 
     // Thresholds
     if (qi.policy && qi.policy.thresholds) {
@@ -2202,8 +2280,14 @@
       parts.push(
         tableWrap(
           el('table', {}, [
-            el('thead', {}, [el('tr', {}, ['th.check', 'th.check', 'th.check', 'th.value', 'th.value'].map(function (h) {
-              return el('th', { scope: 'col', text: h === 'th.check' ? '' : t(h) });
+            el('thead', {}, [el('tr', {}, [
+              'qi.clusters.th.id',
+              'th.catalogId',
+              'qi.clusters.th.class',
+              'qi.clusters.th.occurrences',
+              'qi.clusters.th.sample',
+            ].map(function (h) {
+              return el('th', { scope: 'col', text: t(h) });
             }))]),
             el('tbody', {}, clusterRows),
           ]),
@@ -2351,13 +2435,28 @@
       }).sort(function (a, b) { return b.avg - a.avg; });
       var heatmapCards = domainEntries.map(function (d) {
         var tone = d.avg >= 70 ? 'bad' : d.avg >= 40 ? 'warn' : 'info';
-        return el('div', { class: 'card card-tone-' + tone }, [
-          el('div', { class: 'label', text: d.code + ' · ' + d.title }),
-          el('div', { class: 'value', text: String(d.avg) + '%' }),
-          el('div', { class: 'note', text: d.count + ' tests' }),
+        var levelKey = d.avg >= 70 ? 'quality.risk.levelHigh' : d.avg >= 40 ? 'quality.risk.levelMedium' : 'quality.risk.levelLow';
+        var tip = t('quality.risk.heatmapTitle', { code: d.code, avg: String(d.avg), count: String(d.count) });
+        return el('div', { class: 'card card-tone-' + tone + ' heatmap-card', title: tip }, [
+          el('div', { class: 'label heatmap-label heatmap-label-' + tone, text: t(levelKey) }),
+          el('div', { class: 'value heatmap-value', text: String(d.avg) + '%' }),
+          el('div', { class: 'note', text: d.code + ' \u00b7 ' + d.title }),
+          el('div', { class: 'note heatmap-count', text: t('quality.risk.tests', { count: String(d.count) }) }),
+          el('div', { class: 'heatmap-meter', role: 'img', 'aria-label': tip }, [
+            el('span', { class: 'heatmap-fill heatmap-fill-' + tone, style: 'width:' + Math.min(100, d.avg) + '%' }),
+          ]),
         ]);
       });
       parts.push(el('div', { class: 'grid' }, heatmapCards));
+      parts.push(el('div', { class: 'heatmap-legend' }, [
+        el('span', { class: 'heatmap-legend-label', text: t('quality.risk.legend') }),
+        el('span', { class: 'heatmap-swatch heatmap-swatch-low', 'aria-hidden': 'true' }),
+        el('span', { text: t('quality.risk.levelLow') }),
+        el('span', { class: 'heatmap-swatch heatmap-swatch-medium', 'aria-hidden': 'true' }),
+        el('span', { text: t('quality.risk.levelMedium') }),
+        el('span', { class: 'heatmap-swatch heatmap-swatch-high', 'aria-hidden': 'true' }),
+        el('span', { text: t('quality.risk.levelHigh') }),
+      ]));
     } else {
       parts.push(el('p', { class: 'muted', text: t('quality.risk.empty') }));
     }
@@ -2376,10 +2475,10 @@
       parts.push(tableWrap(
         el('table', {}, [
           el('thead', {}, [el('tr', {}, [
-            el('th', { scope: 'col', text: 'kind' }),
+            el('th', { scope: 'col', text: t('quality.anomaly.kind') }),
             el('th', { scope: 'col', text: t('th.runId') }),
-            el('th', { scope: 'col', text: 'observed' }),
-            el('th', { scope: 'col', text: 'expected' }),
+            el('th', { scope: 'col', text: t('quality.anomaly.observed') }),
+            el('th', { scope: 'col', text: t('quality.anomaly.expected') }),
           ])]),
           el('tbody', {}, anomalyRows),
         ]),
@@ -2392,6 +2491,47 @@
     setTimeout(refreshAnomalyBadges, 0);
 
     return el('div', {}, parts);
+  }
+
+  /**
+   * Failure-gate card plus its detail table. Shared by the two-run-plus path and the
+   * insufficient-history state, where the gate is the only meaningful signal.
+   */
+  function failureGateNode(qi) {
+    var nodes = [];
+    if (!qi.failureGate) return nodes;
+    var gateTone = qi.failureGate.failed ? 'bad' : 'ok';
+    nodes.push(
+      card(
+        t('quality.failureGate.label'),
+        qi.failureGate.failed ? t('quality.failureGate.failed') : t('quality.failureGate.passing'),
+        qi.failureGate.runId ? t('quality.failureGate.runId', { runId: qi.failureGate.runId }) : t('common.na'),
+        gateTone,
+      ),
+    );
+    var gateDetails = [];
+    gateDetails.push([t('common.failed'), String(qi.failureGate.failedCount)]);
+    gateDetails.push([t('common.timedOut'), String(qi.failureGate.timedOutCount)]);
+    if (qi.failureGate.incomplete) {
+      gateDetails.push([t('quality.gate.incomplete'), qi.failureGate.incomplete]);
+    }
+    if (qi.failureGate.coverageGap) {
+      gateDetails.push([t('quality.gate.coverageGap'), qi.failureGate.coverageGap]);
+    }
+    if (gateDetails.length > 0) {
+      nodes.push(
+        tableWrap(
+          el('table', {}, [
+            el('thead', {}, [el('tr', {}, ['th.check', 'th.value'].map(function (h) { return el('th', { scope: 'col', text: t(h) }); }))]),
+            el('tbody', {}, gateDetails.map(function (row) {
+              return el('tr', {}, [el('td', { text: row[0] }), el('td', { class: 'mono', text: row[1] })]);
+            })),
+          ]),
+          true,
+        ),
+      );
+    }
+    return nodes;
   }
 
   /* ---------------------------------------------------------------- browsers --- */
