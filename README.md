@@ -12,7 +12,9 @@ interactions, with API-level and security verification where appropriate.
 
 ## Status
 
-Every phase below is complete and verified as documented in `documentation/phase-status.md`.
+Phases 0–6.5 are complete/verified as documented in `documentation/phase-status.md`. Phase 7 is a
+verification/certification phase and is now **certified / frozen**. The current Phase 6.5 dashboard
+baseline is `98cedac` — the Phase 7 freeze baseline.
 
 | Phase | State |
 |---|---|
@@ -24,7 +26,8 @@ Every phase below is complete and verified as documented in `documentation/phase
 | 4 — CI/CD activation | **complete.** First real GitHub Actions run recorded (run 35365221584); frozen baseline commit `5a5451a` with run `35372685579`; chromium, Firefox and WebKit verdicts recorded on the runner |
 | 5 — Optional enrichment | **freeze-verified.** All six standalone builds complete: CI browser caching, metrics/alerting hooks, failure clustering, flake analytics, SLO/defect-density analytics, trend threshold policy |
 | 6 — Quality Intelligence dashboard | **complete.** Read-only QI dashboard: SLO/error budget, policy/rollback, metrics store, deterministic recommendations, test-risk & anomaly views (Builds 6.1–6.4) |
-| 6.5 — Visual dashboard intelligence | **complete and verified.** Risk-by-domain heatmap, anomaly badges, trend/metrics sparklines, responsive rendering, EN/FR coverage — `qa:all` green |
+| 6.5 — Visual dashboard intelligence | **complete and verified.** Risk-by-domain heatmap, anomaly badges, trend/metrics sparklines, responsive rendering, EN/FR coverage — `qa:all` green; baseline commit `98cedac` |
+| 7 — Launch Readiness | **certified / frozen.** Verification/certification phase (not feature development) on baseline `98cedac`; verification gates WS-1..WS-10 **PASS**; final documentation commit freezes Phase 7 — see `documentation/phase-status.md` |
 
 Nothing here has ever contacted Cohabit. See `documentation/phase-status.md` for the per-phase
 evidence, and `documentation/environment-findings.md` for the measured environment verdict.

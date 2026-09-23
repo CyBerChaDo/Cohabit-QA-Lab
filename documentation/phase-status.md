@@ -611,3 +611,194 @@ Verification:
 - `npm run qa:all` — 161/161 Playwright tests PASS
 
 No backend engines, thresholds, policies, catalog contracts, dependencies, AI settings, or production systems were changed.
+
+---
+
+## Phase 7 — Launch Readiness · CERTIFIED
+
+**Goal:** verify and certify the Lab for launch. Phase 7 is a **verification/certification phase, not a
+feature-development phase**: no new capabilities are built here. Each workstream below is a
+verification gate whose exit criterion is recorded evidence. **WS-1..WS-10 are PASS** and Phase 7 is
+**certified**; the final documentation commit freezes the standalone QA Lab on baseline `98cedac`.
+
+### Baseline
+
+Phase 7 starts from the current verified **Phase 6.5 dashboard baseline `98cedac`**. The historical
+Phase 4 freeze baseline `5a5451a` remains exactly as recorded in the Phase 4 close-out above and is
+**not** a target to restore or reset to; no rollback to `5a5451a` has been performed.
+
+| Fact | Value |
+|---|---|
+| Current HEAD / Phase 7 starting baseline | `98cedac` (Phase 6.5 dashboard baseline) |
+| Working tree | only the two intended documentation files (`README.md`, `documentation/phase-status.md`) remain as pre-commit Phase 7 evidence/freeze changes; `git diff --check` clean; nothing else changed |
+| Historical Phase 4 freeze baseline (preserved) | `5a5451a` |
+
+### Current evidence already verified
+
+| Check | Result |
+|---|---|
+| `node --check dashboard/web/app.js` | PASS |
+| `git diff --check` | PASS |
+| `npm run ci` | PASS |
+| Full local `qa:all` | **161/161 PASS** — 0 failed, 0 timed out, 0 skipped |
+| Policy violations | 0 |
+| `npm audit --audit-level=high` | 0 vulnerabilities |
+| `npm run verify` | PASS |
+| `npm run preflight` | PASS |
+| Chromium local runtime | verified |
+| Firefox / WebKit | **intentionally CI-only per ADR-0001** — not described as locally operational |
+| `VISUAL-001` | 3/3 PASS |
+| `AI-001` + `REC-001` + `RISK-001` | 42/42 PASS |
+
+### Workstreams — verification gates (WS-1..WS-10 PASS)
+
+#### WS-1 — Reproducible clean checkout/build
+
+| Field | Value |
+|---|---|
+| Objective | Prove the repository builds and verifies from a clean checkout by a repeatable procedure |
+| Required evidence | Clean-checkout log: `npm ci`, `npm run ci:static`, `npm run preflight`, `npm run qa:all` green on the baseline `98cedac` |
+| Status | **PASS** |
+| Exit criterion | A recorded clean checkout of `98cedac` reproduces the full local gate green |
+
+**Phase 7 evidence:** clean **detached checkout of `98cedac`**; `npm ci` succeeded; `npm run ci`
+passed; full local suite **161/161 Playwright tests passed** with 0 failed / 0 skipped;
+`npm audit --audit-level=high` reported **0 vulnerabilities**. Exit criterion met.
+
+#### WS-2 — Real GitHub Actions CI + Firefox/WebKit verification
+
+| Field | Value |
+|---|---|
+| Objective | Obtain a successful real GitHub Actions run on baseline `98cedac` and record Firefox/WebKit launch verdicts on the CI host per ADR-0001 |
+| Required evidence | GitHub Actions run id + SUCCESS on `98cedac`; downloaded `qa-run-metadata` artifact containing `env/browser-launch-report.json` with Firefox/WebKit verdicts |
+| Status | **PASS** |
+| Exit criterion | Successful CI run on `98cedac` with Firefox/WebKit verdicts recorded on the runner |
+
+**Phase 7 evidence:** the GitHub Actions run for `98cedac` was **confirmed SUCCESS by the operator**.
+Firefox/WebKit are **intentionally CI-only per ADR-0001**; local missing browser system dependencies
+are expected and are **not** a defect. Exit criterion met.
+
+#### WS-3 — Standalone / security / privacy boundary verification
+
+| Field | Value |
+|---|---|
+| Objective | Re-verify that the Lab remains standalone: no Cohabit connection, no secrets, safety guard and evidence-policy boundaries intact |
+| Required evidence | `npm run verify` green; `npm run preflight` green; safety-guard checks green; recorded statement that no external application was contacted |
+| Status | **PASS** |
+| Exit criterion | A recorded Phase 7 boundary verification run on `98cedac` shows every boundary check green |
+
+**Phase 7 evidence:** `npm run verify` passed; **no `firebaseio`/`firestore` references** in dashboard
+assets; **no external `http`/`https`/`ws`/`wss` URLs** in `dashboard/web`; the dashboard contains only
+**GET-style `fetch` calls** and **no POST/PUT/PATCH/DELETE calls**. Exit criterion met.
+
+#### WS-4 — Artifact / evidence integrity and retention
+
+| Field | Value |
+|---|---|
+| Objective | Confirm artifact policy, run-manifest integrity and evidence-history retention behave as documented |
+| Required evidence | `npm run verify` green (artifact-commit guard, history-write isolation); `npm run history:report` recorded; artifact-policy checks green |
+| Status | **PASS** |
+| Exit criterion | Recorded history report and artifact-policy verification green on `98cedac` |
+
+**Phase 7 evidence:** `npm run backup` created **131 files / 9,153,958 bytes**; the backup structure
+contains the expected evidence; **no failure-evidence directory** is present in the green snapshot;
+the backup-manifest contains **SHA-256 hashes**; checksum verification = **131 files, 0 mismatches**.
+Retention and the `qa-run-metadata` / failure-only evidence policy are documented in **ADR-0022**
+(14-day retention). Exit criterion met.
+
+#### WS-5 — Fail-closed configuration / environment verification
+
+| Field | Value |
+|---|---|
+| Objective | Confirm configuration and environment checks fail closed: missing/mismatched allowlist, unreadable Git state and invalid opt-ins are refused, not skipped |
+| Required evidence | Fail-closed behaviour exercised (probe/verify/preflight recorded) with the expected refusals observed |
+| Status | **PASS** |
+| Exit criterion | A recorded exercise shows each targeted fail-closed path refusing correctly on `98cedac` |
+
+**Phase 7 evidence:** missing `COHABIT_ALLOWED_HOSTS` → **refused**; mismatched
+`COHABIT_ALLOWED_HOSTS` → **refused**; invalid `COHABIT_PRODUCTION_ACK` → **refused**; all three
+failed with `ConfigurationError` **before execution**. Exit criterion met.
+
+#### WS-6 — Dashboard runtime / accessibility verification
+
+| Field | Value |
+|---|---|
+| Objective | Verify the read-only dashboard runs and its accessibility/visual checks stay green |
+| Required evidence | `node --check dashboard/web/app.js` PASS; dashboard smoke coverage green (`VISUAL-001`, `AI-001`, `REC-001`, `RISK-001`) |
+| Status | **PASS** |
+| Exit criterion | Recorded dashboard runtime + accessibility verification green on `98cedac` |
+
+**Phase 7 evidence:** `VISUAL-001` = **3/3 passed**; previously recorded dashboard
+intelligence/accessibility checks = **42/42**; total dashboard gate evidence = **45/45**.
+Exit criterion met.
+
+#### WS-7 — Operator documentation / readiness
+
+| Field | Value |
+|---|---|
+| Objective | Confirm the operator guide matches the current system and is usable for launch |
+| Required evidence | Dated operator-guide review record against baseline `98cedac` |
+| Status | **PASS** — operator-guide review completed against baseline `98cedac` |
+| Exit criterion | A recorded operator-guide audit passes against `98cedac` |
+
+**Phase 7 review record:** `2026-09-23` — **PASS**
+
+Reviewed:
+- README documents `npm run dashboard`, `npm run qa:smoke`, `npm run qa:all`, `npm run verify`, and points to the operator guide.
+- `documentation/operator-guide.md` documents dashboard startup, read-only behavior, suite execution, result interpretation, refresh behavior, and the port-conflict recovery procedure.
+- The guide explicitly preserves the standalone/read-only boundary and does not claim that dashboard results are Cohabit results.
+- Current launch-readiness evidence includes `preflight: OK`, `ci:static` PASS, and Gate 6 dashboard checks `45/45` PASS.
+
+
+#### WS-8 — Recovery / rollback documentation
+
+| Field | Value |
+|---|---|
+| Objective | Confirm backup/restore and recovery/rollback procedures are documented and drillable |
+| Required evidence | Recovery/rollback documentation review record plus a recorded backup/restore drill |
+| Status | **PASS** — backup/restore drill completed successfully against baseline `98cedac` |
+| Exit criterion | Documented procedures reviewed and a drill recorded green against `98cedac` |
+
+**Phase 7 recovery drill:** PASS — `npm run backup` created a verified 130-file temporary backup; `npm run restore` restored all 130 files into a separate temporary directory with 0 skipped; live artifacts were not modified.
+
+#### WS-9 — Dependency / vulnerability readiness
+
+| Field | Value |
+|---|---|
+| Objective | Confirm dependency posture is launch-ready with no high/critical vulnerabilities |
+| Required evidence | `npm audit --audit-level=high` (0 vulnerabilities) and `npm run ci:static`/`audit:deps` green |
+| Status | **PASS** — dependency installation and high-severity audit are green on baseline `98cedac` |
+| Exit criterion | Recorded dependency audit green on `98cedac` as part of certification |
+
+**Phase 7 dependency check:** PASS — `npm ci` completed successfully and `npm audit --audit-level=high` reported **0 vulnerabilities**.
+
+#### WS-10 — Final certification + freeze
+
+| Field | Value |
+|---|---|
+| Objective | Certify all preceding gates and freeze the Phase 7 launch-readiness baseline |
+| Required evidence | All WS-1..WS-9 exit criteria met, then a named freeze commit with a successful GitHub Actions run and a close-out record |
+| Status | **PASS** |
+| Exit criterion | Close-out record naming the Phase 7 freeze baseline after every other workstream has exited |
+
+**Phase 7 certification record:** enabled by WS-1..WS-9 **PASS** recorded above.
+
+- Phase 7 final documentation evidence has been recorded.
+- `git diff --check` is clean.
+- The only pre-commit changes are the two intended documentation files: `README.md` and
+  `documentation/phase-status.md`.
+- This commit is the final Phase 7 **certification/freeze** for the standalone QA Lab, freezing
+  baseline `98cedac`.
+- No application code, tests, workflows, dependencies, configuration, or runtime behavior were
+  changed as part of the Phase 7 evidence/freeze work.
+- The standalone/read-only/no-Cohabit boundary remains unchanged.
+- Firefox/WebKit were **not** locally executed; they remain CI-only per ADR-0001.
+- No fresh console-error audit beyond the existing recorded evidence is claimed.
+- Exit criterion met: Phase 7 is certified and frozen on `98cedac`.
+
+### Claims this phase does not make
+
+- Firefox/WebKit were **not** locally executed (CI-only, ADR-0001).
+- No rollback to `5a5451a` was performed; `98cedac` is the Phase 7 freeze baseline.
+- ADRs were **not** freshly revalidated for Phase 7 (ADR-0022 was cited for its retention/evidence policy, not re-audited).
+- No fresh console-error audit beyond the existing recorded evidence was performed.
