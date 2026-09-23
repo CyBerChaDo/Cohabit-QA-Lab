@@ -858,3 +858,69 @@ All Phase 8.1 verification gates executed successfully in the local terminal:
 - `npm run ci:static` — **PASS** (`0` vulnerabilities)
 
 The verification also confirmed that the recurrence report is derived read-only from immutable failure records, the AF-002 contract is green, and no generated failure-store artifacts remain in the working tree. Firefox/WebKit remain CI-only per ADR-0001 and were not locally executed.
+
+---
+
+## Phase 8.2 — Completion close-out · BUILD 8.2
+
+**Goal:** close the standalone QA Lab. Verification + documentation only: reconcile the durable
+documents to the executed state, run the final completion gate on the completion baseline, re-tick
+the definition-of-done checklist, and declare the capability-matrix endpoint reached.
+
+The certified Phase 7 section above is preserved and untouched. No engine, store, test, dependency,
+configuration, workflow or `npm run ci` change is made; ADR-0021 / ADR-0023 deferrals are not
+reopened; the Phase 7 freeze baseline `98cedac` and the historical Phase 4 baseline `5a5451a` are
+preserved.
+
+### Baseline
+
+| Fact | Value |
+|---|---|
+| Current HEAD / completion baseline | `135b8fe` |
+| Phase 8.1 (prior phase) | complete, verified, recorded above |
+| Tree | only the intended Phase 8.2 documentation files change |
+
+### Documentation reconciliation — COMPLETE
+
+| Document | Change |
+|---|---|
+| `documentation/qa-lab-capability-matrix.md` | actual counts (47 entries / 38 automated); current green record; AI-DASH resolved as verified; ADR range `..0032`; §5 remaining standalone work = none; §8 executed Phase 3 → 8 route with endpoint reached; §9 re-ticked; AS commands count corrected |
+| `documentation/ci.md` | stale "BUILD 4 … is not started" removed; BUILD 4/5/6/8.1 recorded complete; AF-002 / ADR-0032 recorded in the AF section |
+| `documentation/operator-guide.md` | catalog count corrected to 9 of 47; concise Quality Intelligence panel description added |
+| `documentation/phase-status.md` | this close-out record |
+| `README.md` | Phase 8 marked complete; commands table/count corrected |
+
+### Final completion gate
+
+The final completion gate for baseline `135b8fe` is the sequence: clean tree + recorded HEAD →
+`npm run typecheck` → `npm run verify` → `npm run failures:cluster` →
+`npm run failures:recurrence` → `npm run qa:all` → `node --check dashboard/web/app.js` →
+`npm run preflight` → `git diff --check` → `npm run ci:static`.
+
+Phase 8.2 final-gate execution was performed directly at baseline `135b8fe` after confirming
+the working tree contained exactly the five intended documentation changes. The full verification
+chain completed successfully:
+
+- `npm run typecheck` — **PASS**
+- `npm run verify` — **PASS** (`47` catalog entries, `38` automated, `9` not automated, `38` spec files)
+- `npm run failures:cluster` — **PASS** (`3` runs, `0` failure clusters`)
+- `npm run failures:recurrence` — **PASS** (schema `1`, `3` runs analysed, `0` clusters)
+- `npm run qa:all` — **PASS** (`172 passed`, `0 failed`, `0 skipped`; manifest `171 passed`, `0` failed, `0` timed out, `0` skipped; flaky `0`)
+- `node --check dashboard/web/app.js` — **PASS**
+- `npm run preflight` — **PASS**
+- `git diff --check` — **PASS / clean**
+- `npm run ci:static` — **PASS** (`0` vulnerabilities)
+
+The local run used the documented QA Lab placeholder target `http://127.0.0.1:4173`; no
+`COHABIT_BASE_URL` was supplied, and no Cohabit target was contacted. Firefox/WebKit remained
+CI-only per ADR-0001 and were not locally executed. No fresh GitHub Actions run or backup/checksum
+drill was obtained during this close-out, so neither is claimed as new evidence.
+
+### Outcome
+
+- Capability matrix reconciled and its endpoint declared reached (matrix §8), on completion baseline
+  `135b8fe`.
+- Definition-of-done checklist re-ticked 12/12 at this close-out (matrix §9).
+- Standalone finish line (matrix §1) met: every P0/P1 capability is ✅ or ⚪ with a recorded ADR; a
+  fully green standalone run is recorded (`qa:all` 172/172 on `135b8fe`); CI is proven on a real
+  runner (Phase 4 `35365221584`, Phase 7); the close-out is recorded here.

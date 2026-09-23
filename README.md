@@ -12,10 +12,10 @@ interactions, with API-level and security verification where appropriate.
 
 ## Status
 
-Phases 0–6.5 are complete/verified as documented in `documentation/phase-status.md`. Phase 7 is a
-verification/certification phase and is now **certified / frozen**. The current Phase 6.5 dashboard
-baseline is `98cedac` — the Phase 7 freeze baseline. Phase 8 (Build 8.1) is a post-freeze optional
-enrichment: deterministic cross-run failure recurrence (ADR-0032).
+Phases 0–8 are complete/verified as documented in `documentation/phase-status.md`. Phase 7 is
+**certified / frozen** on baseline `98cedac`. Phase 8 delivered failure-recurrence intelligence
+(Build 8.1, verified on baseline `135b8fe`: `qa:all` **172/172**) and then the completion close-out
+(Phase 8.2): the capability matrix endpoint is reached and the standalone Lab is finished.
 
 | Phase | State |
 |---|---|
@@ -29,7 +29,7 @@ enrichment: deterministic cross-run failure recurrence (ADR-0032).
 | 6 — Quality Intelligence dashboard | **complete.** Read-only QI dashboard: SLO/error budget, policy/rollback, metrics store, deterministic recommendations, test-risk & anomaly views (Builds 6.1–6.4) |
 | 6.5 — Visual dashboard intelligence | **complete and verified.** Risk-by-domain heatmap, anomaly badges, trend/metrics sparklines, responsive rendering, EN/FR coverage — `qa:all` green; baseline commit `98cedac` |
 | 7 — Launch Readiness | **certified / frozen.** Verification/certification phase (not feature development) on baseline `98cedac`; verification gates WS-1..WS-10 **PASS**; final documentation commit freezes Phase 7 — see `documentation/phase-status.md` |
-| 8 — Failure recurrence intelligence | **Build 8.1.** Deterministic cross-run recurrence (NEW / RECURRING / RECOVERED) derived from the immutable failure-cluster records, via `npm run failures:recurrence` and an EN/FR dashboard subsection — `AF-002`, ADR-0032; additive, on-demand, not part of `npm run ci` |
+| 8 — Failure recurrence intelligence & completion close-out | **COMPLETE.** Build 8.1: deterministic cross-run recurrence (NEW / RECURRING / RECOVERED) derived from the immutable failure-cluster records, via `npm run failures:recurrence` and an EN/FR dashboard subsection — `AF-002`, ADR-0032; additive, on-demand, not part of `npm run ci`. Phase 8.2: final completion gate + documentation close-out on baseline `135b8fe`, capability-matrix endpoint reached — see `documentation/phase-status.md` |
 
 Nothing here has ever contacted Cohabit. See `documentation/phase-status.md` for the per-phase
 evidence, and `documentation/environment-findings.md` for the measured environment verdict.
@@ -68,6 +68,19 @@ placeholder page. See `.env.example` for every configuration variable.
 | `npm run catalog:report` | Coverage: total QA coverage vs automation coverage |
 | `npm run probe:browsers` | Record which browsers can actually launch here |
 | `npm run inspect:env` | Record the environment (distro-agnostic, installs nothing) |
+| `npm run typecheck` | Static typecheck of the TypeScript sources |
+| `npm run audit:deps` | Dependency audit, high severity and above fails |
+| `npm run baseline:capture` | Capture visual-regression baselines |
+| `npm run ci:static` | Static gate: typecheck + catalog verification + dependency audit |
+| `npm run metrics:record` | Record the latest run immutably into the metrics store |
+| `npm run metrics:alerts` | Evaluate the metrics alert rules and write alert artifacts |
+| `npm run ci:metrics` | Compose metrics record + alert evaluation |
+| `npm run failures:cluster` | Deterministically cluster failed executions by normalized signature into immutable per-run records |
+| `npm run failures:recurrence` | Deterministic cross-run recurrence report (NEW / RECURRING / RECOVERED) over the cluster records |
+| `npm run flake:analytics` | Flake-rate analytics over recorded runs (with optional quarantine review) |
+| `npm run slo:report` | SLO / observed defect-density analytics report |
+| `npm run ai:policy` | Trend threshold / rollback-review policy report |
+| `npm run catalog:export` | Export the catalog in a documented exchange format |
 
 ## How this project is built
 

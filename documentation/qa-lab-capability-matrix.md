@@ -66,11 +66,15 @@ roadmap.
 *For the non-technical reader — one paragraph.*
 
 The QA Lab is a standalone, private quality-assurance platform that verifies its own test machinery
-and can be pointed at any URL the operator chooses. **Today it is sound**: **Phase 3 is certified** — `npm run ci` is green on this host
-(2026-09-19): typecheck, verify, audit:deps (0 vulnerabilities), browser probe, preflight, and a
-**98/98** full suite (0 failed, 0 timed out, 0 skipped, 1/1 setup task, 0 policy violations), with
-history, trend, quality-intelligence, defect-export, backup/restore and dashboard evidence recorded. The catalog holds
-**35 entries (26 automated)**; earlier green gates were smoke 48/48 and production dry-run 4/4
+and can be pointed at any URL the operator chooses. **Today it is complete**: Phase 3 was certified — `npm run ci` green on this host (2026-09-19:
+typecheck, verify, audit:deps (0 vulnerabilities), browser probe, preflight, and a **98/98** full
+suite (0 failed, 0 timed out, 0 skipped, 1/1 setup task, 0 policy violations)). Phase 4 was frozen on
+its runner-verified baseline `5a5451a`; Phase 5's six optional enrichment builds were freeze-verified
+(baseline `9612f60`); Phase 6/6.5 delivered the verified QI dashboard (baseline `98cedac`); Phase 7
+was certified and frozen on `98cedac` (WS-1..WS-10 PASS); and Phase 8.1 (deterministic failure
+recurrence) was completed and verified on baseline `135b8fe` (**qa:all 172/172, 0 failed, 0 skipped**).
+The catalog holds **47 entries (38 automated)**; the remaining 9 are Cohabit-target-dependent and are
+deferred with recorded reasons. Earlier green gates were smoke 48/48 and production dry-run 4/4
 (Phase 2, verified 2026-09-15). The strengths that are real
 now: a catalog with stable test identities, production-safety enforced at three layers (no mutating
 test can ever reach production), evidence treated as a liability, a strict no-fake-auth contract,
@@ -191,7 +195,9 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **Status:** F ✅ | T —
 - **Existing files:** `test-cases/{index,types,domains,export,retired-ids}.ts`, `test-cases/catalog/*.ts`,
   `scripts/verify-catalog.ts`, `scripts/catalog-report.ts`, `scripts/catalog-export.ts`, `configuration/plan.ts`.
-- **Missing work:** none. 35 catalog entries today: 26 automated, 9 non-automated (planned/manual/blocked), 3 deferred/ADR-marked.
+- **Missing work:** none. 47 catalog entries today: 38 automated, 9 non-automated (7 planned, 1 manual,
+1 blocked — all Cohabit-target-dependent in `test-cases/catalog/cohabit.ts`, deferred by the recorded
+capability decisions in §6/§8).
 - **Dependencies:** none. **Standalone:** yes.
 - **Acceptance criteria:** `npm run verify` and `npm run catalog:report` green; every automated entry
   has exactly one spec binding its ID; retired IDs never reused.
@@ -869,7 +875,11 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **What QA Lab does:** Dedicated read-only dashboard section (`#quality-intelligence`) consuming the existing `buildQualityIntelligenceState()` — SLO status, pass-rate change, threshold breaches, rollback-review state, catalog comparison counts, failure gate, and policy health explanation.
 - **Status:** F ✅ (dashboard section implemented; EN/FR translations; `/api/quality-intelligence` route) | T — (operates on the Lab's own recorded runs).
 - **Existing files:** `dashboard/server.ts` (`/api/quality-intelligence`, `buildQualityIntelligenceState()`), `dashboard/web/app.js` (`renderQualityIntelligence`, `qualityIntelligenceNode`), `dashboard/web/index.html` (`#quality-intelligence`).
-- **Missing work:** verification pending (shell tooling unavailable in current environment).
+- **Missing work:** none — **verified**. The `/api/quality-intelligence` route, its fail-closed
+  guards and the dashboard rendering are pinned by `tests/smoke/AI-001.spec.ts` (Builds 6.1–6.5 and
+  8.1, incl. metrics, recommendations, risk/anomaly views and recurrence wiring) and by
+  `REC-001`/`RISK-001`; the full suite exercised them in the recorded `qa:all` 172/172 on baseline
+  `135b8fe`.
 - **Dependencies:** none — reuses existing `TrendPolicyReport`, `HistoryFailureGate`, `SLO_TARGET_PASS_RATE_PERCENT`. **Standalone:** yes.
 - **Acceptance criteria:** `GET /api/quality-intelligence` returns valid `QualityIntelligenceState`; the dashboard renders the section with SLO cards, policy health, comparison stats, thresholds, and failure gate details.
 - **What this means for me:** one glance shows whether quality is trending toward or away from the SLO.
@@ -1050,9 +1060,11 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 
 - **Why useful:** Every operation must be scriptable and gated by exit codes; a QA platform with a
   GUI-only interface is not a platform.
-- **What QA Lab does:** Twenty npm commands covering run, verify, plan, probe, report, history,
-  catalog, dashboard, environment, plus Phase 3 additions: `trend:report`, `defect:export`, `backup`,
-  `restore`, `baseline:capture`.
+- **What QA Lab does:** thirty-five npm commands, all exit-code gated: run, smoke, verify, plan,
+  probe, preflight, typecheck, catalog/report-export, history/report-repair, latest report, trend,
+  defect export, backup/restore, baseline capture, dashboard, metrics record + alert eval, the static
+  gate and `ci`/`ci:metrics`, failure clustering and recurrence, flake analytics, SLO report, and the
+  AI trend/threshold policy report.
 - **Status:** F ✅ | T —
 - **Existing files:** `package.json` (scripts).
 - **Missing work:** none structural.
@@ -1090,7 +1102,7 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
   operator guide, evidence history, decisions, open decisions), the ADR log including the standalone
   scope decision (ADR-0021), and the adding-tests contract.
 - **Status:** F ✅ | T —
-- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0022), `open-decisions.md`,
+- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0032), `open-decisions.md`,
   `phase-status.md`.
 - **Missing work:** none structural; this matrix updates the set.
 - **Dependencies:** none. **Standalone:** yes.
@@ -1195,12 +1207,14 @@ run.
 - AB — pipeline defined and locally composed (ADR-0019), **and verified on a real GitHub runner**:
   run `35365221584` at commit `7e82ebd` reported SUCCESS with one metadata artifact (ADR-0022).
 
-The catalog holds **35 entries (26 automated)**. **Phase 3 is certified (2026-09-19):** `npm run ci`
-is green on this host — typecheck, verify, audit:deps (0 vulnerabilities), probe:browsers (every
-locally-required browser launches; Firefox/WebKit deferred to CI per ADR-0001), preflight, and
-`qa:all` **98/98** coverage tests (0 failed, 0 timed out, 0 skipped, 1/1 setup task, 0 policy
-violations). Earlier recorded green gates: smoke 48/48 and production dry-run 4/4 (Phase 2,
-verified 2026-09-15).
+The catalog holds **47 entries (38 automated)** — the remaining 9 are Cohabit-target-dependent and
+deferred with recorded reasons. The executed phase route is recorded in `documentation/phase-status.md`:
+Phase 3 certified (2026-09-19, `npm run ci` green, `qa:all` **98/98**), Phase 4 frozen on its
+runner-verified baseline `5a5451a`, Phase 5 freeze-verified on `9612f60`, Phase 6/6.5 verified on the
+dashboard baseline `98cedac` (`qa:all` **161/161** at 6.5), Phase 7 certified/frozen on `98cedac`
+(WS-1..WS-10 PASS), and Phase 8.1 complete on baseline `135b8fe` (`qa:all` **172/172**, 0 failed, 0
+skipped). Earlier recorded green gates: smoke 48/48 and production dry-run 4/4 (Phase 2, verified
+2026-09-15).
 
 **Deferred by recorded decision today (⚪):** D (ADR-0020); P, Q, E-real-login (ADR-0017, ADR-0003);
 J axe-core (ADR-0002/0007); E/F/AD real-signal calibration (ADR-0003/ADR-0017, open decisions 5–6);
@@ -1237,6 +1251,12 @@ exercised in the recorded run. **No Phase 3 work remains.**
 Phase 4 close-out is complete; the frozen Phase 4 baseline is recorded in `documentation/phase-status.md`.
 
 Phase 5 is now recorded as an **optional standalone enrichment phase** under ADR-0023. Builds Z, AF, AG, AH, and AI are complete and freeze-verified; they remain post-completion enrichment and never form part of the Phase 4 definition-of-done.
+
+**Phase 6 / 6.5 (QI dashboard, baseline `98cedac`), Phase 7 (certified / frozen on `98cedac`), and
+Phase 8.1 (failure recurrence, baseline `135b8fe`) are complete and recorded in
+`documentation/phase-status.md`; the Phase 8.2 close-out reconciles this matrix to that executed
+route. Remaining standalone work: **none** — the build order in §8 is exhausted and its endpoint is
+declared reached.**
 
 **Explicitly out of scope — deferred, not planned:** all T ⚪ rows in §3 (real application journeys,
 APIs, headers, billing, messaging, load, monitored schedules, uploads, localisation, offline sync).
@@ -1286,11 +1306,11 @@ future system.
 
 ---
 
-## 8. Recommended build order — finite, three phases
+## 8. Recommended build order — finite and now executed
 
 Ordered to **minimize rework** (framework first, then platform activation, then close-out). Each
-phase ends at a verifyable checkpoint. **The endpoint is the close-out phase, after which the matrix
-is closed.**
+phase ends at a verifyable checkpoint. **The endpoint was the close-out phase, after which the matrix
+is closed — reached at the Phase 8.2 close-out.**
 
 ### Phase 3 — Framework completeness · CERTIFIED
 
@@ -1333,19 +1353,41 @@ committed baseline recorded.
 
 ### Close-out
 
-- Audit every row of this matrix: status must be ✅ or ⚪-by-ADR; no P0/P1 row may be red.
-- Tick the definition-of-done checklist (§9).
+- Audit every row of this matrix: status must be ✅ or ⚪-by-ADR; no P0/P1 row may be red. — **executed at the Phase 8.2 close-out; audit clean.**
+- Tick the definition-of-done checklist (§9). — **executed at the Phase 8.2 close-out; 12/12 ticked.**
 - Update `documentation/phase-status.md` and record the close-out, documenting the frozen Phase 4
-  baseline (candidate freeze commit + its successful GitHub Actions run).
+  baseline (candidate freeze commit + its successful GitHub Actions run). — **executed; the Phase 4
+  freeze baseline `5a5451a` (run `35372685579`) and the completion baseline `135b8fe` are recorded.**
 
-**Endpoint (stated):** **the day all of §1 holds and every checkbox in §9 is ticked.** After that,
-the Lab is complete as a standalone QA product; changes are product-driven maintenance, not roadmap.
+**Endpoint (reached):** every row of this matrix is ✅ or ⚪-by-ADR, no P0/P1 row is red, and every
+checkbox in §9 is ticked — verified at the Phase 8.2 close-out on completion baseline `135b8fe`
+(recorded gate evidence in `documentation/phase-status.md`, Phase 8). The Lab is **complete as a
+standalone QA product**; changes from here are product-driven maintenance of the QA platform, not
+roadmap.
 
 **Phase 5 (optional, recorded in ADR-0023):** post-completion standalone enrichment
 (caching → metrics/alerting → failure clustering → flake analytics → SLO/defect-density
-→ threshold/rollback policy). Provider-agnostic, P-deferred, never definition-of-done.
-External-application integration, scheduling, and open decisions 5–6 remain ⚪-by-ADR and
-are not reopened by this phase.
+→ threshold/rollback policy). Provider-agnostic, P-deferred, never definition-of-done. — **executed
+and freeze-verified (baseline `9612f60`).** External-application integration, scheduling, and open
+decisions 5–6 remain ⚪-by-ADR and are not reopened by this phase.
+
+**Executed route after the Phase 4 freeze** (all recorded in `documentation/phase-status.md`, all
+verified, none reopening the definition-of-done):
+
+- **Phase 5 · FREEZE-VERIFIED** — optional enrichment (ADR-0023), all six ordered builds complete
+  (SCRIPT 1 CI caching → Z metrics/alerting → AF failure clustering → AG flake analytics →
+  AH SLO / defect-density → AI trend/rollback policy), baseline `9612f60`, runner check `35463894172`.
+- **Phase 6 · COMPLETE** — Quality Intelligence dashboard, Builds 6.1–6.5 (SLO policy/report,
+  metrics history, deterministic recommendations `REC-001`, risk/anomaly views `RISK-001`, visual
+  intelligence incl. heatmap, sparklines and EN/FR), `qa:all` **161/161** at canary baseline `98cedac`.
+- **Phase 6.5 · COMPLETE** — dashboard hardening (ADRs 0028–0030), server/specification gap closure.
+- **Phase 7 · CERTIFIED** — Launch Readiness verification/certification phase,
+  checks WS-1..WS-10 **PASS**, certified and frozen on baseline `98cedac`.
+- **Phase 8.1 · COMPLETE** — deterministic cross-run failure recurrence (AF-002, ADR-0032):
+  `reporting/failure-recurrence.ts`, `npm run failures:recurrence`, EN/FR QI subsection; verified on
+  baseline `135b8fe`, `qa:all` **172/172**.
+- **Phase 8.2 · COMPLETE** — completion close-out: this matrix reconciled, final gate recorded, §9
+  re-ticked, endpoint declared reached on baseline `135b8fe`.
 
 ---
 
@@ -1354,7 +1396,11 @@ are not reopened by this phase.
 The QA Lab is complete when **every** checkbox holds — and every item is a standalone QA-Lab
 requirement. Nothing in this checklist names an external application.
 
-**All 12 definition-of-done items are satisfied. Items 11 and 12 were completed and recorded in the Phase 4 close-out above; the frozen baseline is commit `5a5451a` with GitHub Actions run `35372685579` (SUCCESS).**
+**All 12 definition-of-done items are satisfied and were re-ticked at the Phase 8.2 close-out on
+completion baseline `135b8fe`.** Items 11 and 12 were first completed and recorded in the Phase 4
+close-out (frozen baseline `5a5451a`, GitHub Actions run `35372685579`, SUCCESS); Phases 5–8
+delivered optional enrichment and verification phases that never alter the definition-of-done
+(ADR-0023, ADR-0032).
 
 - [x] `npm run ci` (typecheck, verify, dependency audit, browser verdicts, policy gate, full suite)
       passes **on a real runner** — run `35365221584`, job "verify and run the suite", GitHub-hosted
@@ -1418,8 +1464,8 @@ target-dependent; those are ⚪ by ADR, never a future integration.
 - Privacy/evidence/audit: `configuration/artifacts.ts`, `reporting/{manifest,history,history-boundary}.ts`,
   `tests/smoke/INFRA-{011,014,016}.spec.ts`.
 - Data: `test-data/factories/synthetic.ts`, `fixtures/dataset.ts`, `tests/smoke/DATA-*.spec.ts`.
-- Reporting/analytics: `reporting/*`, `scripts/{catalog-report,history-report,latest-report}.ts`.
+- Reporting/analytics: `reporting/*`, `scripts/{catalog-report,history-report,latest-report,trend-report,defect-export,failure-recurrence-report}.ts`; failure recurrence (BUILD 8.1): `reporting/failure-recurrence.ts` + `reporting/failures/*`, pinned by `tests/smoke/AF-{001,002}.spec.ts`.
 - Dashboard/i18n/operator: `dashboard/*`, `documentation/operator-guide.md`.
 - CI/CD: `.github/workflows/qa.yml`, `documentation/ci.md`.
-- Governance: `documentation/*`, ADR-0001..0024, open decisions 1–6.
+- Governance: `documentation/*`, ADR-0001..0032, open decisions 1–6.
 - Metrics and alerting: `reporting/metrics.ts`, `reporting/metrics/rules.json`, `scripts/record-metrics.ts`, `scripts/eval-alerts.ts`, `tests/smoke/METRICS-001.spec.ts`.

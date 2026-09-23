@@ -187,7 +187,15 @@ never root cause or causal relationship.
 - **Storage:** immutable per-run observations in `reporting/failures/records/<run-id>.json`; derived `reporting/failures/cluster-index.json`. Prior records are never mutated.
 - **Normalization:** absolute paths → `<file>`, line/column numbers → `<line>`, hex/UUIDs/timestamps → placeholders, environment ports/IPs → placeholders, lowercase, max 200 characters. Fail-closed on malformed input.
 - **Command:** `npm run failures:cluster` reads the manifests, clusters failures, and writes immutable run records.
-- **BUILD 3 is complete and verified.** BUILD 4 / flake-rate analytics (AG) is not started.
+- **BUILD 3 is complete and verified.** The remaining standalone enrichment builds and the Phase 8
+  recurrence work are **complete** and recorded in `documentation/phase-status.md`: BUILD 4 flake-rate
+  analytics + quarantine (AG, GitHub Actions run `35405892257`), BUILD 5 SLO / observed
+  defect-density analytics (AH, run `35408665229`), BUILD 6 trend threshold / rollback-review policy
+  (AI, run `35463894172`), and BUILD 8.1 cross-run failure recurrence (AF-002, ADR-0032) — a
+  deterministic NEW / RECURRING / RECOVERED report derived from the immutable per-run cluster records
+  (`reporting/failure-recurrence.ts`, `npm run failures:recurrence`, EN/FR QI subsection), verified on
+  baseline `135b8fe` (`qa:all` 172/172, 0 failed, 0 skipped). `failures:cluster` stays on-demand,
+  deterministic and outside `npm run ci`.
 
 
 ### BUILD 3 close-out evidence

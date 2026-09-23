@@ -98,6 +98,13 @@ system dependencies are installed.
 plan (eligible checks, excluded-by-policy count, projects and browsers, and the matrix-based
 execution estimate).
 
+**Quality Intelligence** — the read-only analytics section derived from the recorded runs: SLO status
+and error budget, the trend threshold / rollback-review policy signals (baseline vs current,
+threshold breaches, rollback-review state) and the failure gate, the deterministic per-test risk
+scores and anomaly detection, and the cross-run failure-recurrence table (NEW / RECURRING /
+RECOVERED). Everything shown here is computed read-only from recorded evidence; this panel never
+starts a run and never contacts anything.
+
 ## Honest reading of a result
 
 - **Green run** = every check that was *planned* passed, the run was complete, and coverage
@@ -119,8 +126,8 @@ execution estimate).
   scheduling is not part of the standalone Lab (ADR-0021). CI is running and **verified on a real
   GitHub Actions runner**: run `35365221584` at commit `7e82ebd` ended SUCCESS on the `ci` host,
   where firefox and webkit join chromium — see `documentation/ci.md`.
-- **Not all checks are automated.** 9 of the 35 catalogued checks are planned/manual/blocked; they
-  are listed under Coverage so the gap stays visible.
+- **Not all checks are automated.** 9 of the 47 catalogued checks are planned/manual/blocked (all
+  need a real Cohabit connection); they are listed under Coverage so the gap stays visible.
 
 ## Troubleshooting
 
