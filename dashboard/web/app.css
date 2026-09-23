@@ -505,7 +505,7 @@ main {
 
 .section-danger {
   border-color: #5d2a2a;
-  background: linear-gradient(180deg, #181022, #150e20);
+  background: linear-gradient(180deg, #2a1515, #211011);
 }
 
 .section-info {
@@ -526,7 +526,7 @@ main {
 
 .section-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.2px;
 }
@@ -538,7 +538,7 @@ main {
 .section-desc {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .section-body > :first-child {
@@ -566,10 +566,26 @@ main {
   gap: 14px;
 }
 
-.grid-lg {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 14px;
+.grid--thirds {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sparkline {
+  margin-bottom: 12px;
+}
+
+.sparkline-track {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 32px;
+}
+
+.sparkline-bar {
+  flex: 1;
+  background: var(--accent);
+  border-radius: 2px;
+  min-height: 4px;
 }
 
 .card {
@@ -1328,6 +1344,7 @@ tr.clickable:focus-visible > td:last-child::after {
 .row-open {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   padding: 2px 4px;
   margin: -2px -4px;
   border: none;
@@ -1554,7 +1571,7 @@ tr.clickable:focus-visible > td:last-child::after {
 
 .workflow-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -1816,6 +1833,18 @@ tr.clickable:focus-visible > td:last-child::after {
     grid-template-columns: repeat(2, 1fr);
   }
 
+  .grid--thirds {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .workflow-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .sections-nav-label {
+    display: none;
+  }
+
   .meta {
     columns: 1;
   }
@@ -1859,10 +1888,6 @@ tr.clickable:focus-visible > td:last-child::after {
     padding: 2px 0 0;
   }
 
-  .sections-nav-label {
-    display: none;
-  }
-
   .sections-nav-list {
     padding: 0 8px 10px;
     margin: 0 -4px;
@@ -1893,12 +1918,25 @@ tr.clickable:focus-visible > td:last-child::after {
   }
 
   .section {
-    padding: 16px 15px;
+    padding: 14px 13px;
     border-radius: var(--radius-m);
   }
 
   .grid {
     grid-template-columns: 1fr;
+  }
+
+  .grid--thirds {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sections-nav-link {
+    font-size: 12px;
+    padding: 3px 9px;
   }
 
   .card .value {

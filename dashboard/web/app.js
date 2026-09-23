@@ -2357,7 +2357,7 @@
       if (qi.policy.comparison) {
         var c = qi.policy.comparison;
         supportParts.push(
-          el('div', { class: 'grid' }, [
+          el('div', { class: 'grid grid--thirds' }, [
             card(t('quality.policy.regressions'), String(c.regressions), '', c.regressions > 0 ? 'bad' : 'ok'),
             card(t('quality.policy.introduced'), String(c.introduced), '', c.introduced > 0 ? 'bad' : 'ok'),
             card(t('quality.policy.fixed'), String(c.fixed), '', c.fixed > 0 ? 'ok' : 'info'),
@@ -2510,7 +2510,7 @@
           alert.triggered ? 'bad' : 'ok',
         ));
       }
-      supportParts.push(el('div', { class: 'grid' }, alertCards));
+      supportParts.push(el('div', { class: 'grid grid--thirds' }, alertCards));
     }
 
     // Metrics history (BUILD 6.2 — reuse existing MetricsStore, fail-closed if unseeded)
@@ -2527,11 +2527,11 @@
           var range = max - min || 1;
           var bars = vals.map(function (v) {
             var h = 4 + ((v - min) / range) * 28;
-            return el('span', { style: 'flex:1;background:var(--accent);height:' + h + 'px;border-radius:2px;', 'aria-hidden': 'true' });
+            return el('span', { class: 'sparkline-bar', style: 'height:' + h + 'px;', 'aria-hidden': 'true' });
           });
-          return el('div', { style: 'margin-bottom:12px;' }, [
+          return el('div', { class: 'sparkline' }, [
             el('div', { class: 'card-label-sm', text: label }),
-            el('div', { style: 'display:flex;align-items:end;gap:2px;height:32px;', role: 'img', 'aria-label': label + ' ' + vals.join('→') }, bars),
+            el('div', { class: 'sparkline-track', role: 'img', 'aria-label': label + ' ' + vals.join('→') }, bars),
           ]);
         }
         var ms = sparkline(valsM, t('quality.metrics.sparklineLabel'));
@@ -2581,7 +2581,7 @@
           el('div', { class: 'muted', text: costText }),
         ]);
       });
-      supportParts.push(el('div', { class: 'grid' }, recCards));
+      supportParts.push(el('div', { class: 'grid grid--thirds' }, recCards));
     } else {
       supportParts.push(el('p', { class: 'muted', text: t('quality.recommendations.empty') }));
     }
@@ -2599,7 +2599,7 @@
           el('div', { class: 'muted', text: t('quality.recommendations.fact') + ': ' + JSON.stringify(r.observedFacts).slice(0, 120) }),
         ]);
       });
-      supportParts.push(el('div', { class: 'grid' }, riskCards));
+      supportParts.push(el('div', { class: 'grid grid--thirds' }, riskCards));
     } else {
       supportParts.push(el('p', { class: 'muted', text: t('quality.risk.empty') }));
     }
@@ -2640,7 +2640,7 @@
           ]),
         ]);
       });
-      supportParts.push(el('div', { class: 'grid' }, heatmapCards));
+      supportParts.push(el('div', { class: 'grid grid--thirds' }, heatmapCards));
       supportParts.push(el('div', { class: 'heatmap-legend' }, [
         el('span', { class: 'heatmap-legend-label', text: t('quality.risk.legend') }),
         el('span', { class: 'heatmap-swatch heatmap-swatch-low', 'aria-hidden': 'true' }),
@@ -2985,14 +2985,15 @@
 
   function currentSectionId() {
     var nav = document.querySelector('.sections-nav');
-    var offset = (nav ? nav.offsetHeight : 0) + SCROLL_OFFSET_PADDING;
-    var cursor = window.scrollY + offset;
+    var navOffset = (nav ? nav.offsetHeight : 0) + SCROLL_OFFSET_PADDING;
     var active = null;
     for (var i = 0; i < spyLinks.length; i++) {
       var target = document.querySelector(spyLinks[i].getAttribute('href'));
       if (!target) continue;
+      var sm = parseFloat(window.getComputedStyle(target).scrollMarginTop);
+      var offset = isFinite(sm) && sm > 0 ? sm + SCROLL_OFFSET_PADDING : navOffset;
       var top = target.getBoundingClientRect().top + window.scrollY;
-      if (top <= cursor) active = spyLinks[i].getAttribute('href');
+      if (top <= window.scrollY + offset) active = spyLinks[i].getAttribute('href');
     }
     return active;
   }
