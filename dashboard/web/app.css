@@ -371,6 +371,11 @@ code {
   box-shadow: 0 0 0 3px rgba(242, 181, 61, 0.16);
 }
 
+.dot-note {
+  background: var(--violet);
+  box-shadow: 0 0 0 3px rgba(183, 155, 255, 0.16);
+}
+
 /* ------------------------------------------------ sections nav */
 
 .sections-nav {
@@ -603,6 +608,10 @@ main {
   --card-tone: var(--accent);
 }
 
+.card-tone-note {
+  --card-tone: var(--violet);
+}
+
 .card .label {
   color: var(--muted);
   font-size: 11px;
@@ -792,6 +801,17 @@ main {
   color: #081421;
 }
 
+.guidance-note {
+  background: linear-gradient(180deg, #1d1733, #161226);
+  border-color: #5b4a9e;
+  color: #e2dbff;
+}
+
+.guidance-note .guidance-mark {
+  background: #5b4a9e;
+  color: #14101f;
+}
+
 /* ------------------------------------------------ verdict strip (overview hero) */
 
 .verdict {
@@ -848,6 +868,17 @@ main {
 .verdict-warn .verdict-mark {
   background: var(--amber);
   color: #221b08;
+}
+
+.verdict-note {
+  background: linear-gradient(180deg, #1d1733, #161226);
+  border-color: #5b4a9e;
+  color: #e2dbff;
+}
+
+.verdict-note .verdict-mark {
+  background: #5b4a9e;
+  color: #14101f;
 }
 
 .verdict-label {
@@ -1294,6 +1325,29 @@ tr.clickable:focus-visible > td:last-child::after {
   transform: translateY(-50%) translateX(3px);
 }
 
+.row-open {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-open:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.row-open:active {
+  transform: translateY(1px);
+}
+
 .mono {
   font-family: var(--font-mono);
   font-size: 12.5px;
@@ -1332,6 +1386,82 @@ tr.clickable:focus-visible > td:last-child::after {
   background: #0e2a44;
   border-color: #23639b;
   color: #d4e8ff;
+}
+
+.issue-rail {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-3);
+  overflow: hidden;
+  margin: 10px 0;
+}
+
+.issue-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.issue-item:last-child {
+  border-bottom: none;
+}
+
+.issue-mark {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.issue-item--warn {
+  border-left: 3px solid var(--amber);
+}
+
+.issue-item--warn .issue-mark {
+  background: var(--amber);
+  color: #221b08;
+}
+
+.issue-item--bad {
+  border-left: 3px solid var(--red);
+}
+
+.issue-item--bad .issue-mark {
+  background: var(--red);
+  color: #220b0b;
+}
+
+.issue-item--note {
+  border-left: 3px solid var(--violet);
+}
+
+.issue-item--note .issue-mark {
+  background: var(--violet);
+  color: #1a1330;
+}
+
+.failure-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  padding: 12px 14px;
+  margin: 10px 0;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.failure-count {
+  color: var(--red);
+  font-weight: 750;
 }
 
 .warning-list {
@@ -1661,6 +1791,17 @@ tr.clickable:focus-visible > td:last-child::after {
 
 .back-to-top:hover {
   border-color: var(--accent);
+  background: var(--surface);
+}
+
+.lang-btn:active,
+.back-to-top:active,
+.sections-nav-link:active {
+  transform: translateY(1px);
+}
+
+.workflow summary:hover {
+  background: rgba(47, 84, 148, 0.12);
 }
 
 .back-to-top-glyph {
@@ -1811,5 +1952,12 @@ tr.clickable:focus-visible > td:last-child::after {
 
   .back-to-top {
     transition: none;
+  }
+
+  .lang-btn:active,
+  .back-to-top:active,
+  .row-open:active,
+  .sections-nav-link:active {
+    transform: none;
   }
 }

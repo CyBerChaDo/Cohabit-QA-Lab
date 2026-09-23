@@ -1065,9 +1065,23 @@
     return ((part / total) * 100).toFixed(0) + '%';
   }
 
+  var CHIP_GLYPHS = {
+    ok: '\u2713',
+    warn: '!',
+    bad: '\u2715',
+    info: 'i',
+    passed: '\u2713',
+    failed: '\u2715',
+    timedOut: '\u25f7',
+    running: '\u21bb',
+    skipped: '\u2013',
+    interrupted: '\u25a0',
+    setup: 'i',
+  };
+
   function chip(label, cls) {
     return el('span', { class: 'chip chip-' + cls }, [
-      el('span', { class: 'chip-glyph', 'aria-hidden': 'true', text: '\u2022' }),
+      el('span', { class: 'chip-glyph', 'aria-hidden': 'true', text: CHIP_GLYPHS[cls] || '\u2022' }),
       el('span', { text: label }),
     ]);
   }
@@ -1229,7 +1243,7 @@
 
   function overallStatus() {
     var latest = state.latest;
-    if (!latest || !latest.available) return { label: t('status.noRun'), cls: 'warn' };
+    if (!latest || !latest.available) return { label: t('status.noRun'), cls: 'note' };
     var totals = latest.totals;
     var clean =
       totals.failed === 0 && totals.timedOut === 0 && latest.completeness === null && latest.coverageGap === null;
@@ -1261,6 +1275,8 @@
     } else {
       title = t('banner.none.title');
       body = t('banner.none.body');
+      tone = 'note';
+      mark = '\u25c7';
     }
     var node = document.getElementById('banner');
     node.className = 'banner banner-' + tone;
@@ -1278,7 +1294,7 @@
     var node = document.getElementById('top-status');
     node.hidden = false;
     node.textContent = '';
-    node.appendChild(el('span', { class: 'dot dot-' + status.cls }));
+    node.appendChild(el('span', { class: 'dot dot-' + status.cls, 'aria-hidden': 'true' }));
     node.appendChild(el('span', { text: status.label }));
   }
 
@@ -1297,7 +1313,8 @@
     renderInto(section, function () {
       var cards = [];
       var status = overallStatus();
-      var verdictMark = status.cls === 'ok' ? '\u2713' : status.cls === 'bad' ? '\u2715' : '!';
+      var verdictMark =
+        status.cls === 'ok' ? '\u2713' : status.cls === 'bad' ? '\u2715' : status.cls === 'note' ? '\u25c7' : '!';
       var verdictSub;
       if (total > 0) {
         verdictSub =
@@ -1314,14 +1331,14 @@
       } else {
         verdictSub = t('overview.latestRun.noteNone');
       }
-      var latestState = latest && latest.available ? 'ok' : 'warn';
+      var latestState = latest && latest.available ? 'ok' : 'note';
       if (total > 0 && (totals ? totals.failed > 0 || totals.timedOut > 0 : false)) latestState = 'bad';
       cards.push(
         card(
           t('overview.qaStatus.label'),
           status.label,
           status.cls === 'ok' ? t('overview.qaStatus.noteOk') : t('overview.qaStatus.noteBad'),
-          status.cls === 'ok' ? 'ok' : 'warn',
+          status.cls === 'ok' ? 'ok' : status.cls === 'bad' ? 'warn' : 'note',
         ),
       );
       cards.push(
@@ -1358,7 +1375,7 @@
           cur && cur.isPlaceholderTarget
             ? t('overview.target.notePlaceholder')
             : t('overview.target.noteEnv', { name: targetName }),
-          cur && cur.isPlaceholderTarget ? 'warn' : 'info',
+          cur && cur.isPlaceholderTarget ? 'note' : 'info',
         ),
       );
       return el('div', {}, [
@@ -1466,19 +1483,29 @@
 
       parts.push(totalsBar(totals));
 
+      var issues = [];
       if (latest.policyViolations > 0) {
-        parts.push(
-          el('div', {
-            class: 'alert alert-bad',
-            text: t('run.policyViolationsAlert', { count: latest.policyViolations }),
-          }),
-        );
+        issues.push(t('run.policyViolationsAlert', { count: latest.policyViolations }));
       }
       if (latest.completeness) {
-        parts.push(el('div', { class: 'alert alert-bad', text: latest.completeness }));
+        issues.push(latest.completeness);
       }
       if (latest.coverageGap) {
-        parts.push(el('div', { class: 'alert alert-bad', text: latest.coverageGap }));
+        issues.push(latest.coverageGap);
+      }
+      if (issues.length) {
+        parts.push(
+          el(
+            'div',
+            { class: 'issue-rail' },
+            issues.map(function (message) {
+              return el('div', { class: 'issue-item issue-item--warn' }, [
+                el('span', { class: 'issue-mark', 'aria-hidden': 'true', text: '!' }),
+                el('span', { text: message }),
+              ]);
+            }),
+          ),
+        );
       }
       if (!latest.completeness && !latest.coverageGap && latest.policyViolations === 0) {
         parts.push(el('div', { class: 'alert alert-ok', text: t('run.complete') }));
@@ -1573,7 +1600,7 @@
         } else {
           evidence = [el('div', { class: 'muted', text: t('failure.noEvidence') })];
         }
-        return el('div', { class: 'alert alert-bad' }, [
+        return el('div', { class: 'failure-item' }, [
           el('div', {}, [
             outcomeChip(failure.outcome),
             el('span', { text: '  ' + (failure.catalogId || t('failure.untagged')) + ' \u00b7 ' + failure.title }),
@@ -1583,7 +1610,9 @@
         ].concat(evidence));
       });
       return el('div', {}, [
-        el('p', { class: 'section-summary', text: t('failure.summary', { count: latest.failedTests.length }) }),
+        el('p', { class: 'section-summary' }, [
+          el('span', { class: 'failure-count', text: t('failure.summary', { count: latest.failedTests.length }) }),
+        ]),
         el('div', {}, items),
       ]);
     });
@@ -1865,30 +1894,25 @@
         if (row) showRun(row.getAttribute('data-run'), row.getAttribute('data-startedat'));
       }
       tbody.addEventListener('click', function (event) {
+        if (event.target.closest('button')) return;
         activateRow(event.target.closest('tr[data-run]'));
-      });
-      tbody.addEventListener('keydown', function (event) {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        var row = event.target.closest('tr[data-run]');
-        if (row) {
-          event.preventDefault();
-          activateRow(row);
-        }
       });
       history.recent.forEach(function (entry) {
         var row = el(
           'tr',
           {
             class: 'clickable',
-            tabindex: '0',
-            role: 'button',
             'data-run': entry.runId,
             'data-startedat': entry.startedAt,
-            'aria-label': t('history.viewRun', { runId: entry.runId }),
           },
           [
             el('td', { class: 'mono' }, [
-              el('span', { text: entry.runId }),
+              el('button', {
+                class: 'row-open',
+                type: 'button',
+                'aria-label': t('history.viewRun', { runId: entry.runId }),
+                text: entry.runId,
+              }),
               hasAnomaly(entry.runId) ? el('span', { style: 'margin-left:6px;vertical-align:middle;', 'aria-label': t('quality.anomaly.badge') }, [anomalyBadge()]) : null,
             ]),
             el('td', { text: fmtDate(entry.startedAt) }),
@@ -2884,8 +2908,8 @@
     var toneClass = 'info';
     var mark = 'i';
     if (!hasData(latest)) {
-      toneClass = 'warn';
-      mark = '!';
+      toneClass = 'note';
+      mark = '\u25c7';
       msg = t('guidance.noRun');
     } else if (latest.totals.failed > 0 || latest.totals.timedOut > 0) {
       toneClass = 'bad';
@@ -2900,8 +2924,8 @@
       mark = '\u2715';
       msg = t('guidance.policy');
     } else if (state.current && state.current.available && state.current.isPlaceholderTarget) {
-      toneClass = 'warn';
-      mark = '!';
+      toneClass = 'note';
+      mark = '\u25c7';
       msg = t('guidance.placeholder');
     } else {
       toneClass = 'ok';
@@ -2993,7 +3017,7 @@
     button.type = 'button';
     button.className = 'back-to-top';
     button.appendChild(el('span', { class: 'back-to-top-glyph', 'aria-hidden': 'true', text: '\u2191' }));
-    button.appendChild(el('span', { 'data-i18n': 'backToTop' }));
+    button.appendChild(el('span', { 'data-i18n': 'backToTop', text: t('backToTop') }));
     button.addEventListener('click', function () {
       window.scrollTo({ top: 0, behavior: preferReducedMotion() ? 'auto' : 'smooth' });
     });
