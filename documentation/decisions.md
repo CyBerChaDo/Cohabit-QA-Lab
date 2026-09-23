@@ -1341,3 +1341,80 @@ Step 5 analytics (`trend` `reporting/trend.ts`, `trend-policy` `reporting/trend-
 - `GET /api/quality-intelligence` returns `risks`/`anomalies` deterministic, `cost 0`.
 - Dashboard QI shows top 3 risks and anomalies with facts vs interpretation.
 - No dependencies, no `reporting/*` engine change, no threshold change.
+
+---
+
+## ADR-0032 — Cross-run failure recurrence is a derived, read-only report (capability AF, BUILD 8.1)
+
+- **Status:** Accepted
+- **Date:** 2026-09-23
+- **Supersedes:** nothing; complements ADR-0023, ADR-0025 and ADR-0029
+- **Enforced by:** `reporting/failure-recurrence.ts` (`buildFailureRecurrence`,
+  `renderRecurrenceReportText`), `scripts/failure-recurrence-report.ts`
+  (`npm run failures:recurrence`), `dashboard/server.ts`
+  (`QualityIntelligenceState.recurrence`), `dashboard/web/app.js`
+  (`quality.recurrence.*`), `tests/smoke/AF-002.spec.ts`, `test-cases/catalog/failures.ts` (AF-002)
+
+### Context
+
+ADR-0025 records immutable per-run failure clusters (`reporting/failures/records/<run-id>.json`).
+Those records already answer "which clusters were observed in which runs", but nothing derives the
+cross-run view an operator actually needs: is a failure new, is it recurring across runs, or has it
+recovered? The dashboard's `failureClusters` view shows per-run occurrence counts only (ADR-0029),
+and defect export counts occurrences in runs (ADR-0011) without classifying state against the latest
+run. Recurrence is a pure function of records that already exist — it needs no new store.
+
+### Decision
+
+1. **Recurrence is a derived report, never a new store.** `buildFailureRecurrence` computes the
+   report directly from the immutable `FailureRunRecord[]` (`FailuresStore.loadAllRecords()`). No new
+   files are written; the record files, `registry.json`-style indexes and `cluster-index.json` are
+   never mutated (ADR-0025). The `failures:recurrence` CLI validates the store first
+   (`FailuresStore.validateStore()`, exit 1 on corruption), then prints to **stdout only** — no
+   artifacts — and exits 0 even on an empty/unseeded store.
+2. **Schema-pinned and capped.** `RECURRENCE_SCHEMA_VERSION = 1`; the report carries at most
+   `RECURRENCE_MAX_ROWS = 20` entries. Both constants are smoke-pinned by `AF-002`.
+3. **Occurrence means observed run.** A cluster present in a run is observed once for that run,
+   regardless of how many individual failures it aggregated (ADR-0011 semantics). `recurrenceCount` =
+   distinct observed runs; `occurrenceTotal` = sum of per-run `occurrenceCount` values.
+4. **Classification is against the latest recorded run** (the store's own last record, so the report
+   is self-contained and reproducible): NEW = observed in the latest run with `recurrenceCount === 1`;
+   RECURRING = observed in the latest run with `recurrenceCount >= 2`; RECOVERED = previously observed
+   but absent from the latest run.
+5. **Deterministic ordering.** NEW → RECURRING → RECOVERED, then `recurrenceCount` desc, then
+   `lastSeen` desc (ISO parse), then `clusterId` asc.
+6. **Fail closed on corrupt records.** A record with a wrong `schemaVersion`, empty/invalid `runId`
+   or `generatedAt`, a cluster whose `runId` mismatches its record, a duplicate `clusterId` record,
+   or inconsistent cluster attributes across runs throws `RecurrenceStoreError` — a corrupt record
+   never silently produces a misleading report. An empty record set is *valid* and yields an empty
+   report (unseeded store), matching ADR-0025's warn-and-skip treatment.
+7. **Advisory, similarity-only and value-neutral about root cause.** Classification describes
+   evidence similarity (ADR-0025) — never defect, cause or fix. Recurrence never gates anything: it
+   is not part of `npm run ci`, and it changes the run plan, quarantine, thresholds and production
+   behaviour not at all (ADR-0021/ADR-0026/ADR-0028).
+8. **Dashboard exposure is additive and fail-closed.** `GET /api/quality-intelligence` gains
+   `recurrence: { available, ...report } | null`, derived inside `buildQualityIntelligenceState` with
+   a `try/catch` that omits it (`null`) on failure; the EN/FR QI panel renders a recurrence
+   subsection reusing the existing `section-subhead`/`tableWrap`/`chip`/`muted` visual language.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Recurrence as its own persistent store (`reporting/recurrence/*`) | Duplicates evidence already in the immutable cluster records; derived reports recompute deterministically and cannot drift from source (ADR-0027/ADR-0028 precedent: no new store). |
+| Count `occurrenceCount` as recurrence | Would read one red run's repeated failures as recurrence, which is a per-run aggregation not a cross-run state (ADR-0011 rejected the same conflation). |
+| Auto-quarantine or gate on RECURRING clusters | Advisory-only is the AF/AG contract; recurrence must never change eligibility or run plans. |
+| Base classification on the history store's latest run | The failures store already records every run (including empty ones); using its own last record keeps the report self-contained and order-stable. |
+
+### Consequences
+
+- `npm run failures:recurrence` prints a stable determinism report (schema, generated-at, latest run,
+  run/cluster counts, per-cluster rows with NEW/RECURRING/RECOVERED, first/last seen, occurrence
+  totals); exit 0 on a valid store, 1 on corruption.
+- The dashboard QI panel shows the recurrence table EN/FR, fail-closed to suppressed on error; empty
+  stores render the explicit empty notice.
+- `AF-002` pins the schema, cap, classification rules, run-counting semantics, deterministic ordering,
+  fail-closed behaviour and byte-immutability of the source records; `AI-001` is extended to pin the
+  dashboard wiring.
+- The immutable failure records, cluster index, `npm run ci`, the frozen Phase 7 baseline and all
+  other stored evidence are untouched.

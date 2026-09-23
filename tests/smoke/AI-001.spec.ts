@@ -428,7 +428,23 @@ test.describe('AI-001 trend threshold policy', () => {
     expect(appSource).toContain('Metrics History');
     expect(appSource).toContain('Historique des m');
     expect(appSource).toContain('qi.metrics');
-    // Rendering uses existing components
-    expect(appSource).toContain('section-subhead\', text: t(\'quality.metrics.label\')');
+// Rendering uses existing components
+    expect(appSource).toContain("section-subhead', text: t('quality.metrics.label')");
   });
- });
+
+  test('Build 8.1 — quality intelligence exposes cross-run failure recurrence, fail-closed', { tag: ['@AI-001'] }, () => {
+    const serverSource = readFileSync(join(process.cwd(), 'dashboard', 'server.ts'), 'utf8');
+    expect(serverSource).toContain('buildFailureRecurrence');
+    expect(serverSource).toContain('recurrence: null');
+    expect(serverSource).toContain('Failure recurrence is best-effort');
+    expect(serverSource).toContain('recurrence,');
+
+    const appSource = readFileSync(join(process.cwd(), 'dashboard', 'web', 'app.js'), 'utf8');
+    expect(appSource).toContain('quality.recurrence.label');
+    expect(appSource).toContain('quality.recurrence.classificationNew');
+    expect(appSource).toContain('quality.recurrence.classificationRecurring');
+    expect(appSource).toContain('quality.recurrence.classificationRecovered');
+    expect(appSource).toContain('qi.recurrence.th.id');
+    expect(appSource).toContain('qi.recurrence.entries');
+  });
+});

@@ -32,6 +32,7 @@
     "ci": "npm run ci:static && npm run ci:gate && npm run qa:all",
     "ci:metrics": "npm run metrics:record && npm run metrics:alerts",
     "failures:cluster": "node scripts/failures-cluster.ts",
+    "failures:recurrence": "node scripts/failure-recurrence-report.ts",
     "browsers:install": "playwright install --only-shell",
     "qa:smoke": "playwright test --project=chromium-desktop",
     "qa:phase15": "playwright test --project=chromium-desktop --grep @phase15",

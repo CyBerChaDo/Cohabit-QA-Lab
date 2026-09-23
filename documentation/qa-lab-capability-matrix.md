@@ -127,7 +127,7 @@ work.
 | AC | Scheduling | ⚪ | ⚪ | P0 | no | deferred — ADR-0021 |
 | AD | Synthetic monitoring | ✅ | ⚪ | P1 | yes | HEALTH-001..003 + INFRA-015; real-target calibration deferred (open decision 5) |
 | AE | Test-data generation & cleanup | ✅ | ⚪ | P1 | yes | ADR-0013; real environments deferred (ADR-0021) |
-| AF | Failure analysis | ✅ | — | P1 | yes | enrichment (exact-signature clustering) — **BUILD 3 COMPLETE**, verified by commit `d4eff89` / GitHub Actions run `35398793006` |
+| AF | Failure analysis | ✅ | — | P1 | yes | enrichment (exact-signature clustering) — **BUILD 3 COMPLETE**, verified by commit `d4eff89` / GitHub Actions run `35398793006`; cross-run recurrence report NEW/RECURRING/RECOVERED — **BUILD 8.1** (ADR-0032, AF-002) |
 | AG | Flake detection | ✅ | — | P1 | yes | analytics/quarantine implemented — BUILD 4 complete and freeze-verified |
 | AH | Quality analytics | ✅ | — | P2 | yes | ADR-0027; BUILD 5 SLO + observed defect-density proxy analytics complete — freeze-verified by GitHub Actions run 35408665229 (job 105803625786) |
 | AI | Baselines / regression compare | ✅ | — | P1 | yes | ADR-0010; ADR-0028; BUILD 6 threshold / rollback-review comparison policy implemented — freeze-verified by GitHub Actions run 35463894172 (job 105952496113) |
@@ -783,11 +783,12 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **What QA Lab does:** Reduces failure text to a single truncated line, classifies failures
   (policy/timeout/assertion), links each record to its catalog ID, evidence paths and run id, tracks
   policy violations as their own category; the dashboard surfaces a failures panel.
-- **Status:** F ✅ (structured failure records + evidence links) | T —
+- **Status:** F ✅ (structured failure records + evidence links; deterministic recurrence) | T —
 - **Existing files:** `helpers/failure-text.ts`, `reporting/manifest.ts`, `reporting/run-manifest-reporter.ts`,
   `dashboard/web/app.js` (failures panel).
-- **Missing work:** cross-run "first seen / recurring" trending is optional post-completion enrichment, explicitly not part of the standalone definition of done (ADR-0021). **BUILD 3 (exact-signature failure clustering) is complete and verified.**
+- **Missing work:** cross-run "first seen / recurring" trending was optional post-completion enrichment, explicitly not part of the standalone definition of done (ADR-0021); it is now **implemented** as the deterministic **BUILD 8.1 recurrence report** (`ADR-0032`, `AF-002`). **BUILD 3 (exact-signature failure clustering) is complete and verified.**
 - **BUILD 3 COMPLETE:** deterministic failure clustering via `reporting/failures.ts`, `scripts/failures-cluster.ts`, `AF-001` smoke pin, and `verify-catalog` check #15. Clustering key is `(catalogId, failureClass, normalizedSignature)` with exact-signature matching only. Immutable per-run observations in `reporting/failures/records/<run-id>.json`; derived `cluster-index.json`. Input: `artifacts/run-manifest.json` + `artifacts/history/*.manifest.json`. No partial/fuzzy grouping; clusters describe similarity only, never root cause.
+- **BUILD 8.1 COMPLETE:** cross-run failure recurrence derived from the immutable per-run cluster records via `reporting/failure-recurrence.ts` (`buildFailureRecurrence`, `renderRecurrenceReportText`, schema 1, 20-row cap) and `scripts/failure-recurrence-report.ts` (`npm run failures:recurrence`, stdout-only, exit 0 on an empty store, exit 1 on corruption). Every distinct cluster is classified **NEW** (latest run, first observed), **RECURRING** (latest run, 2+ observed runs) or **RECOVERED** (previously observed, absent from the latest run), counted in distinct observed runs (never per-run occurrences, ADR-0011), ordered NEW→RECURRING→RECOVERED then runs/recency/cluster id, and pinned by `AF-002` (including byte-immutability of the source records). The QI dashboard exposes a fail-closed `recurrence` field (EN/FR) per ADR-0032 / ADR-0029. No new store, no writes, advisory only, not in `npm run ci`.
 - **Dependencies:** none. **Standalone:** yes.
 - **Acceptance criteria:** two runs with the same failing ID produce comparable records; a failing
   record resolves to one catalog ID, its evidence paths and its run id.

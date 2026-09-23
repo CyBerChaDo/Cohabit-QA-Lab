@@ -321,6 +321,25 @@
       'quality.clusters.none': 'No failure clusters recorded.',
       'quality.clusters.occurrences': '{count} occurrence(s)',
       'quality.clusters.affectedTests': 'Affected tests',
+      'quality.recurrence.label': 'Failure Recurrence',
+      'quality.recurrence.empty': 'No failure clusters recorded yet — cross-run recurrence needs at least one clustered run.',
+      'quality.recurrence.runsAnalysed': 'Runs analysed: {count}',
+      'quality.recurrence.latestRun': 'Latest run: {runId}',
+      'quality.recurrence.clusterCount': '{count} distinct cluster(s)',
+      'quality.recurrence.classificationNew': 'new',
+      'quality.recurrence.classificationRecurring': 'recurring',
+      'quality.recurrence.classificationRecovered': 'recovered',
+      'quality.recurrence.firstSeen': 'First seen',
+      'quality.recurrence.lastSeen': 'Last seen',
+      'quality.recurrence.runs': 'Runs',
+      'quality.recurrence.occurrences': 'Occurrences',
+      'qi.recurrence.th.id': 'cluster id',
+      'qi.recurrence.th.class': 'classification',
+      'qi.recurrence.th.catalog': 'catalog id',
+      'qi.recurrence.th.runs': 'runs',
+      'qi.recurrence.th.occurrences': 'occurrences',
+      'qi.recurrence.th.firstSeen': 'first seen',
+      'qi.recurrence.th.lastSeen': 'last seen',
       'quality.alerts.label': 'Alert Rules',
       'quality.alerts.passed': 'All rules passing',
       'quality.alerts.fired': '{count} rule(s) fired',
@@ -749,6 +768,25 @@
       'quality.clusters.none': 'Aucun cluster d\u2019\u00e9chec enregistr\u00e9.',
       'quality.clusters.occurrences': '{count} occurrence(s)',
       'quality.clusters.affectedTests': 'Tests affect\u00e9s',
+      'quality.recurrence.label': 'R\u00e9currence des \u00e9checs',
+      'quality.recurrence.empty': 'Aucun cluster d\u2019\u00e9chec enregistr\u00e9 — la r\u00e9currence inter-ex\u00e9cutions n\u00e9cessite au moins une ex\u00e9cution de clusters.',
+      'quality.recurrence.runsAnalysed': 'Ex\u00e9cutions analys\u00e9es : {count}',
+      'quality.recurrence.latestRun': 'Derni\u00e8re ex\u00e9cution : {runId}',
+      'quality.recurrence.clusterCount': '{count} cluster(s) distinct(s)',
+      'quality.recurrence.classificationNew': 'nouveau',
+      'quality.recurrence.classificationRecurring': 'r\u00e9current',
+      'quality.recurrence.classificationRecovered': 'r\u00e9tabli',
+      'quality.recurrence.firstSeen': 'Premi\u00e8re observation',
+      'quality.recurrence.lastSeen': 'Derni\u00e8re observation',
+      'quality.recurrence.runs': 'Ex\u00e9cutions',
+      'quality.recurrence.occurrences': 'Occurrences',
+      'qi.recurrence.th.id': 'id cluster',
+      'qi.recurrence.th.class': 'classification',
+      'qi.recurrence.th.catalog': 'id catalogue',
+      'qi.recurrence.th.runs': 'ex\u00e9cutions',
+      'qi.recurrence.th.occurrences': 'occurrences',
+      'qi.recurrence.th.firstSeen': 'premi\u00e8re observation',
+      'qi.recurrence.th.lastSeen': 'derni\u00e8re observation',
       'quality.alerts.label': 'R\u00e8gles d\u2019alerte',
       'quality.alerts.passed': 'Toutes les r\u00e8gles sont satisfaites',
       'quality.alerts.fired': '{count} r\u00e8gle(s) d\u00e9clench\u00e9e(s)',
@@ -2296,6 +2334,54 @@
       );
     } else if (qi.policy) {
       parts.push(el('p', { class: 'muted', text: t('quality.clusters.none') }));
+    }
+
+    // Failure recurrence (BUILD 8.1 — derived from the immutable cluster records, deterministic)
+    if (qi.recurrence && qi.recurrence.entries && qi.recurrence.entries.length > 0) {
+      parts.push(el('h3', { class: 'section-subhead', text: t('quality.recurrence.label') }));
+      var recurrenceMeta = t('quality.recurrence.runsAnalysed', { count: String(qi.recurrence.runCount) });
+      if (qi.recurrence.latestRunId) {
+        recurrenceMeta += ' \u00b7 ' + t('quality.recurrence.latestRun', { runId: qi.recurrence.latestRunId });
+      }
+      parts.push(el('p', { class: 'muted', text: recurrenceMeta }));
+      var recurrenceTone = { NEW: 'info', RECURRING: 'warn', RECOVERED: 'ok' };
+      var recurrenceLabel = {
+        NEW: 'quality.recurrence.classificationNew',
+        RECURRING: 'quality.recurrence.classificationRecurring',
+        RECOVERED: 'quality.recurrence.classificationRecovered',
+      };
+      var recurrenceRows = qi.recurrence.entries.map(function (e) {
+        return el('tr', {}, [
+          el('td', { class: 'mono', text: e.clusterId }),
+          el('td', {}, [chip(t(recurrenceLabel[e.classification] || e.classification), recurrenceTone[e.classification] || 'info')]),
+          el('td', { text: e.catalogId || '\u2014' }),
+          el('td', { class: 'mono', text: String(e.recurrenceCount) }),
+          el('td', { class: 'mono', text: String(e.occurrenceTotal) }),
+          el('td', { class: 'mono', text: fmtDate(e.firstSeen) }),
+          el('td', { class: 'mono', text: fmtDate(e.lastSeen) }),
+        ]);
+      });
+      parts.push(
+        tableWrap(
+          el('table', {}, [
+            el('thead', {}, [el('tr', {}, [
+              'qi.recurrence.th.id',
+              'qi.recurrence.th.class',
+              'qi.recurrence.th.catalog',
+              'qi.recurrence.th.runs',
+              'qi.recurrence.th.occurrences',
+              'qi.recurrence.th.firstSeen',
+              'qi.recurrence.th.lastSeen',
+            ].map(function (h) {
+              return el('th', { scope: 'col', text: t(h) });
+            }))]),
+            el('tbody', {}, recurrenceRows),
+          ]),
+          true,
+        ),
+      );
+    } else if (qi.recurrence && qi.recurrence.entries) {
+      parts.push(el('p', { class: 'muted', text: t('quality.recurrence.empty') }));
     }
 
     // Alert rules

@@ -14,7 +14,8 @@ interactions, with API-level and security verification where appropriate.
 
 Phases 0–6.5 are complete/verified as documented in `documentation/phase-status.md`. Phase 7 is a
 verification/certification phase and is now **certified / frozen**. The current Phase 6.5 dashboard
-baseline is `98cedac` — the Phase 7 freeze baseline.
+baseline is `98cedac` — the Phase 7 freeze baseline. Phase 8 (Build 8.1) is a post-freeze optional
+enrichment: deterministic cross-run failure recurrence (ADR-0032).
 
 | Phase | State |
 |---|---|
@@ -28,6 +29,7 @@ baseline is `98cedac` — the Phase 7 freeze baseline.
 | 6 — Quality Intelligence dashboard | **complete.** Read-only QI dashboard: SLO/error budget, policy/rollback, metrics store, deterministic recommendations, test-risk & anomaly views (Builds 6.1–6.4) |
 | 6.5 — Visual dashboard intelligence | **complete and verified.** Risk-by-domain heatmap, anomaly badges, trend/metrics sparklines, responsive rendering, EN/FR coverage — `qa:all` green; baseline commit `98cedac` |
 | 7 — Launch Readiness | **certified / frozen.** Verification/certification phase (not feature development) on baseline `98cedac`; verification gates WS-1..WS-10 **PASS**; final documentation commit freezes Phase 7 — see `documentation/phase-status.md` |
+| 8 — Failure recurrence intelligence | **Build 8.1.** Deterministic cross-run recurrence (NEW / RECURRING / RECOVERED) derived from the immutable failure-cluster records, via `npm run failures:recurrence` and an EN/FR dashboard subsection — `AF-002`, ADR-0032; additive, on-demand, not part of `npm run ci` |
 
 Nothing here has ever contacted Cohabit. See `documentation/phase-status.md` for the per-phase
 evidence, and `documentation/environment-findings.md` for the measured environment verdict.

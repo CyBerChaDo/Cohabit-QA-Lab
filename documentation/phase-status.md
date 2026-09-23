@@ -802,3 +802,59 @@ Reviewed:
 - No rollback to `5a5451a` was performed; `98cedac` is the Phase 7 freeze baseline.
 - ADRs were **not** freshly revalidated for Phase 7 (ADR-0022 was cited for its retention/evidence policy, not re-audited).
 - No fresh console-error audit beyond the existing recorded evidence was performed.
+
+---
+
+## Phase 8 — Failure recurrence intelligence · BUILD 8.1
+
+**Goal:** derive deterministic cross-run failure recurrence (NEW / RECURRING / RECOVERED) from the
+already-immutable per-run failure cluster records, exposed as a read-only CLI report and an EN/FR
+dashboard subsection.
+
+The previous phase (Phase 7) is **certified / frozen** on baseline `98cedac` and is preserved exactly
+as recorded above — no claim in this section rewrites or re-audits the Phase 7 certification.
+
+### Baseline
+
+Phase 8 starts from the verified **Phase 7 freeze baseline `98cedac`**. The historical Phase 4 freeze
+baseline `5a5451a` remains preserved. No new persistent store is introduced: the recurrence report is
+a pure derived function of `reporting/failures/records/*.json` (ADR-0032).
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Derived recurrence engine (schema 1, 20-row cap, deterministic ordering, fail-closed) | `reporting/failure-recurrence.ts` |
+| Read-only CLI (`npm run failures:recurrence`, stdout-only; exit 0 valid/empty, 1 on corruption) | `scripts/failure-recurrence-report.ts` |
+| QI state field `recurrence` (fail-closed `null`; derived from immutable records) | `dashboard/server.ts` |
+| EN/FR recurrence subsection reusing `section-subhead`/`tableWrap`/`chip`/`muted` | `dashboard/web/app.js` |
+| Catalog entry `AF-002` (AF domain, read-only) | `test-cases/catalog/failures.ts` |
+| Deterministic smoke spec (10 assertions incl. byte-immutability of source records) | `tests/smoke/AF-002.spec.ts` |
+| Dashboard wiring pin (Build 8.1) | `tests/smoke/AI-001.spec.ts` |
+| Decision record | `documentation/decisions.md` (ADR-0032) |
+
+### Exit criteria
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| Recurrence engine derives NEW/RECURRING/RECOVERED deterministically from existing cluster records | **met** | `AF-002` (schema pin, classification, run-count semantics, ordering, empty store) |
+| Fail-closed: corrupt or structurally invalid records throw; CLI validates the store first | **met** | `AF-002` fail-closed test; `scripts/failure-recurrence-report.ts` exit-1 path |
+| Immutable: deriving the report never rewrites records or the cluster index | **met** | `AF-002` byte-immutability test |
+| Dashboard QI exposes `recurrence` fail-closed to `null` and renders EN/FR | **met** | `AI-001` Build 8.1 test; `dashboard/server.ts`, `dashboard/web/app.js` |
+| Additive: `npm run ci`, the run plan, quarantine, thresholds and the Phase 7 baseline are untouched | **met** | no CI-gate/scheduler/environment/policy file changed; `failures:recurrence` is on-demand (ADR-0032) |
+
+### Build 8.1 verification — COMPLETE
+
+All Phase 8.1 verification gates executed successfully in the local terminal:
+
+- `npm run typecheck` — **PASS**
+- `npm run verify` — **PASS** (`47` catalog entries, `38` automated, `38` spec files)
+- `npm run failures:cluster` — **PASS** (`3` runs, `0` failure clusters)
+- `npm run failures:recurrence` — **PASS** (schema `1`, `3` runs analysed, empty valid report)
+- `npm run qa:all` — **PASS** (`172 passed`, `0 failed`, `0 skipped`)
+- `node --check dashboard/web/app.js` — **PASS**
+- `npm run preflight` — **PASS**
+- `git diff --check` — **PASS / clean**
+- `npm run ci:static` — **PASS** (`0` vulnerabilities)
+
+The verification also confirmed that the recurrence report is derived read-only from immutable failure records, the AF-002 contract is green, and no generated failure-store artifacts remain in the working tree. Firefox/WebKit remain CI-only per ADR-0001 and were not locally executed.

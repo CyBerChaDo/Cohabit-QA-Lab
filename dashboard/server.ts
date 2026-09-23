@@ -59,6 +59,7 @@ import { evaluateHistoryFailureGate, type HistoryFailureGate } from '../reportin
 import { SLO_ERROR_BUDGET_PERCENT, SLO_TARGET_PASS_RATE_PERCENT, buildSloAnalytics } from '../reporting/slo.ts';
 import { analyzeFlakes, validateQuarantineRegistry } from '../reporting/flake.ts';
 import { FailuresStore } from '../reporting/failures.ts';
+import { buildFailureRecurrence, type RecurrenceEntry } from '../reporting/failure-recurrence.ts';
 import { MetricsStore } from '../reporting/metrics.ts';
 import { buildRecommendations } from '../reporting/recommendations.ts';
 import { buildRiskScores, detectAnomalies } from '../reporting/risk.ts';
@@ -636,6 +637,16 @@ export interface QualityIntelligenceState {
     affectedTests: string[];
     sampleFailureSummary: string | null;
   }> | null;
+  recurrence: {
+    available: true;
+    schemaVersion: number;
+    generatedAt: string;
+    latestRunId: string | null;
+    runCount: number;
+    clusterCount: number;
+    maxEntries: number;
+    entries: RecurrenceEntry[];
+  } | null;
   alerts: Array<{
     ruleId: string;
     severity: string;
@@ -703,6 +714,7 @@ export function buildQualityIntelligenceState(): QualityIntelligenceState {
         failureGate: evaluateHistoryFailureGate(entries),
         slo: null,
         failureClusters: null,
+        recurrence: null,
         alerts: null,
         metrics: null,
         recommendations: null,
@@ -723,6 +735,7 @@ export function buildQualityIntelligenceState(): QualityIntelligenceState {
         failureGate: evaluateHistoryFailureGate(entries),
         slo: null,
         failureClusters: null,
+        recurrence: null,
         alerts: null,
         metrics: null,
         recommendations: null,
@@ -782,6 +795,15 @@ export function buildQualityIntelligenceState(): QualityIntelligenceState {
         }));
     } catch {
       // Failure clusters are best-effort; omit if unavailable
+    }
+
+    // Cross-run failure recurrence, derived from the immutable cluster records
+    let recurrence: QualityIntelligenceState['recurrence'] = null;
+    try {
+      const failuresStore = new FailuresStore(FAILURES_DIR);
+      recurrence = { available: true, ...buildFailureRecurrence(failuresStore.loadAllRecords()) };
+    } catch {
+      // Failure recurrence is best-effort; omit if unavailable
     }
 
     // Evaluate alert rules against latest totals
@@ -893,6 +915,7 @@ export function buildQualityIntelligenceState(): QualityIntelligenceState {
       failureGate,
       slo,
       failureClusters,
+      recurrence,
       alerts,
       metrics,
       recommendations,
@@ -909,6 +932,7 @@ export function buildQualityIntelligenceState(): QualityIntelligenceState {
       failureGate: null,
       slo: null,
       failureClusters: null,
+      recurrence: null,
       alerts: null,
       metrics: null,
       recommendations: null,
