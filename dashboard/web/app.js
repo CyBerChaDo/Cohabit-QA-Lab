@@ -53,6 +53,7 @@
       'sec.config.desc': 'What the QA Lab is configured to target for the next run.',
 
       'sections.label': 'Sections',
+      'sections.scrollAria': 'Sections — scroll horizontally for more',
 
       'status.noRun': 'No run yet',
       'status.passing': 'Latest run passing',
@@ -308,6 +309,11 @@
       'quality.failureGate.coverageGap': 'Coverage gap: {gap}',
       'quality.policy.healthy': 'Policy healthy — no threshold breaches',
       'quality.policy.unhealthy': 'Policy unhealthy — threshold breach detected',
+      'quality.verdict.label': 'Quality verdict',
+      'quality.verdict.ok': 'Healthy — policies holding',
+      'quality.verdict.bad': 'Needs attention',
+      'quality.verdict.warn': 'Watch — no hard breach yet',
+      'quality.supporting.label': 'Supporting signals',
       'quality.errorBudget.label': 'Error Budget',
       'quality.errorBudget.consumed': '{value}% consumed',
       'quality.errorBudget.remaining': '{value}% remaining',
@@ -451,12 +457,14 @@
       'footer.part5':
         '), and the resolved configuration. Nothing is stored or invented here, the dashboard is read-only, and evidence files are only served when the latest run manifest explicitly records them.',
       'footer.refreshed': 'Refreshed {date} — reload the page to pull fresh results.',
+      'backToTop': 'Back to top',
 
       'common.na': 'n/a',
       'common.unknown': 'unknown',
       'common.failed': 'failed',
       'common.timedOut': 'timed out',
       'th.check': 'check',
+      'tables.scrollAria': 'Scroll the table horizontally — Tab to reach it, arrow keys to scroll.',
       'th.value': 'value',
       'th.threshold': 'threshold',
       'th.status': 'status',
@@ -494,6 +502,7 @@
       'sec.config.desc': 'Ce que le QA Lab est configuré pour cibler lors de la prochaine exécution.',
 
       'sections.label': 'Sections',
+      'sections.scrollAria': 'Sections — faites défiler horizontalement pour en voir plus',
 
       'status.noRun': 'Aucune exécution pour l’instant',
       'status.passing': 'Dernière exécution réussie',
@@ -755,6 +764,11 @@
       'quality.failureGate.coverageGap': 'Lacune de couverture : {gap}',
       'quality.policy.healthy': 'Politique saine \u2014 aucune violation de seuil',
       'quality.policy.unhealthy': 'Politique insalubre \u2014 violation de seuil d\u00e9tect\u00e9e',
+      'quality.verdict.label': 'Verdict qualit\u00e9',
+      'quality.verdict.ok': 'Sain \u2014 politiques respect\u00e9es',
+      'quality.verdict.bad': '\u00c0 examiner',
+      'quality.verdict.warn': '\u00c0 surveiller \u2014 aucune violation nette',
+      'quality.supporting.label': 'Signaux compl\u00e9mentaires',
       'quality.errorBudget.label': 'Budget d\u2019erreur',
       'quality.errorBudget.consumed': '{value}% consomm\u00e9',
       'quality.errorBudget.remaining': '{value}% restant',
@@ -904,12 +918,14 @@
       'footer.part5':
         '), et la configuration résolue. Rien n’est stocké ni inventé ici, le tableau de bord est en lecture seule, et les fichiers de preuve ne sont servis que lorsque le manifeste de la dernière exécution les enregistre explicitement.',
       'footer.refreshed': 'Actualisé {date} — rechargez la page pour obtenir des résultats frais.',
+      'backToTop': 'Haut de page',
 
       'common.na': 'n/d',
       'common.unknown': 'inconnu',
       'common.failed': 'échoué',
       'common.timedOut': 'expiré',
       'th.check': 'vérification',
+      'tables.scrollAria': 'Faites défiler le tableau horizontalement — Tab pour y accéder, flèches pour défiler.',
       'th.value': 'valeur',
       'th.threshold': 'seuil',
       'th.status': 'état',
@@ -1168,7 +1184,16 @@
   }
 
   function tableWrap(tableEl, wide) {
-    return el('div', { class: wide ? 'table-wrap table-wrap--wide' : 'table-wrap' }, [tableEl]);
+    return el(
+      'div',
+      {
+        class: wide ? 'table-wrap table-wrap--wide' : 'table-wrap',
+        tabindex: '0',
+        role: 'region',
+        'aria-label': t('tables.scrollAria'),
+      },
+      [tableEl],
+    );
   }
 
   function legendItem(label, count, tone) {
@@ -1215,23 +1240,33 @@
   function bannerNode() {
     var title;
     var body;
+    var tone = 'warn';
+    var mark = '!';
     var cur = state.current;
     if (cur && cur.available && cur.isPlaceholderTarget) {
       title = t('banner.placeholder.title');
       body = t('banner.placeholder.body', { origin: cur.baseUrl || state.placeholderOrigin });
+      tone = 'note';
+      mark = '\u25c7';
     } else if (cur && cur.available) {
       title = t('banner.configured.title', { baseUrl: cur.baseUrl || t('common.unknown') });
       body = t('banner.configured.body', { environment: cur.environment });
+      tone = 'info';
+      mark = 'i';
     } else if (state.latest && state.latest.available) {
       title = t('banner.recorded.title', { host: state.latest.baseUrlHost, environment: state.latest.environment });
       body = t('banner.recorded.body');
+      tone = 'info';
+      mark = 'i';
     } else {
       title = t('banner.none.title');
       body = t('banner.none.body');
     }
     var node = document.getElementById('banner');
-    node.className = 'banner banner-warn';
+    node.className = 'banner banner-' + tone;
     node.hidden = false;
+    var glyph = node.querySelector('.banner-glyph');
+    if (glyph) glyph.textContent = mark;
     var copy = node.querySelector('.banner-copy');
     copy.textContent = '';
     copy.appendChild(el('p', { class: 'banner-title', text: title }));
@@ -1262,6 +1297,23 @@
     renderInto(section, function () {
       var cards = [];
       var status = overallStatus();
+      var verdictMark = status.cls === 'ok' ? '\u2713' : status.cls === 'bad' ? '\u2715' : '!';
+      var verdictSub;
+      if (total > 0) {
+        verdictSub =
+          t('overview.latestRun.valuePassed', { passed: passed, total: total }) +
+          ' \u00b7 ' +
+          (latest && latest.available
+            ? t('overview.latestRun.noteRun', { runId: latest.runId })
+            : t('overview.latestRun.noteNone'));
+      } else if (latest && latest.available) {
+        verdictSub =
+          t('overview.latestRun.valueInvocation') +
+          ' \u00b7 ' +
+          t('overview.latestRun.noteRun', { runId: latest.runId });
+      } else {
+        verdictSub = t('overview.latestRun.noteNone');
+      }
       var latestState = latest && latest.available ? 'ok' : 'warn';
       if (total > 0 && (totals ? totals.failed > 0 || totals.timedOut > 0 : false)) latestState = 'bad';
       cards.push(
@@ -1309,7 +1361,16 @@
           cur && cur.isPlaceholderTarget ? 'warn' : 'info',
         ),
       );
-      return el('div', { class: 'grid' }, cards);
+      return el('div', {}, [
+        el('div', { class: 'verdict verdict-' + status.cls, role: 'status' }, [
+          el('span', { class: 'verdict-mark', 'aria-hidden': 'true', text: verdictMark }),
+          el('div', {}, [
+            el('div', { class: 'verdict-label', text: status.label }),
+            el('div', { class: 'verdict-sub', text: verdictSub }),
+          ]),
+        ]),
+        el('div', { class: 'grid' }, cards),
+      ]);
     });
   }
 
@@ -2128,6 +2189,24 @@
     }
 
     var parts = [];
+    var supportParts = [];
+
+    var gateFailed = !!(qi.failureGate && qi.failureGate.failed);
+    var policyBad = !!(qi.policy && (qi.policy.rollbackReviewRequired || (qi.policy.thresholdBreaches && qi.policy.thresholdBreaches.length > 0)));
+    var sloBelow = !!(qi.slo && qi.slo.currentPassRate !== null && qi.slo.currentPassRate !== undefined && !qi.slo.met);
+    var verdictTone = gateFailed || policyBad ? 'bad' : sloBelow ? 'warn' : 'ok';
+    var verdictMark = verdictTone === 'ok' ? '\u2713' : verdictTone === 'bad' ? '\u2715' : '!';
+    var verdictReasons = [];
+    if (qi.failureGate) verdictReasons.push(qi.failureGate.failed ? t('quality.failureGate.failed') : t('quality.failureGate.passing'));
+    if (qi.slo) verdictReasons.push(qi.slo.met ? t('quality.slo.met') : t('quality.slo.notMet'));
+    if (qi.policy) verdictReasons.push(qi.policy.rollbackReviewRequired ? t('quality.policy.rollbackReviewRequired') : t('quality.policy.rollbackReviewNotRequired'));
+    parts.push(el('div', { class: 'verdict verdict-' + verdictTone, role: 'status' }, [
+      el('span', { class: 'verdict-mark', 'aria-hidden': 'true', text: verdictMark }),
+      el('div', {}, [
+        el('div', { class: 'verdict-label', text: t('quality.verdict.' + verdictTone) }),
+        el('div', { class: 'verdict-sub', text: t('quality.verdict.label') + ' \u00b7 ' + verdictReasons.join(' \u00b7 ') }),
+      ]),
+    ]));
 
     // A. SLO / Error Budget
     if (qi.slo) {
@@ -2151,7 +2230,7 @@
                 drop: String(qi.policy.passRateDropPercentPoints),
               })
             : t('common.na'),
-          qi.policy && qi.policy.rollbackReviewRequired ? 'bad' : 'ok',
+          sloTone,
         ),
       ]));
 
@@ -2160,7 +2239,7 @@
         var consumed = qi.slo.errorBudgetConsumedPercent;
         var remaining = qi.slo.errorBudgetRemainingPercent !== null ? qi.slo.errorBudgetRemainingPercent : 100 - consumed;
         var barTone = consumed >= 100 ? 'bad' : consumed >= 50 ? 'warn' : 'ok';
-        parts.push(el('div', { class: 'section section-quiet', style: 'padding:12px 16px' }, [
+        parts.push(el('div', { class: 'qi-panel' }, [
           el('div', { class: 'card-label-sm', text: t('quality.errorBudget.label') }),
           el('div', { class: 'progress-bar', role: 'img', 'aria-label': t('quality.errorBudget.consumed', { value: String(consumed) }) }, [
             el('div', { class: 'progress-fill progress-fill-' + barTone, style: 'width:' + Math.min(100, consumed) + '%' }),
@@ -2203,7 +2282,7 @@
           ));
         }
         if (intelCards.length > 0) {
-          parts.push(el('div', { class: 'grid' }, intelCards));
+          supportParts.push(el('div', { class: 'grid' }, intelCards));
         }
       }
     }
@@ -2212,14 +2291,17 @@
     if (qi.policy) {
       parts.push(el('h3', { class: 'section-subhead', text: t('quality.section.policy') }));
       var policyTone = qi.policy.rollbackReviewRequired ? 'bad' : 'ok';
-      parts.push(el('div', { class: 'grid' }, [
+      var gateNodes = failureGateNode(qi);
+      var policyCards = [
         card(
           t('quality.policy.rollbackReview'),
           qi.policy.rollbackReviewRequired ? t('quality.policy.rollbackReviewRequired') : t('quality.policy.rollbackReviewNotRequired'),
           qi.policy.thresholdBreaches.length > 0 ? t('quality.policy.breaches', { count: String(qi.policy.thresholdBreaches.length) }) : t('quality.policy.breachNone'),
           policyTone,
         ),
-      ]));
+      ];
+      if (gateNodes.length > 0) policyCards.push(gateNodes[0]);
+      parts.push(el('div', { class: 'grid' }, policyCards));
 
       // Health banner
       parts.push(
@@ -2245,11 +2327,12 @@
           true,
         ),
       );
+      if (gateNodes.length > 1) parts.push(gateNodes[1]);
 
       // Comparison stats
       if (qi.policy.comparison) {
         var c = qi.policy.comparison;
-        parts.push(
+        supportParts.push(
           el('div', { class: 'grid' }, [
             card(t('quality.policy.regressions'), String(c.regressions), '', c.regressions > 0 ? 'bad' : 'ok'),
             card(t('quality.policy.introduced'), String(c.introduced), '', c.introduced > 0 ? 'bad' : 'ok'),
@@ -2263,7 +2346,7 @@
     }
 
     // Failure gate
-    parts = parts.concat(failureGateNode(qi));
+    if (!qi.policy) parts = parts.concat(failureGateNode(qi));
 
     // Thresholds
     if (qi.policy && qi.policy.thresholds) {
@@ -2314,8 +2397,8 @@
           el('td', { class: 'mono muted', text: c.sampleFailureSummary ? c.sampleFailureSummary.slice(0, 80) : '\u2014' }),
         ]);
       });
-      parts.push(el('h3', { class: 'section-subhead', text: t('quality.clusters.label') }));
-      parts.push(
+      supportParts.push(el('h3', { class: 'section-subhead', text: t('quality.clusters.label') }));
+      supportParts.push(
         tableWrap(
           el('table', {}, [
             el('thead', {}, [el('tr', {}, [
@@ -2333,17 +2416,17 @@
         ),
       );
     } else if (qi.policy) {
-      parts.push(el('p', { class: 'muted', text: t('quality.clusters.none') }));
+      supportParts.push(el('p', { class: 'muted', text: t('quality.clusters.none') }));
     }
 
     // Failure recurrence (BUILD 8.1 — derived from the immutable cluster records, deterministic)
     if (qi.recurrence && qi.recurrence.entries && qi.recurrence.entries.length > 0) {
-      parts.push(el('h3', { class: 'section-subhead', text: t('quality.recurrence.label') }));
+      supportParts.push(el('h3', { class: 'section-subhead', text: t('quality.recurrence.label') }));
       var recurrenceMeta = t('quality.recurrence.runsAnalysed', { count: String(qi.recurrence.runCount) });
       if (qi.recurrence.latestRunId) {
         recurrenceMeta += ' \u00b7 ' + t('quality.recurrence.latestRun', { runId: qi.recurrence.latestRunId });
       }
-      parts.push(el('p', { class: 'muted', text: recurrenceMeta }));
+      supportParts.push(el('p', { class: 'muted', text: recurrenceMeta }));
       var recurrenceTone = { NEW: 'info', RECURRING: 'warn', RECOVERED: 'ok' };
       var recurrenceLabel = {
         NEW: 'quality.recurrence.classificationNew',
@@ -2361,7 +2444,7 @@
           el('td', { class: 'mono', text: fmtDate(e.lastSeen) }),
         ]);
       });
-      parts.push(
+      supportParts.push(
         tableWrap(
           el('table', {}, [
             el('thead', {}, [el('tr', {}, [
@@ -2381,7 +2464,7 @@
         ),
       );
     } else if (qi.recurrence && qi.recurrence.entries) {
-      parts.push(el('p', { class: 'muted', text: t('quality.recurrence.empty') }));
+      supportParts.push(el('p', { class: 'muted', text: t('quality.recurrence.empty') }));
     }
 
     // Alert rules
@@ -2403,11 +2486,11 @@
           alert.triggered ? 'bad' : 'ok',
         ));
       }
-      parts.push(el('div', { class: 'grid' }, alertCards));
+      supportParts.push(el('div', { class: 'grid' }, alertCards));
     }
 
     // Metrics history (BUILD 6.2 — reuse existing MetricsStore, fail-closed if unseeded)
-    parts.push(el('h3', { class: 'section-subhead', text: t('quality.metrics.label') }));
+    supportParts.push(el('h3', { class: 'section-subhead', text: t('quality.metrics.label') }));
     if (qi.metrics && qi.metrics.points && qi.metrics.points.length > 0) {
       // Sparklines (BUILD 6.5 — compact inline, last 10 points, accessible, no library)
       (function () {
@@ -2428,9 +2511,9 @@
           ]);
         }
         var ms = sparkline(valsM, t('quality.metrics.sparklineLabel'));
-        if (ms) parts.push(ms);
+        if (ms) supportParts.push(ms);
         var ts = sparkline(valsT, t('quality.trend.sparklineLabel'));
-        if (ts) parts.push(ts);
+        if (ts) supportParts.push(ts);
       })();
       var recentMetrics = qi.metrics.points.slice(-10).reverse();
       var metricRows = recentMetrics.map(function (p) {
@@ -2441,7 +2524,7 @@
           el('td', { class: 'mono', text: String(p.failed) }),
         ]);
       });
-      parts.push(tableWrap(
+      supportParts.push(tableWrap(
         el('table', {}, [
           el('thead', {}, [el('tr', {}, [
             el('th', { scope: 'col', text: t('th.runId') }),
@@ -2454,11 +2537,11 @@
         true,
       ));
     } else {
-      parts.push(el('p', { class: 'muted', text: t('quality.metrics.empty') }));
+      supportParts.push(el('p', { class: 'muted', text: t('quality.metrics.empty') }));
     }
 
     // Recommendations (BUILD 6.3 — deterministic, evidence-backed, AI-ready)
-    parts.push(el('h3', { class: 'section-subhead', text: t('quality.recommendations.label') }));
+    supportParts.push(el('h3', { class: 'section-subhead', text: t('quality.recommendations.label') }));
     if (qi.recommendations && qi.recommendations.length > 0) {
       var recCards = qi.recommendations.map(function (r) {
         var tone = r.severity === 'critical' ? 'bad' : r.severity === 'warn' ? 'warn' : 'info';
@@ -2474,13 +2557,13 @@
           el('div', { class: 'muted', text: costText }),
         ]);
       });
-      parts.push(el('div', { class: 'grid' }, recCards));
+      supportParts.push(el('div', { class: 'grid' }, recCards));
     } else {
-      parts.push(el('p', { class: 'muted', text: t('quality.recommendations.empty') }));
+      supportParts.push(el('p', { class: 'muted', text: t('quality.recommendations.empty') }));
     }
 
     // Risks — top 3 (BUILD 6.4 — per-test risk scoring, reuse cards)
-    parts.push(el('h3', { class: 'section-subhead', text: t('quality.risk.label') }));
+    supportParts.push(el('h3', { class: 'section-subhead', text: t('quality.risk.label') }));
     if (qi.risks && qi.risks.length > 0) {
       var topRisks = qi.risks.slice(0, 3);
       var riskCards = topRisks.map(function (r) {
@@ -2492,13 +2575,13 @@
           el('div', { class: 'muted', text: t('quality.recommendations.fact') + ': ' + JSON.stringify(r.observedFacts).slice(0, 120) }),
         ]);
       });
-      parts.push(el('div', { class: 'grid' }, riskCards));
+      supportParts.push(el('div', { class: 'grid' }, riskCards));
     } else {
-      parts.push(el('p', { class: 'muted', text: t('quality.risk.empty') }));
+      supportParts.push(el('p', { class: 'muted', text: t('quality.risk.empty') }));
     }
 
     // Domain risk heatmap (BUILD 6.5 — Risk by Domain, deterministic avg)
-    parts.push(el('h3', { class: 'section-subhead', text: t('quality.risk.heatmap') }));
+    supportParts.push(el('h3', { class: 'section-subhead', text: t('quality.risk.heatmap') }));
     if (qi.risks && qi.risks.length > 0) {
       var domainMap = {};
       for (var ri = 0; ri < qi.risks.length; ri++) {
@@ -2533,8 +2616,8 @@
           ]),
         ]);
       });
-      parts.push(el('div', { class: 'grid' }, heatmapCards));
-      parts.push(el('div', { class: 'heatmap-legend' }, [
+      supportParts.push(el('div', { class: 'grid' }, heatmapCards));
+      supportParts.push(el('div', { class: 'heatmap-legend' }, [
         el('span', { class: 'heatmap-legend-label', text: t('quality.risk.legend') }),
         el('span', { class: 'heatmap-swatch heatmap-swatch-low', 'aria-hidden': 'true' }),
         el('span', { text: t('quality.risk.levelLow') }),
@@ -2544,11 +2627,11 @@
         el('span', { text: t('quality.risk.levelHigh') }),
       ]));
     } else {
-      parts.push(el('p', { class: 'muted', text: t('quality.risk.empty') }));
+      supportParts.push(el('p', { class: 'muted', text: t('quality.risk.empty') }));
     }
 
     // Anomalies (BUILD 6.4 — deterministic, reuse existing trend/metrics)
-    parts.push(el('h3', { class: 'section-subhead', text: t('quality.anomaly.label') }));
+    supportParts.push(el('h3', { class: 'section-subhead', text: t('quality.anomaly.label') }));
     if (qi.anomalies && qi.anomalies.length > 0) {
       var anomalyRows = qi.anomalies.map(function (a) {
         return el('tr', {}, [
@@ -2558,7 +2641,7 @@
           el('td', { class: 'mono', text: a.expectedRange[0] + '–' + a.expectedRange[1] }),
         ]);
       });
-      parts.push(tableWrap(
+      supportParts.push(tableWrap(
         el('table', {}, [
           el('thead', {}, [el('tr', {}, [
             el('th', { scope: 'col', text: t('quality.anomaly.kind') }),
@@ -2571,10 +2654,14 @@
         true,
       ));
     } else {
-      parts.push(el('p', { class: 'muted', text: t('quality.anomaly.empty') }));
+      supportParts.push(el('p', { class: 'muted', text: t('quality.anomaly.empty') }));
     }
 
     setTimeout(refreshAnomalyBadges, 0);
+
+    if (supportParts.length > 0) {
+      parts.push(el('div', { class: 'qi-supporting' }, [el('div', { class: 'supporting-title', text: t('quality.supporting.label') })].concat(supportParts)));
+    }
 
     return el('div', {}, parts);
   }
@@ -2830,6 +2917,128 @@
     );
   }
 
+  /* ---------------------------------------------------------------- scan chrome --- */
+
+  var spyLinks = [];
+  var spyActiveId = null;
+  var backToTopButton = null;
+  var scanPending = false;
+  var SCROLL_OFFSET_PADDING = 6;
+  var BACK_TO_TOP_THRESHOLD = 320;
+
+  function raf(callback) {
+    return window.requestAnimationFrame
+      ? window.requestAnimationFrame(callback)
+      : window.setTimeout(function () {
+          callback();
+        }, 16);
+  }
+
+  function preferReducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function sectionTargetHidden(anchor) {
+    var target = document.querySelector(anchor);
+    if (!target) return true;
+    while (target) {
+      if (target.hidden) return true;
+      target = target.parentElement;
+    }
+    return false;
+  }
+
+  function initScrollSpy() {
+    var links = document.querySelectorAll('.sections-nav-list .sections-nav-link');
+    spyLinks = [];
+    for (var i = 0; i < links.length; i++) {
+      var href = links[i].getAttribute('href');
+      if (href && href.charAt(0) === '#' && sectionTargetHidden(href)) continue;
+      spyLinks.push(links[i]);
+    }
+    updateScrollSpy();
+  }
+
+  function currentSectionId() {
+    var nav = document.querySelector('.sections-nav');
+    var offset = (nav ? nav.offsetHeight : 0) + SCROLL_OFFSET_PADDING;
+    var cursor = window.scrollY + offset;
+    var active = null;
+    for (var i = 0; i < spyLinks.length; i++) {
+      var target = document.querySelector(spyLinks[i].getAttribute('href'));
+      if (!target) continue;
+      var top = target.getBoundingClientRect().top + window.scrollY;
+      if (top <= cursor) active = spyLinks[i].getAttribute('href');
+    }
+    return active;
+  }
+
+  function updateScrollSpy() {
+    var id = currentSectionId();
+    if (id === spyActiveId) return;
+    spyActiveId = id;
+    for (var i = 0; i < spyLinks.length; i++) {
+      if (spyLinks[i].getAttribute('href') === id) {
+        spyLinks[i].classList.add('is-active');
+        spyLinks[i].setAttribute('aria-current', 'true');
+      } else {
+        spyLinks[i].classList.remove('is-active');
+        spyLinks[i].removeAttribute('aria-current');
+      }
+    }
+  }
+
+  function initBackToTop() {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'back-to-top';
+    button.appendChild(el('span', { class: 'back-to-top-glyph', 'aria-hidden': 'true', text: '\u2191' }));
+    button.appendChild(el('span', { 'data-i18n': 'backToTop' }));
+    button.addEventListener('click', function () {
+      window.scrollTo({ top: 0, behavior: preferReducedMotion() ? 'auto' : 'smooth' });
+    });
+    document.body.appendChild(button);
+    backToTopButton = button;
+  }
+
+  function updateBackToTop() {
+    if (!backToTopButton) return;
+    if (window.scrollY > BACK_TO_TOP_THRESHOLD) {
+      backToTopButton.classList.add('is-visible');
+    } else {
+      backToTopButton.classList.remove('is-visible');
+    }
+  }
+
+  function scanTick() {
+    if (scanPending) return;
+    scanPending = true;
+    updateScrollSpy();
+    updateBackToTop();
+    scanPending = false;
+  }
+
+  function initScan() {
+    var navList = document.querySelector('.sections-nav-list');
+    if (navList) {
+      navList.setAttribute('tabindex', '0');
+      navList.setAttribute('aria-label', t('sections.scrollAria'));
+    }
+    initScrollSpy();
+    initBackToTop();
+    window.addEventListener(
+      'scroll',
+      function () {
+        raf(scanTick);
+      },
+      { passive: true },
+    );
+    window.addEventListener('resize', function () {
+      raf(scanTick);
+    });
+    scanTick();
+  }
+
   /* ---------------------------------------------------------------- bootstrap --- */
 
   function renderAll() {
@@ -2892,6 +3101,7 @@
     } catch (error) {
       console.error('initLanguage failed', error);
     }
+    initScan();
     var controller = new AbortController();
     var timeoutId = setTimeout(function () {
       controller.abort();
