@@ -15,7 +15,12 @@ interactions, with API-level and security verification where appropriate.
 Phases 0–8 are complete/verified as documented in `documentation/phase-status.md`. Phase 7 is
 **certified / frozen** on baseline `98cedac`. Phase 8 delivered failure-recurrence intelligence
 (Build 8.1, verified on baseline `135b8fe`: `qa:all` **172/172**) and then the completion close-out
-(Phase 8.2): the capability matrix endpoint is reached and the standalone Lab is finished.
+(Phase 8.2): the capability matrix endpoint is reached and the standalone Lab is finished. Phase 9
+added and verified thresholded visual regression against committed reference snapshots (ADR-0033;
+visual smoke suite 7/7 after restoration, 10 committed PNGs). Phase 10 is **complete and verified**:
+the seven `planned` Cohabit entries are now `blocked` with machine-checkable gate conditions and the
+metrics alert decision is pinned by `METRICS-002` (ADR-0034; `qa:all` **189/189**). See
+`documentation/phase-status.md` for the per-phase evidence.
 
 | Phase | State |
 |---|---|
@@ -30,6 +35,8 @@ Phases 0–8 are complete/verified as documented in `documentation/phase-status.
 | 6.5 — Visual dashboard intelligence | **complete and verified.** Risk-by-domain heatmap, anomaly badges, trend/metrics sparklines, responsive rendering, EN/FR coverage — `qa:all` green; baseline commit `98cedac` |
 | 7 — Launch Readiness | **certified / frozen.** Verification/certification phase (not feature development) on baseline `98cedac`; verification gates WS-1..WS-10 **PASS**; final documentation commit freezes Phase 7 — see `documentation/phase-status.md` |
 | 8 — Failure recurrence intelligence & completion close-out | **COMPLETE.** Build 8.1: deterministic cross-run recurrence (NEW / RECURRING / RECOVERED) derived from the immutable failure-cluster records, via `npm run failures:recurrence` and an EN/FR dashboard subsection — `AF-002`, ADR-0032; additive, on-demand, not part of `npm run ci`. Phase 8.2: final completion gate + documentation close-out on baseline `135b8fe`, capability-matrix endpoint reached — see `documentation/phase-status.md` |
+| 9 — Visual regression testing | **COMPLETE / VERIFIED.** Thresholded pixel-diff against committed, operator-reviewed reference snapshots under `tests/**/*-snapshots/` (ADR-0033); VISUAL-002 + RESP-002; 10 committed reference PNGs; an intentional padding change produced visual failures with diff artifacts and restoration returned the visual smoke suite to 7/7 pass; `npm run visual:update` — see `documentation/phase-status.md` |
+| 10 — Automated coverage expansion | **COMPLETE / VERIFIED.** `METRICS-002` pins the alert-evaluation engine (`reporting/metrics-alerts.ts`, ADR-0034); the seven `planned` Cohabit entries became `blocked` with machine-checkable gate conditions (§11 of `documentation/cohabit-integration-prerequisites.md`); catalog 50/41/9/41; `qa:all` 189 passed; `metrics:alerts` no alerts fired — see `documentation/phase-status.md` |
 
 Nothing here has ever contacted Cohabit. See `documentation/phase-status.md` for the per-phase
 evidence, and `documentation/environment-findings.md` for the measured environment verdict.

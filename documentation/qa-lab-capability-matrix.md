@@ -73,8 +73,9 @@ its runner-verified baseline `5a5451a`; Phase 5's six optional enrichment builds
 (baseline `9612f60`); Phase 6/6.5 delivered the verified QI dashboard (baseline `98cedac`); Phase 7
 was certified and frozen on `98cedac` (WS-1..WS-10 PASS); and Phase 8.1 (deterministic failure
 recurrence) was completed and verified on baseline `135b8fe` (**qa:all 172/172, 0 failed, 0 skipped**).
-The catalog holds **47 entries (38 automated)**; the remaining 9 are Cohabit-target-dependent and are
-deferred with recorded reasons. Earlier green gates were smoke 48/48 and production dry-run 4/4
+The catalog holds **50 entries (41 automated)**; the remaining 9 are non-automated — 1 manual by
+design and 8 blocked on supplied inputs, each with a machine-checkable gate condition and owning ADR
+(§11 of `documentation/cohabit-integration-prerequisites.md`). Earlier green gates were smoke 48/48 and production dry-run 4/4
 (Phase 2, verified 2026-09-15). The strengths that are real
 now: a catalog with stable test identities, production-safety enforced at three layers (no mutating
 test can ever reach production), evidence treated as a liability, a strict no-fake-auth contract,
@@ -125,7 +126,7 @@ work.
 | W | Dependency / supply-chain | ✅ | — | P2 | yes | ADR-0008, ADR-0014, ADR-0016 |
 | X | Secret detection | ✅ | — | P0 | yes | ADR-0005, ADR-0008, ADR-0016 |
 | Y | Config validation | ✅ | — | P0 | yes | ADR-0006 |
-| Z | Observability / telemetry | ✅ | — | P1 | yes | ADR-0010, ADR-0015; metrics store + alerting hooks (Z) **COMPLETE — BUILD 2 verified** (commit `f8c713d`, run `35392679944`) |
+| Z | Observability / telemetry | ✅ | — | P1 | yes | ADR-0010, ADR-0015; metrics store + alerting hooks (Z) **COMPLETE — BUILD 2 verified** (commit `f8c713d`, run `35392679944`); alert evaluation pinned by METRICS-002 (ADR-0034) |
 | AA | Release gates | ✅ | — | P0 | yes | — |
 | AB | CI/CD | ✅ | — | P0 | yes | pipeline defined & composed (ADR-0019); **runner execution verified** — run 35365221584 green on GitHub-hosted ubuntu-latest |
 | AC | Scheduling | ⚪ | ⚪ | P0 | no | deferred — ADR-0021 |
@@ -195,9 +196,10 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **Status:** F ✅ | T —
 - **Existing files:** `test-cases/{index,types,domains,export,retired-ids}.ts`, `test-cases/catalog/*.ts`,
   `scripts/verify-catalog.ts`, `scripts/catalog-report.ts`, `scripts/catalog-export.ts`, `configuration/plan.ts`.
-- **Missing work:** none. 47 catalog entries today: 38 automated, 9 non-automated (7 planned, 1 manual,
-1 blocked — all Cohabit-target-dependent in `test-cases/catalog/cohabit.ts`, deferred by the recorded
-capability decisions in §6/§8).
+- **Missing work:** none. 50 catalog entries today: 41 automated, 9 non-automated (0 planned, 1 manual,
+8 blocked — all Cohabit-target-dependent in `test-cases/catalog/cohabit.ts`, each blocked entry
+carrying a machine-checkable `blockedReason` gate-conditioned in §11 of
+`documentation/cohabit-integration-prerequisites.md`, deferred by the recorded capability decisions in §6).
 - **Dependencies:** none. **Standalone:** yes.
 - **Acceptance criteria:** `npm run verify` and `npm run catalog:report` green; every automated entry
   has exactly one spec binding its ID; retired IDs never reused.
@@ -240,7 +242,7 @@ capability decisions in §6/§8).
 #### D — API / backend verification (**P1**)
 
 - **Why useful:** Request-level checks assert contracts and authorization that the UI cannot show.
-- **What QA Lab does:** Declares `API-001` (planned) in the catalog with the intended mechanism
+- **What QA Lab does:** Declares `API-001` (blocked) in the catalog with the intended mechanism
   (Playwright request context). No executable harness exists, and none will be built speculatively:
   an API harness is only meaningful against a real external API, which this standalone Lab does not
   depend on.
@@ -668,12 +670,13 @@ capability decisions in §6/§8).
   (`npm run trend:report`, `--baseline`, `--since`) and dashboard trend panels (EN/FR) that compare
   the newest execution run against the previous one with an explicitly named baseline basis
   (ADR-0010, ADR-0015).
-- **Status:** F ✅ (facts, history and trend recorded) | T —
+- **Status:** F ✅ (facts, history, trend, metrics and alert evaluation recorded) | T —
 - **Existing files:** `scripts/inspect-environment.ts`, `scripts/probe-browser-launch.ts`,
   `configuration/banner.ts`, `reporting/history.ts`, `reporting/trend.ts`, `scripts/trend-report.ts`,
   `dashboard/server.ts` (`/api/trend`), `dashboard/web/app.js` (`renderTrend`), `dashboard/web/index.html`.
-- **Missing work:** metrics store, error-rate and alerting hooks are explicit non-goals (deferred —
-  ADR-0021); not part of the standalone definition of done.
+- **Missing work:** none — the metrics store and alerting hooks were delivered as optional Phase 5
+  enrichment (ADR-0023, BUILD 2 verified in §3.1) and Phase 10 pins the alert-evaluation decision as
+  `METRICS-002` (ADR-0034); delivery stays on-demand and local-only (ADR-0024).
 - **Dependencies:** none pre-existing. **Standalone:** yes.
 - **Acceptance criteria:** two consecutive runs produce a comparable trend report with a named
   baseline; `--fail-on-failures` gates on the latest execution run; the dashboard shows movement.
@@ -1109,7 +1112,7 @@ capability decisions in §6/§8).
   operator guide, evidence history, decisions, open decisions), the ADR log including the standalone
   scope decision (ADR-0021), and the adding-tests contract.
 - **Status:** F ✅ | T —
-- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0032), `open-decisions.md`,
+- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0034), `open-decisions.md`,
   `phase-status.md`.
 - **Missing work:** none structural; this matrix updates the set.
 - **Dependencies:** none. **Standalone:** yes.
@@ -1152,7 +1155,7 @@ capability decisions in §6/§8).
 #### AX — Email & push notifications *(overlooked)* (**P2**)
 
 - **Why useful:** Notification delivery (beyond in-app messaging) is product-facing.
-- **What QA Lab does:** nothing beyond the planned in-app MSG-001.
+- **What QA Lab does:** nothing beyond the blocked in-app MSG-001 (ADR-0003).
 - **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: delivery is a property of an external application,
   never a real provider).
 - **Existing files:** `test-cases/catalog/cohabit.ts` (MSG-001, in-app only).
@@ -1214,14 +1217,17 @@ run.
 - AB — pipeline defined and locally composed (ADR-0019), **and verified on a real GitHub runner**:
   run `35365221584` at commit `7e82ebd` reported SUCCESS with one metadata artifact (ADR-0022).
 
-The catalog holds **47 entries (38 automated)** — the remaining 9 are Cohabit-target-dependent and
-deferred with recorded reasons. The executed phase route is recorded in `documentation/phase-status.md`:
+The catalog holds **50 entries (41 automated)** — the remaining 9 are non-automated (1 manual by
+design, 8 blocked with machine-checkable gate conditions and owning ADRs). The executed phase route is recorded in `documentation/phase-status.md`:
 Phase 3 certified (2026-09-19, `npm run ci` green, `qa:all` **98/98**), Phase 4 frozen on its
 runner-verified baseline `5a5451a`, Phase 5 freeze-verified on `9612f60`, Phase 6/6.5 verified on the
 dashboard baseline `98cedac` (`qa:all` **161/161** at 6.5), Phase 7 certified/frozen on `98cedac`
 (WS-1..WS-10 PASS), and Phase 8.1 complete on baseline `135b8fe` (`qa:all` **172/172**, 0 failed, 0
-skipped). Earlier recorded green gates: smoke 48/48 and production dry-run 4/4 (Phase 2, verified
-2026-09-15).
+skipped). Phase 9 (visual regression) is complete and verified — pinned by VISUAL-002 and RESP-002
+with 10 committed reference snapshots (ADR-0033); Phase 10 (automated coverage expansion, ADR-0034)
+is complete and verified — catalog 50/41/9/41, `qa:all` **189/189**, `metrics:alerts` no alerts fired.
+Both are recorded in `documentation/phase-status.md`. Earlier recorded green
+gates: smoke 48/48 and production dry-run 4/4 (Phase 2, verified 2026-09-15).
 
 **Deferred by recorded decision today (⚪):** D (ADR-0020); P, Q, E-real-login (ADR-0017, ADR-0003);
 J axe-core (ADR-0002/0007); E/F/AD real-signal calibration (ADR-0003/ADR-0017, open decisions 5–6);
@@ -1474,5 +1480,7 @@ target-dependent; those are ⚪ by ADR, never a future integration.
 - Reporting/analytics: `reporting/*`, `scripts/{catalog-report,history-report,latest-report,trend-report,defect-export,failure-recurrence-report}.ts`; failure recurrence (BUILD 8.1): `reporting/failure-recurrence.ts` + `reporting/failures/*`, pinned by `tests/smoke/AF-{001,002}.spec.ts`.
 - Dashboard/i18n/operator: `dashboard/*`, `documentation/operator-guide.md`.
 - CI/CD: `.github/workflows/qa.yml`, `documentation/ci.md`.
-- Governance: `documentation/*`, ADR-0001..0032, open decisions 1–6.
-- Metrics and alerting: `reporting/metrics.ts`, `reporting/metrics/rules.json`, `scripts/record-metrics.ts`, `scripts/eval-alerts.ts`, `tests/smoke/METRICS-001.spec.ts`.
+- Governance: `documentation/*`, ADR-0001..0034, open decisions 1–6.
+- Metrics and alerting: `reporting/metrics.ts`, `reporting/metrics/rules.json`,
+  `reporting/metrics-alerts.ts` (alert evaluation decision, ADR-0034), `scripts/record-metrics.ts`,
+  `scripts/eval-alerts.ts`, `tests/smoke/METRICS-{001,002}.spec.ts`.

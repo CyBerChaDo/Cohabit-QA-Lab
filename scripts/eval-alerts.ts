@@ -3,7 +3,8 @@
  * metrics:alerts — evaluate alert rules against the metrics store.
  *
  * Reads the metrics store and the registered alert rules (reporting/metrics/rules.json),
- * evaluates each rule against the latest run record, and writes alert artifacts to
+ * evaluates each rule against the latest run record via the pure engine
+ * (reporting/metrics-alerts.ts, pinned by METRICS-002), and writes alert artifacts to
  * reporting/metrics/alerts/. Delivery stays local-only by default (ADR-0024): alerts
  * are recorded as JSON artifacts and printed, never posted to an external provider.
  *
@@ -18,6 +19,7 @@
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MetricsStore } from '../reporting/metrics.ts';
+import { decideExitCode, evaluateAlertRules, normalizeRules } from '../reporting/metrics-alerts.ts';
 
 const METRICS_DIR = join(process.cwd(), 'reporting', 'metrics');
 const RULES_PATH = join(METRICS_DIR, 'rules.json');
@@ -29,9 +31,9 @@ function die(msg: string): never {
 }
 
 const store = new MetricsStore(METRICS_DIR);
-const failures = store.validateStore();
-if (failures.length > 0) {
-  die(`metrics:alerts failed — corrupt metrics store:\n${failures.join('\n')}`);
+const storeFailures = store.validateStore();
+if (storeFailures.length > 0) {
+  die(`metrics:alerts failed — corrupt metrics store:\n${storeFailures.join('\n')}`);
 }
 
 const records = store.loadRecords();
@@ -44,34 +46,16 @@ const latest = records[records.length - 1];
 if (!latest) {
   die('metrics:alerts failed — no latest record available in the store');
 }
-const rulesRaw = existsSync(RULES_PATH) ? JSON.parse(readFileSync(RULES_PATH, 'utf8')) : { schemaVersion: 1, rules: [] };
-const rules = rulesRaw.rules ?? [];
+const rulesRaw = existsSync(RULES_PATH) ? JSON.parse(readFileSync(RULES_PATH, 'utf8')) : undefined;
+const { rules } = normalizeRules(rulesRaw);
 
-const alertRecords = [];
-for (const rule of rules) {
-  const value = resolveField(latest, rule.field);
-  const triggered = compare(value, rule.op, rule.threshold);
-  if (triggered) {
-    const alertRecord = {
-      schemaVersion: 1,
-      ruleId: rule.id,
-      rule: rule.description ?? rule.id,
-      severity: rule.severity,
-      field: rule.field,
-      value,
-      threshold: rule.threshold,
-      op: rule.op,
-      runId: latest.runId,
-      committedAt: new Date().toISOString(),
-    };
-    alertRecords.push(alertRecord);
-  }
-}
+const alertRecords = evaluateAlertRules(latest, rules);
 
 if (alertRecords.length > 0) {
+  const committed = alertRecords.map((alert) => ({ ...alert, committedAt: new Date().toISOString() }));
   mkdirSync(ALERTS_DIR, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  writeFileSync(join(ALERTS_DIR, `alerts-${stamp}.json`), `${JSON.stringify(alertRecords, null, 2)}\n`, 'utf8');
+  writeFileSync(join(ALERTS_DIR, `alerts-${stamp}.json`), `${JSON.stringify(committed, null, 2)}\n`, 'utf8');
   for (const a of alertRecords) {
     process.stdout.write(`metrics:alerts — ${a.severity} alert fired: ${a.ruleId} (${a.field} ${a.op} ${a.threshold}, actual ${a.value})\n`);
   }
@@ -79,36 +63,9 @@ if (alertRecords.length > 0) {
   process.stdout.write('metrics:alerts ok — no alerts fired\n');
 }
 
-if (process.env.METRICS_ALERT_FAIL_ON_CRITICAL === '1') {
-  const criticalFired = alertRecords.some((a) => a.severity === 'critical');
-  if (criticalFired) {
-    process.stdout.write('metrics:alerts — critical alert fired with METRICS_ALERT_FAIL_ON_CRITICAL=1; exiting 1\n');
-    process.exit(1);
-  }
+const failOnCritical = process.env.METRICS_ALERT_FAIL_ON_CRITICAL === '1';
+const exitCode = decideExitCode({ storeFailures, firedAlerts: alertRecords, failOnCritical });
+if (exitCode !== 0) {
+  process.stdout.write('metrics:alerts — critical alert fired with METRICS_ALERT_FAIL_ON_CRITICAL=1; exiting 1\n');
 }
-
-process.exit(0);
-
-function resolveField(record: object, path: string): unknown {
-  const parts = path.split('.');
-  let cur: unknown = record;
-  for (const p of parts) {
-    if (cur == null || typeof cur !== 'object') return undefined;
-    cur = (cur as Record<string, unknown>)[p];
-  }
-  return cur;
-}
-
-function compare(value: unknown, op: string, threshold: number): boolean {
-  const n = typeof value === 'number' ? value : Number(value);
-  if (Number.isNaN(n)) return false;
-  switch (op) {
-    case '>': return n > threshold;
-    case '>=': return n >= threshold;
-    case '<': return n < threshold;
-    case '<=': return n <= threshold;
-    case '==': return n === threshold;
-    case '!=': return n !== threshold;
-    default: return false;
-  }
-}
+process.exit(exitCode);

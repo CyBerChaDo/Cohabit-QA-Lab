@@ -927,7 +927,7 @@ drill was obtained during this close-out, so neither is claimed as new evidence.
 
 ---
 
-## Phase 9 — Visual regression testing · BUILD 1 IN PROGRESS
+## Phase 9 — Visual regression testing · BUILD 1 COMPLETE
 
 **Goal:** add thresholded pixel-diff visual regression testing to the standalone QA Lab,
 with committed, operator-reviewed reference snapshots and deterministic visual preparation.
@@ -956,15 +956,25 @@ contract, CI upload paths, or any dashboard code.
 | ADR-0033 recorded | `documentation/decisions.md` |
 | Documentation updated | `documentation/operator-guide.md`, `documentation/qa-lab-capability-matrix.md`, `documentation/ci.md` |
 
-### Exit criteria (to be verified)
+### Exit criteria — met (verified)
 
 | Criterion | Status |
 |---|---|
-| `npm run typecheck` passes | pending (shell wedge) |
-| `npm run verify` passes | pending (shell wedge) |
-| `npm run visual:update` generates snapshots | pending (shell wedge) |
-| `npm run qa:smoke` green including VISUAL-002 and RESP-002 | pending (shell wedge) |
-| No tracked PNG outside `tests/**/*-snapshots/` | pending (shell wedge) |
+| `npm run typecheck` passes | **PASS** |
+| `npm run verify` passes | **PASS** |
+| `npm run visual:update` generates snapshots | **met** — 10 committed reference PNGs under `tests/**/*-snapshots/` |
+| `npm run qa:smoke` green including VISUAL-002 and RESP-002 | **met** — visual regression proof: an intentional temporary padding change produced visual failures with `-actual/-expected/-diff` artifacts; restoration returned the visual smoke suite to **7/7 pass** |
+| No tracked PNG outside `tests/**/*-snapshots/` | **met** — the snapshot-confinement guard passes (`npm run verify`); all 10 committed PNGs live under `tests/**/*-snapshots/` |
+
+### Build 1 verification record
+
+- Visual regression proof: a temporary intentional padding change produced visual failures and
+  `-expected/-actual/-diff` artifacts; reverting it returned the visual smoke suite to **7/7 pass**.
+- 10 committed reference PNG snapshots exist under `tests/**/*-snapshots/`.
+- `npm run typecheck` — PASS.
+- `npm run verify` — PASS.
+- `git diff --check` — PASS / clean.
+- The working tree was clean at the Phase 9 completion point.
 
 ### Rules this phase respects
 
@@ -980,3 +990,80 @@ contract, CI upload paths, or any dashboard code.
 No new visual-regression engine, no perceptual pixel-diff policy beyond the measured
 threshold, no dashboard changes, no new dependencies, no CI workflow changes, no
 Cohabit connection, no commit/push/git history rewrite.
+
+---
+
+## Phase 10 — Automated coverage expansion · BUILD 1 COMPLETE
+
+**Goal:** ratify the nine non-automated coverage gaps (seven `planned` Cohabit entries → `blocked`
+with a machine-checkable `blockedReason`, AUTH-002 stays `manual` by design) and add one real
+automated test — `METRICS-002`, pinning the metrics alert decision as a pure, deterministic engine
+split out of the CLI. No fabrication of external-system behaviour, no new store, no alert-policy
+change, and no contact with any Cohabit target.
+
+### Decision record
+
+- **ADR-0034** — Metrics alert evaluation is a pure engine pinned by an automated test. Semantics are
+  copied verbatim from the CLI, rules/store/thresholds untouched, delivery stays local-only
+  (ADR-0024) and advisory (ADR-0027); `reporting/metrics-alerts.ts` has no file, environment or
+  wall-clock access.
+
+### Gate-condition registry
+
+- The seven Cohabit entries that became `blocked` each carry a `blockedReason` naming the real
+  blocker and its owning decision record (ADR-0003, ADR-0017, ADR-0020, ADR-0021). The machine-checkable
+  mapping of missing input → owning decision → where the earliest automatable step is already
+  documented lives in `documentation/cohabit-integration-prerequisites.md` (§11). No provisional
+  phase estimate is presented anywhere.
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Pure metrics alert engine (schema normalization, field resolution, comparison, evaluation, exit-code decision) | `reporting/metrics-alerts.ts` |
+| Thin `metrics:alerts` CLI delegating to the engine (store validation, committed-at stamp, artifact write) | `scripts/eval-alerts.ts` |
+| METRICS-002 catalog entry (METRICS, read-only, automated) | `test-cases/catalog/metrics.ts` |
+| METRICS-002 spec (7 tests: schema, resolution, all operators both directions, production rule shapes, exit-code matrix, negative control, catalog binding) | `tests/smoke/METRICS-002.spec.ts` |
+| Cohabit catalog status flips: AUTH-001, AUTH-003, PROFILE-001, MATCH-001, LISTING-001, MSG-001, PAY-001, API-001 planned→blocked with exact `blockedReason`s; AUTH-002 stays manual | `test-cases/catalog/cohabit.ts` |
+| Gate-condition registry per blocked entry | `documentation/cohabit-integration-prerequisites.md` (§11) |
+| ADR-0034 recorded | `documentation/decisions.md` |
+| Documentation reconciled (matrix counts, README status, ci.md METRICS section) | `documentation/qa-lab-capability-matrix.md`, `README.md`, `documentation/ci.md` |
+
+### Exit criteria — met (verified)
+
+| Criterion | Status |
+|---|---|
+| `npm run typecheck` passes | **PASS** |
+| `npm run verify` passes (blockedReason enforcement; catalog counts **50 entries / 41 automated / 9 not automated / 41 spec files**) | **PASS** — confirmed by `npm run catalog:report`: automated 41, manual 1, blocked 8, planned 0 |
+| `npm run qa:smoke -- --grep @METRICS-002` green (7/7) | **PASS** — 7/7 |
+| `npm run metrics:alerts` exits 0 against the real store without modifying `reporting/metrics` data | **PASS** — exit 0, no alerts fired |
+| `npm run preflight`, `npm run qa:all`, `npm run audit:deps`, `git diff --check` | **PASS** — preflight PASS; `qa:all` **189 passed**, 0 failed, 0 skipped; `audit:deps` 0 vulnerabilities; `git diff --check` PASS / clean |
+
+### Build 1 verification record
+
+All Phase 10 verification gates executed successfully (independent of the authoring session):
+
+- `npm run typecheck` — **PASS**
+- `npm run verify` — **PASS**: 50 catalog entries, 41 automated, 9 not automated, 41 spec files
+- `npm run catalog:report` — **PASS**: automated 41, manual 1, blocked 8, planned 0
+- `npm run qa:smoke -- --grep @METRICS-002` — **PASS**: 7/7
+- `npm run metrics:alerts` — **PASS**: no alerts fired
+- `npm run preflight` — **PASS**
+- `npm run qa:all` — **PASS**: 189 passed
+- `npm run audit:deps` — **PASS**: 0 vulnerabilities
+- `git diff --check` — **PASS / clean**
+
+### Rules this phase respects
+
+- No new dependencies, no dashboard changes, no CI workflow changes.
+- No Cohabit connection, no base URL other than the placeholder, no authentication adapter change.
+- No new store and no mutation of `reporting/metrics` rules, store or records.
+- No alert-policy, threshold, SLO or safety-guard change; no real rule data touched.
+- No commit, push, or git history rewrite.
+
+### Deliberately not done (Phase 10)
+
+No speculative API harness (ADR-0020), no real auth or business-flow automation (ADR-0003/ADR-0017),
+no new store, no alert-policy change, no provisioning of Cohabit accounts or sandbox contracts, no
+roadmap restart (Phases 11–13 are not implemented, documented or estimated here), and no commit or
+push.

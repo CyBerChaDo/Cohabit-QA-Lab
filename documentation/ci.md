@@ -158,8 +158,11 @@ Each verified run is recorded immutably in a local, self-hosted metrics store
 append-only, and index-consistent; duplicate run ids are refused and corruption fails
 closed. `npm run metrics:record` builds each record from the on-disk run manifest and
 browser launch report (`artifacts/run-manifest.json`, `artifacts/env/browser-launch-report.json`) — every value is sourced from preserved evidence; fields that are not locally verifiable are left empty so they can be populated from the real CI artifact later — nothing is fabricated.
-`npm run metrics:alerts` evaluates registered rules (`reporting/metrics/rules.json`)
-against the latest record and writes alert artifacts to `reporting/metrics/alerts/`.
+`npm run metrics:alerts` delegates the decision logic to the pure alert engine
+`reporting/metrics-alerts.ts` (no file, environment or wall-clock access), which evaluates the
+registered rules (`reporting/metrics/rules.json`) against the latest record and decides the gate;
+the CLI adds the committed-at timestamp, writes alert artifacts to `reporting/metrics/alerts/` and
+exits 0/1.
 Alerting is provider-agnostic and local-only by default; `METRICS_ALERT_FAIL_ON_CRITICAL=1`
 is opt-in for operators who want gating in their own pipeline. `npm run ci:metrics`
 composes record and evaluate. The metrics store is separate from `npm run ci` and does
@@ -167,7 +170,11 @@ not gate the already-complete Phase 4 baseline.
 
 The capability is smoke-pinned by `METRICS-001` (`tests/smoke/METRICS-001.spec.ts`),
 which asserts the schema pin, append-only immutability, index/record consistency, and
-the catalog binding. The store is seeded with the canonical frozen Phase 4 run skeleton
+the catalog binding. Phase 10 adds `METRICS-002` (`tests/smoke/METRICS-002.spec.ts`, ADR-0034),
+which pins the alert decision itself — schema normalization, deep field resolution, all six
+comparison operators in both directions, the three production rule shapes and the exit-code
+matrix — entirely in memory, so a refactor that changes alert semantics fails CI before it
+can reach the store or the dashboard. The store is seeded with the canonical frozen Phase 4 run skeleton
 (run `35372685579`, commit `5a5451a`, CI status `passed`, 98 passed / 0 failed, all three
 browsers launching on the runner). **BUILD 2 is complete** (commit `f8c713d`, GitHub Actions
 run `35392679944`, SUCCESS): `npm run ci:static`, `npm run metrics:record`,

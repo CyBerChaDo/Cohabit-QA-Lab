@@ -224,3 +224,28 @@ this repository as recorded, deliberate updates — not drift: `helpers/cohabit/
 (`REAL_LOGIN_IMPLEMENTED` + `createRealSession`), `INFRA-009` (it currently pins `REAL_LOGIN_IMPLEMENTED
 === false`), the `loadConfig` auth-reuse warnings, `.env.example`, and `documentation/authentication.md`.
 No safety rule is weakened by any of this.
+
+---
+
+## 11. Phase 10 gate-condition registry
+
+Phase 10 (automated coverage expansion) tightened the catalog's honesty contract: the seven
+`planned` Cohabit entries (AUTH-001, PROFILE-001, MATCH-001, LISTING-001, MSG-001, PAY-001, API-001)
+became `blocked` with a machine-checkable `blockedReason`, because the catalog verifier enforces that
+a `blocked` entry names its blocker. This registry states, for every gated entry, the missing input or
+prerequisite, the owning decision record, and where the earliest automatable step is already
+documented — so each `blockedReason` traces to a concrete gate. It presents **no provisional phase
+estimate**: an entry becomes automatable the day its documented precondition lands, and the integration
+acceptance checklist (§10) is the single gate that must pass first. AUTH-002 stays `manual` by design
+(its step is a reviewable checklist, not a gate condition) and is not part of this registry.
+
+| Catalog gap | Missing input / prerequisite | Owning decision | Where the earliest automatable step is already documented |
+|---|---|---|---|
+| AUTH-001 | Real sign-in flow (base URL, mechanism, test accounts); `REAL_LOGIN_IMPLEMENTED=true` with a real adapter | ADR-0003, ADR-0021 | §2 (inputs 1–3) + `helpers/cohabit/auth-adapter.ts` + `documentation/authentication.md`; checklist §10 item 2 |
+| AUTH-003 | Real login plus a Cohabit route model and unauthenticated-access semantics; INFRA-005/009 pin harness reuse gates, not target redirects | ADR-0021 | §2/§3 + the `INFRA-009` update path; checklist §10 items 2–3 |
+| PROFILE-001 | Real profile model, UI and role model; assertions would be invented until then | ADR-0017 | §3 (roles) + §5 (synthetic data contract); checklist §10 items 3, 5 |
+| MATCH-001 | Real matching model/surface and representative target data | ADR-0017 | §5 (synthetic data contract); checklist §10 items 3, 5 |
+| LISTING-001 | Real listing model/UI; create/read assertions need a mutable authorized environment | ADR-0017 | §5 + checklist §10 items 3, 5, including the destructive/mutable-environment rules (`COHABIT_ALLOW_DESTRUCTIVE`) |
+| MSG-001 | Two authenticated live sessions and deterministic real-time target behaviour | ADR-0003 | §2/§3 (provisioned accounts supporting two sessions); checklist §10 items 2–3 |
+| PAY-001 | A Cohabit-supplied sandbox checkout contract; fabricating payment success is forbidden and a real provider is never touched | ADR-0017 | §9 (forbidden actions) + checklist §10 item 9 |
+| API-001 | Real Cohabit API schema, versioning model and authentication-token contract | ADR-0020 | §1 (base URL) + ADR-0020 (no speculative harness); checklist §10 items 1, 9 |

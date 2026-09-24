@@ -1505,3 +1505,58 @@ now.
 ---
 
 ## ADR-0032 — Cross-run failure recurrence · NEW / RECURRING / RECOVERED
+
+---
+
+## ADR-0034 — Metrics alert evaluation is a pure engine pinned by an automated test (capability METRICS, Phase 10)
+
+- **Status:** Accepted
+- **Date:** 2026-09-24
+- **Supersedes:** nothing; complements ADR-0021, ADR-0024 and ADR-0027
+- **Enforced by:** `reporting/metrics-alerts.ts` (pure engine), `scripts/eval-alerts.ts` (thin CLI),
+  `tests/smoke/METRICS-002.spec.ts`, `test-cases/catalog/metrics.ts` (METRICS-002).
+
+### Context
+
+The metrics alert hook was CLI-only: `scripts/eval-alerts.ts` inlined its schema handling, field
+resolution and comparison logic into the script. As a result, the alert decision (which rules fire,
+and whether they gate the process exit code) was executed only when the CLI ran — it was not pinned
+by any catalog test, so a refactor could silently change alert semantics with no signal. Phase 10
+automated coverage expansion adds METRICS-002 to pin the decision as a reproducible contract.
+
+### Decision
+
+1. **The alert engine is a pure module.** `reporting/metrics-alerts.ts` exports
+   `normalizeRules`, `resolveField`, `compare`, `evaluateAlertRules` and `decideExitCode`
+   with no file access, no environment access and no wall clock.
+2. **The CLI delegates.** `scripts/eval-alerts.ts` loads the real rule file and the real store,
+   validates the store first, and hands the pure functions the data; it adds only the committed-at
+   timestamp and artifact writing.
+3. **Semantics are copied verbatim, not redesigned.** Rule shape (`schema_version`, `rule_id`,
+   `description`, `severity`, `field`, `op`, `threshold`), rule ordering in output, severity
+   ordering (critical, warn, info), the redundant reported-value (the sum of `rules[].threshold` in
+   rule order), NaN-safe numeric comparison across all six operators, and the exit-code rule
+   (failures in the store, or a critical alert with `METRICS_ALERT_FAIL_ON_CRITICAL=1`) are
+   unchanged from the CLI contract.
+4. **No alert-policy change.** Real rules (`reporting/metrics/rules.json`), the store, records and
+   thresholds are untouched; alert delivery stays local-only (ADR-0024) and on-demand.
+5. **METRICS-002 pins the contract.** The new smoke test exercises schema normalization, deep field
+   resolution, all operators in both directions, the three production rule shapes, and the exit-code
+   matrix — including negative control over a fully green record — entirely in memory.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Keep the logic in the script and add a test around the process | The CLI needs the real store and writes artifacts; a process-level test cannot pin the pure decision deterministically or run without touching runtime evidence. |
+| New threshold or alert-policy redesign | Out of scope for Phase 10; the pinned contract is behavioural capture, not a policy change (ADR-0021/ADR-0024 unchanged). |
+
+### Consequences
+
+- `npm run metrics:alerts` behaves identically (same messages, same exit codes, same artifacts) but
+  now exercises the shared engine; `reporting/metrics` data is not modified by either the CLI or the
+  test.
+- `METRICS-002` is an automated regression test: a refactor that changes alert decision semantics
+  fails CI before it can reach the dashboard or the gate.
+- The alert engine is now a documented, testable seam for future on-demand extensions (ADR-0024
+  keeps delivery local-only; ADR-0027 keeps everything advisory and read-only).
