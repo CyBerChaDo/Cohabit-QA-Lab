@@ -655,6 +655,10 @@ main {
   line-height: 1.45;
 }
 
+.card .note:empty {
+  display: none;
+}
+
 .card > .muted {
   margin-top: 4px;
   overflow-wrap: anywhere;

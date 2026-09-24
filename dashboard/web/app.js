@@ -1338,7 +1338,7 @@
           t('overview.qaStatus.label'),
           status.label,
           status.cls === 'ok' ? t('overview.qaStatus.noteOk') : t('overview.qaStatus.noteBad'),
-          status.cls === 'ok' ? 'ok' : status.cls === 'bad' ? 'warn' : 'note',
+          status.cls === 'ok' ? 'ok' : status.cls === 'bad' ? 'bad' : 'note',
         ),
       );
       cards.push(
