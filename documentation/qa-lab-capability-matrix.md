@@ -80,7 +80,7 @@ now: a catalog with stable test identities, production-safety enforced at three 
 test can ever reach production), evidence treated as a liability, a strict no-fake-auth contract,
 health checks proven in both directions, an append-only evidence history, a read-only dashboard,
 **trend reporting and defect export**, **verifiable local backup/restore**, **synthetic-data
-ownership with teardown verification**, **a proven visual-regression engine**, **deterministic
+ownership with teardown verification**, **a proven visual-regression engine with thresholded pixel-diff and committed reference snapshots**, **deterministic
 network conditioning and fault injection**, **git-history secret scanning**, **a dependency audit in
 the static gate**, **a full local Chromium viewport matrix**, and an automated foundation that tests
 itself. Everything that remains is either finite standalone work (§5) or **deliberately deferred by a
@@ -110,7 +110,7 @@ work.
 | H | Data integrity (synthetic) | ✅ | — | P1 | yes | ADR-0013 |
 | I | DB / schema / migration | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
 | J | Accessibility | ✅ | ⚪ | P0 | yes | full WCAG scanner (axe-core) deferred (ADR-0002, ADR-0007) |
-| K | Visual regression | ✅ | ⚪ | P1 | yes | VISUAL-001; real layout baselines deferred (ADR-0021) |
+| K | Visual regression | ✅ | ⚪ | P1 | yes | VISUAL-001 (byte-stable engine); VISUAL-002 (thresholded pixel-diff with committed reference snapshots) |
 | L | Performance | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
 | M | Load / stress | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
 | N | Reliability / fault injection | ✅ | ⚪ | P1 | yes | INFRA-015, INFRA-017; SUT-level fault injection deferred (ADR-0021) |
@@ -387,22 +387,29 @@ capability decisions in §6/§8).
 - **Why useful:** UI regressions that change rendering without breaking assertions are invisible to
   functional tests.
 - **What QA Lab does:** A **visual-regression engine** captures reference images of known pages as
-  SHA-256 content hashes (no image decode), stores baselines under `artifacts/baselines/`
-  (A1-internal reference captures, gitignored), refuses production capture, and is invoked via
-  `npm run baseline:capture`; comparison is byte-stable content hashing (`VISUAL-001`), a drift is
-  reported rather than swallowed, and a corrupt baseline is refused. The engine is pinned in both
-  directions by VISUAL-001.
-- **Status:** F ✅ (engine implemented and pinned) | T ⚪ (baselines of a real product's layout are
-  deferred — ADR-0021).
-- **Existing files:** `helpers/visual-regression/{hash,capture,baseline,index}.ts`,
-  `scripts/visual-baseline.ts`, `tests/smoke/VISUAL-001.spec.ts`, `test-cases/catalog/visual.ts`,
-  `configuration/artifacts.ts` (`BASELINES_DIR`), `documentation/artifact-policy.md` (visual baseline rule).
-- **Missing work:** none for standalone completeness. A perceptual pixel-diff policy is an explicit
-  non-goal for same-engine byte-stable captures (see VISUAL-001 notes) and any enrichment is optional
-  post-completion work.
-- **Dependencies:** none pre-existing. **Standalone:** yes.
-- **Acceptance criteria:** a planted single-byte change on a harness page is flagged as drift; an
-  unchanged page compares equal; baselines are keyed, confined and corruption-refused.
+   SHA-256 content hashes (no image decode), stores baselines under `tests/**/*-snapshots/`
+   (committed after operator review, ADR-0033), refuses production capture, and is invoked via
+   `npm run baseline:capture`; comparison is byte-stable content hashing (`VISUAL-001`) and
+   thresholded pixel-diff (`VISUAL-002`), a drift is reported rather than swallowed, and a corrupt
+   baseline is refused. The engine is pinned in both directions by VISUAL-001 and VISUAL-002.
+   Determinism is ensured by the visual preparation helper (animations/transitions frozen, caret
+   hidden) and by committed reference snapshots verified against the visual freeze CSS.
+   Runtime mismatch PNGs remain gitignored A1 evidence.
+ - **Status:** F ✅ (engine, thresholded pixel-diff and committed reference snapshots implemented and pinned) | T ⚪ (baselines of a real product's layout are
+   deferred — ADR-0021).
+ - **Existing files:** `helpers/visual-regression/{hash,capture,baseline,index,stabilize}.ts`,
+   `scripts/visual-baseline.ts`, `tests/smoke/VISUAL-001.spec.ts`, `tests/smoke/VISUAL-002.spec.ts`,
+   `tests/smoke/RESP-002.spec.ts`, `test-cases/catalog/visual.ts`, `test-cases/catalog/resp.ts`,
+   `documentation/decisions.md` (ADR-0033), `configuration/artifacts.ts` (`BASELINES_DIR`),
+   `documentation/artifact-policy.md` (visual baseline rule).
+ - **Missing work:** none for standalone completeness. A perceptual pixel-diff policy beyond the
+   measured threshold is an explicit non-goal for same-engine captures (see VISUAL-001 notes) and
+   any enrichment is optional post-completion work.
+ - **Dependencies:** none pre-existing. **Standalone:** yes.
+ - **Acceptance criteria:** a planted single-byte change on a harness page is flagged as drift; an
+   unchanged page compares equal; baselines are keyed, confined and corruption-refused; each
+   deterministic harness state matches its committed, operator-reviewed reference snapshot within
+   the measured pixel threshold.
 - **What this means for me:** the Lab will notice when a page "looks wrong" even if it still passes
   every other check.
 - **Gain:** rendering regression detection orthogonal to functional coverage.

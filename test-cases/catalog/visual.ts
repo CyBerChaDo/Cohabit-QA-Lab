@@ -46,4 +46,39 @@ export const visualCases: readonly TestCaseDefinition[] = [
     notes:
       'Baselines are reference captures (artifact class A1), never failure evidence, and live under the gitignored artifacts tree. Comparison is by content hash rather than pixel decoding, which is sufficient because every capture comes from the same browser engine in this harness. Not productionSafe: it describes the QA Lab visual engine and screenshots are forbidden evidence in production.',
   },
+  {
+    id: 'VISUAL-002',
+    title: 'Deterministic visual states of the QA Lab are stable across runs',
+    feature: 'VISUAL',
+    category: 'visual',
+    priority: 'P2',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: [
+      'The QA Lab placeholder server is running.',
+      'Reference snapshots exist under the corresponding *-snapshots/ directory and have been operator-reviewed.',
+    ],
+    dataRequirements: [
+      'None beyond the committed reference images. States are derived from the harness page (placeholder.html) and are deterministic: viewport label, details-expanded, echo-submitted.',
+    ],
+    steps: [
+      'Navigate to the placeholder page and assert the default state compares to its committed reference snapshot within threshold.',
+      'Expand the details control and assert the expanded state compares to its committed reference snapshot.',
+      'Submit the echo form and assert the submitted state compares to its committed reference snapshot.',
+    ],
+    expected:
+      'Each deterministic harness state matches its committed, operator-reviewed reference snapshot within the measured pixel threshold. A visual regression that changes rendering without breaking assertions is flagged with -actual/-expected/-diff.png evidence and surfaced in the dashboard via the existing /evidence/ allowlist.',
+    tags: ['visual', 'read-only', '@smoke', '@phase9'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/VISUAL-002.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Uses Playwright-native toHaveScreenshot with measured thresholds (threshold 0.005, maxDiffPixels 1). Determinism is ensured by the visual preparation helper (animations/ transitions frozen, caret hidden). Reference PNGs live under tests/**/*-snapshots/ and are committed after operator review; runtime mismatch PNGs stay gitignored A2 evidence. Not productionSafe.',
+  },
 ];

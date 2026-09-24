@@ -52,6 +52,7 @@ deliberate, visible act. The three commands you will use most:
 |---|---|
 | `npm run qa:all` | The full suite configured for this machine (the definitive run) |
 | `npm run qa:smoke` | The smoke suite only (chromium, no configuration needed) |
+| `npm run visual:update` | Regenerate visual regression reference snapshots after intentional visual changes |
 | `npm run report` | Print the latest run's report in the terminal |
 
 After a run, refresh the dashboard (`F5`). Every figure is read live from the run's own records, so
@@ -104,6 +105,15 @@ threshold breaches, rollback-review state) and the failure gate, the determinist
 scores and anomaly detection, and the cross-run failure-recurrence table (NEW / RECURRING /
 RECOVERED). Everything shown here is computed read-only from recorded evidence; this panel never
 starts a run and never contacts anything.
+
+**Visual regression** — the read-only visual-regression section: deterministic harness states
+(default, details-expanded, echo-submitted) are compared against committed, operator-reviewed
+reference snapshots under `tests/**/*-snapshots/`. The visual preparation helper freezes animations
+and transitions and hides the caret before each capture to ensure determinism. Thresholded
+pixel-diff comparisons (`expect(page).toHaveScreenshot`) flag regressions that change rendering
+without breaking functional assertions. Operator-reviewed snapshots are committed; runtime
+mismatch PNGs stay gitignored as A1 evidence. Use `npm run visual:update` to regenerate
+snapshots after intentional visual changes.
 
 ## Honest reading of a result
 

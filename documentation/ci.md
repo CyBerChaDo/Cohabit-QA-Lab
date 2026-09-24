@@ -208,3 +208,13 @@ never root cause or causal relationship.
 - `npm run preflight`: PASS
 - `git diff --check`: PASS
 - Working tree was clean at the candidate commit
+
+## Visual regression snapshots (Phase 9)
+
+Reference snapshots for visual regression testing (`tests/smoke/VISUAL-002.spec.ts`,
+`tests/smoke/RESP-002.spec.ts`) live under `tests/**/*-snapshots/` and are committed after
+operator review (ADR-0033). The verify-catalog guard (`npm run verify`) fails if any tracked
+PNG exists outside that directory, enforcing the boundary between committed reference
+captures (A1) and runtime mismatch evidence (gitignored A1). Use `npm run visual:update` to
+regenerate snapshots after intentional visual changes. The visual preparation helper freezes
+animations/transitions and hides the caret before each capture to ensure determinism.

@@ -23,6 +23,7 @@
     "backup": "node scripts/backup.ts",
     "restore": "node scripts/restore.ts",
     "baseline:capture": "node scripts/visual-baseline.ts",
+    "visual:update": "playwright test --update-snapshots --grep @visual",
     "dashboard": "node dashboard/server.ts",
     "metrics:alerts": "node scripts/eval-alerts.ts",
     "metrics:record": "node scripts/record-metrics.ts",

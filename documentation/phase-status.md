@@ -919,8 +919,64 @@ drill was obtained during this close-out, so neither is claimed as new evidence.
 ### Outcome
 
 - Capability matrix reconciled and its endpoint declared reached (matrix §8), on completion baseline
-  `135b8fe`.
+   `135b8fe`.
 - Definition-of-done checklist re-ticked 12/12 at this close-out (matrix §9).
 - Standalone finish line (matrix §1) met: every P0/P1 capability is ✅ or ⚪ with a recorded ADR; a
-  fully green standalone run is recorded (`qa:all` 172/172 on `135b8fe`); CI is proven on a real
-  runner (Phase 4 `35365221584`, Phase 7); the close-out is recorded here.
+   fully green standalone run is recorded (`qa:all` 172/172 on `135b8fe`); CI is proven on a real
+   runner (Phase 4 `35365221584`, Phase 7); the close-out is recorded here.
+
+---
+
+## Phase 9 — Visual regression testing · BUILD 1 IN PROGRESS
+
+**Goal:** add thresholded pixel-diff visual regression testing to the standalone QA Lab,
+with committed, operator-reviewed reference snapshots and deterministic visual preparation.
+Phase 9 extends the existing VISUAL-001 byte-stable engine with `expect(page).toHaveScreenshot()`
+comparisons against committed PNG references, without changing the safety guard, catalog
+contract, CI upload paths, or any dashboard code.
+
+### Decision record
+
+- **ADR-0033** — Committed reference snapshots under `tests/**/*-snapshots/`; runtime mismatch
+  PNGs remain gitignored A1 evidence. Baselines are reference captures (A1), never failure
+  evidence. Threshold methodology, update rite, cross-host variance contingency, and
+  distinction from runtime failure artifacts are all recorded in `documentation/decisions.md`.
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Visual preparation helper (animation/transition freeze, caret hide, snapshot defaults) | `helpers/visual-regression/stabilize.ts` |
+| VISUAL-002 catalog entry (deterministic harness states vs committed snapshots) | `test-cases/catalog/visual.ts` |
+| RESP-002 catalog entry (canonical state across all viewport profiles) | `test-cases/catalog/resp.ts` |
+| VISUAL-002 spec (default, details-expanded, echo-submitted states) | `tests/smoke/VISUAL-002.spec.ts` |
+| RESP-002 spec (canonical state across all viewport profiles) | `tests/smoke/RESP-002.spec.ts` |
+| `visual:update` npm script (generate/update snapshots) | `package.json` |
+| Verify-catalog guard (no tracked PNG outside `tests/**/*-snapshots/`) | `scripts/verify-catalog.ts` |
+| ADR-0033 recorded | `documentation/decisions.md` |
+| Documentation updated | `documentation/operator-guide.md`, `documentation/qa-lab-capability-matrix.md`, `documentation/ci.md` |
+
+### Exit criteria (to be verified)
+
+| Criterion | Status |
+|---|---|
+| `npm run typecheck` passes | pending (shell wedge) |
+| `npm run verify` passes | pending (shell wedge) |
+| `npm run visual:update` generates snapshots | pending (shell wedge) |
+| `npm run qa:smoke` green including VISUAL-002 and RESP-002 | pending (shell wedge) |
+| No tracked PNG outside `tests/**/*-snapshots/` | pending (shell wedge) |
+
+### Rules this phase respects
+
+- No new dependencies.
+- No dashboard changes (B6 exclusions preserved).
+- No Cohabit connection.
+- No new safety-guard or catalog contract changes.
+- CI upload paths unchanged (ADR-0022 A0/A1-only).
+- Runtime failure artifacts remain gitignored A1 evidence.
+
+### Deliberately not done (Phase 9)
+
+No new visual-regression engine, no perceptual pixel-diff policy beyond the measured
+threshold, no dashboard changes, no new dependencies, no CI workflow changes, no
+Cohabit connection, no commit/push/git history rewrite.
