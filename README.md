@@ -19,7 +19,12 @@ Phases 0–8 are complete/verified as documented in `documentation/phase-status.
 added and verified thresholded visual regression against committed reference snapshots (ADR-0033;
 visual smoke suite 7/7 after restoration, 10 committed PNGs). Phase 10 is **complete and verified**:
 the seven `planned` Cohabit entries are now `blocked` with machine-checkable gate conditions and the
-metrics alert decision is pinned by `METRICS-002` (ADR-0034; `qa:all` **189/189**). See
+metrics alert decision is pinned by `METRICS-002` (ADR-0034; `qa:all` **189/189**). Phase 11 is **in
+progress**: Build 1 adds a synthetic performance harness over the QA Lab's own engines
+(`npm run perf:measure`, ADR-0035; `PERF-001` + `PERF-002` pin the evidence schema and the math;
+catalog 52/43/9/43). The operator-run verification gate for Build 1 (typecheck → verify →
+`perf:measure` → `qa:all` → audit → `git diff --check`) was pending at authoring time — see
+`documentation/phase-status.md`. See
 `documentation/phase-status.md` for the per-phase evidence.
 
 | Phase | State |
@@ -37,6 +42,7 @@ metrics alert decision is pinned by `METRICS-002` (ADR-0034; `qa:all` **189/189*
 | 8 — Failure recurrence intelligence & completion close-out | **COMPLETE.** Build 8.1: deterministic cross-run recurrence (NEW / RECURRING / RECOVERED) derived from the immutable failure-cluster records, via `npm run failures:recurrence` and an EN/FR dashboard subsection — `AF-002`, ADR-0032; additive, on-demand, not part of `npm run ci`. Phase 8.2: final completion gate + documentation close-out on baseline `135b8fe`, capability-matrix endpoint reached — see `documentation/phase-status.md` |
 | 9 — Visual regression testing | **COMPLETE / VERIFIED.** Thresholded pixel-diff against committed, operator-reviewed reference snapshots under `tests/**/*-snapshots/` (ADR-0033); VISUAL-002 + RESP-002; 10 committed reference PNGs; an intentional padding change produced visual failures with diff artifacts and restoration returned the visual smoke suite to 7/7 pass; `npm run visual:update` — see `documentation/phase-status.md` |
 | 10 — Automated coverage expansion | **COMPLETE / VERIFIED.** `METRICS-002` pins the alert-evaluation engine (`reporting/metrics-alerts.ts`, ADR-0034); the seven `planned` Cohabit entries became `blocked` with machine-checkable gate conditions (§11 of `documentation/cohabit-integration-prerequisites.md`); catalog 50/41/9/41; `qa:all` 189 passed; `metrics:alerts` no alerts fired — see `documentation/phase-status.md` |
+| 11 — Performance testing | **IN PROGRESS (Build 1).** Synthetic, on-demand performance measurement of the QA Lab's own engines (`npm run perf:measure`): pure evidence engine + ratio-based verdicts pinned by `PERF-001`/`PERF-002`, ADR-0035, `artifacts/perf/` evidence; catalog 52/43/9/43; operator-run gate (incl. `qa:all`) pending at authoring time — see `documentation/phase-status.md` |
 
 Nothing here has ever contacted Cohabit. See `documentation/phase-status.md` for the per-phase
 evidence, and `documentation/environment-findings.md` for the measured environment verdict.
@@ -84,6 +90,7 @@ placeholder page. See `.env.example` for every configuration variable.
 | `npm run ci:metrics` | Compose metrics record + alert evaluation |
 | `npm run failures:cluster` | Deterministically cluster failed executions by normalized signature into immutable per-run records |
 | `npm run failures:recurrence` | Deterministic cross-run recurrence report (NEW / RECURRING / RECOVERED) over the cluster records |
+| `npm run perf:measure` | Synthetic timing evidence for QA-Lab engines (recurrence, clustering, alerts) with ratio verdicts under `artifacts/perf/`; add `-- --baseline=<path>` to compare |
 | `npm run flake:analytics` | Flake-rate analytics over recorded runs (with optional quarantine review) |
 | `npm run slo:report` | SLO / observed defect-density analytics report |
 | `npm run ai:policy` | Trend threshold / rollback-review policy report |

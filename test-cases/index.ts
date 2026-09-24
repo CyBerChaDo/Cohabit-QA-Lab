@@ -15,6 +15,7 @@ import { visualCases } from './catalog/visual.ts';
 import { operationsCases } from './catalog/operations.ts';
 import { cohabitCases } from './catalog/cohabit.ts';
 import { metricsCases } from './catalog/metrics.ts';
+import { performanceCases } from './catalog/performance.ts';
 import { failuresCases } from './catalog/failures.ts';
 import { flakeCases } from './catalog/flake.ts';
 import { sloCases } from './catalog/slo.ts';
@@ -34,6 +35,7 @@ export const TEST_CATALOG: readonly TestCaseDefinition[] = [
   ...operationsCases,
   ...cohabitCases,
   ...metricsCases,
+  ...performanceCases,
   ...failuresCases,
   ...flakeCases,
   ...sloCases,

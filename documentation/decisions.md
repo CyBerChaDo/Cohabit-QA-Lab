@@ -1560,3 +1560,68 @@ automated coverage expansion adds METRICS-002 to pin the decision as a reproduci
   fails CI before it can reach the dashboard or the gate.
 - The alert engine is now a documented, testable seam for future on-demand extensions (ADR-0024
   keeps delivery local-only; ADR-0027 keeps everything advisory and read-only).
+
+---
+
+## ADR-0035 — Synthetic performance measurement of the QA Lab's own engines (capability PERF, Phase 11)
+
+- **Status:** Accepted
+- **Date:** 2026-09-24
+- **Supersedes:** nothing; complements ADR-0021 (quantitative/timing evidence) and ADR-0024
+- **Enforced by:** `reporting/performance.ts` (pure engine), `scripts/perf-measure.ts` (thin CLI),
+  `tests/smoke/PERF-001.spec.ts`, `tests/smoke/PERF-002.spec.ts`,
+  `test-cases/catalog/performance.ts` (PERF-001, PERF-002).
+
+### Context
+
+The QA Lab's analytics engines had no quantitative-timing evidence layer: recurrence, clustering and
+alert evaluation ran at unknown cost, so a regression in their scaling could pass unnoticed. Timing
+evidence about an external product (e.g. Cohabit) would require a deployed target, controlled
+load and production signatures that this lab does not fabricate; the lab's own engines, however,
+are always available to measure. Phase 11 introduces a per-smoke, synthetic, per-size timing baseline
+of the lab's own machinery, following ADR-0024's local-and-on-demand pattern.
+
+### Decision
+
+1. **The target is the QA Lab itself, synthetic and in-process.** `npm run perf:measure` times three
+   deterministic engines (`buildFailureRecurrence`, `clusterRunManifest`, `evaluateAlertRules`) over
+   generated inputs at sizes 50/200/800 (4x steps), five samples plus a warm-up per size, in one
+   process, writing no other files. Nothing here claims anything about Cohabit's or any server's
+   performance.
+2. **Sample analysis is a pure, tested module.** `reporting/performance.ts` owns
+   `analyzeSamples` (median, nearest-rank p95, max), `compareToBaseline` (default ratio limit 8,
+   strict `>` regression boundary), and `buildPerfEvidence` (evidence schema version 1). All are
+   I/O-free, wall-clock-free and fail-closed on malformed input; PERF-001 and PERF-002 pin them.
+3. **A metric's verdicts are relative to its own earlier size, not to any product claim.** The
+   first size is `no-baseline`; each later size compares its median against the previous size's
+   median. A growth strictly past the 8x ratio limit across the synthetic sizes is a `regression`
+   early warning, advisory only.
+4. **Evidence is local, on-demand and versioned by schema.** The CLI writes
+   `artifacts/perf/evidence-<timestamp>.json` (gitignored along with `artifacts/`) with schema
+   version, recordedAt, an environment fingerprint (node/platform/arch/cpus/host/commit) and the
+   per-metric results. `--baseline=<path>` compares against a prior evidence file at the last
+   common size. Exit code is 1 only on a regression signal or invalid evidence, like
+   `failures:cluster`; it is not part of `npm run ci`.
+5. **No store is touched.** The benchmarks run against generated in-memory data; the metrics store,
+   rule files, failure store and history are read-only or untouched, matching the read-only
+   risk class and ADR-0024/ADR-0027.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Load-testing framework or profile tooling | New external dependency and heavyweight; the engines are pure and single-process, so `perf_hooks` over deterministic inputs is sufficient. |
+| Measure a real target (Cohabit) or real captured store data | No production signatures exist here; timing a fabricated target or fabricating load would be invented evidence (Phase 11 Build 2/3 can add real-data and dashboard timing later). |
+| Wall-clock evidence only, no verdicts | A CLI that only prints timings gives no regression gate; the ratio verdict is the whole point of the evidence contract. |
+| Commit or serve perf evidence | Evidence is A2 local runtime output, not a reviewed contract; only the schema and math are pinned by tests (ADR base principle: tests pin contracts, artifacts stay out of the tree). |
+
+### Consequences
+
+- `npm run perf:measure` produces reproducible synthetic timing evidence and exits 0 on nominal
+  scaling; CI does not run it, per Build 1 scope.
+- PERF-001/PERF-002 are automated regression tests: any refactor changing the evidence schema, the
+  median/percentile math, the ratio boundary, or fail-closed construction fails `npm run verify`
+  (catalog/spec binding) and `npm run qa:all`.
+- The capability matrix marks the synthetic harness dimension as IMPLEMENTED (F ✅) while the
+  target-measurement dimension stays DEFERRED (T ⚪) pending C2/C3 follow-ups.
+- Not productionSafe by design: it describes the QA Lab's measurement harness, not the product.

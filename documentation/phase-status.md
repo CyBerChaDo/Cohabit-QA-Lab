@@ -1067,3 +1067,73 @@ No speculative API harness (ADR-0020), no real auth or business-flow automation 
 no new store, no alert-policy change, no provisioning of Cohabit accounts or sandbox contracts, no
 roadmap restart (Phases 11–13 are not implemented, documented or estimated here), and no commit or
 push.
+
+---
+
+## Phase 11 — Performance testing · BUILD 1 (C1)
+
+**Goal:** measure the QA Lab's own analytics engines deterministically without inventing any
+external-product performance: a pure evidence engine, an on-demand `perf:measure` CLI, and two
+pinned smoke tests. Nothing here claims anything about Cohabit; a server/browser target is out of
+scope for Build 1.
+
+### Decision record
+
+- **ADR-0035** — The target is the QA Lab itself, synthetic and in-process; sample analysis is a pure
+  tested module; verdicts are ratio-based relative to the metric's own earlier size; evidence stays
+  local, on-demand and gitignored under `artifacts/perf/`; no store is touched.
+
+### Baseline
+
+| Fact | Value |
+|---|---|
+| Prior phase | Phase 10 BUILD 1 complete and verified (`qa:all` 189/189) |
+| Tree | `reporting/performance.ts`, `scripts/perf-measure.ts`, PERF catalog/specs, package script, ADR-0035, docs reconciliation |
+| Coverage after | catalog **52 entries / 43 automated / 9 not automated / 43 spec files** |
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Pure perf evidence engine (schema 1, no I/O/wall clock) | `reporting/performance.ts` |
+| Thin `perf:measure` CLI (deterministic in-process benchmarks, evidence write, `--baseline`, exit 0/1) | `scripts/perf-measure.ts` |
+| PERF-001 catalog entry (evidence structure, fail-closed construction, wiring) | `test-cases/catalog/performance.ts` |
+| PERF-002 catalog entry (median/p95 math, strict ratio boundary) | `test-cases/catalog/performance.ts` |
+| PERF-001 spec (8 tests) | `tests/smoke/PERF-001.spec.ts` |
+| PERF-002 spec (8 tests) | `tests/smoke/PERF-002.spec.ts` |
+| `PERF` domain (controlled vocabulary) | `test-cases/domains.ts` |
+| `perf:measure` npm script | `package.json` |
+| ADR-0035 recorded | `documentation/decisions.md` |
+| Documentation reconciled (README status/commands/table, matrix, this section) | `README.md`, `documentation/qa-lab-capability-matrix.md`, `documentation/phase-status.md` |
+
+### Exit criteria — implementation complete; verification execution pending
+
+| Criterion | Status |
+|---|---|
+| `npm run typecheck` passes | **to be executed by the operator** (authoring shell was wedged; see note below) |
+| `npm run verify` passes; catalog counts 52/43/9/43 | **to be executed** |
+| `npm run perf:measure` exits 0 with `artifacts/perf/evidence-*.json` and nominal verdicts | **to be executed** |
+| `npm run qa:all` green incl. PERF-001/PERF-002 (191/191) | **to be executed** |
+| `npm run audit:deps` unchanged; `git diff --check` clean | **to be executed** |
+
+**Blocking note:** at authoring time the session's shell was wedged (even `node --version` timed out),
+so no gate could be executed from the session. The verification commands for the operator are the
+standard Phase 10 gate plus `npm run perf:measure`: `npm run typecheck` → `npm run verify` →
+`npm run catalog:report` → `npm run qa:smoke -- --grep "@PERF-001|@PERF-002"` → `npm run perf:measure`
+→ `npm run qa:all` → `npm run audit:deps` → `git diff --check`.
+
+### Rules this phase respects
+
+- No new dependencies; no dashboard, CI-workflow, catalogue-model or verifier changes.
+- No Cohabit connection or invented target behaviour; no store, rules, metrics or history touched
+  by the benchmarks or the tests.
+- `perf:measure` is on-demand like `failures:cluster`; it is not part of `npm run ci`.
+- Evidence stays under gitignored `artifacts/perf/`; schema and math are what the tests pin.
+- No commit, push, or git history rewrite.
+
+### Deliberately not done (Build 1)
+
+C2 real-data regression timing, C3 dashboard-route latency, any load-testing framework, any target
+(server/browser) measurement, and any perf gate inside CI are all out of scope and remain follow-up
+builds (C2/C3) per the Phase 11 plan. Versions without the operator-run verification above must not
+be described as verified.

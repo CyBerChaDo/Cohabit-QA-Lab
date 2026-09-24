@@ -34,6 +34,7 @@ export const DOMAINS: readonly DomainDefinition[] = [
   { code: 'OPS', title: 'Operations', intent: 'Run, trend, evidence-export and recovery operations of the QA Lab itself.' },
   { code: 'VISUAL', title: 'Visual regression', intent: 'Pixel-level layout stability across pages and viewports.' },
   { code: 'METRICS', title: 'Metrics and alerting', intent: 'Run telemetry, the metrics store, and alerting hooks of the QA Lab itself.' },
+  { code: 'PERF', title: 'Performance', intent: 'Synthetic performance measurement of the QA Lab\u2019s own engines: wall-clock timing, scaling and regression verdicts over the harness itself.' },
   { code: 'AF', title: 'Failure clustering', intent: 'Deterministic grouping of failed test executions into explainable clusters based on normalized failure evidence from the QA Lab.' },
   { code: 'AG', title: 'Flake analytics and quarantine', intent: 'Deterministic flake analytics and advisory quarantine evidence for QA Lab test stability.' },
   { code: 'AH', title: 'SLO and defect-density analytics', intent: 'Deterministic SLO and observed defect-density proxy analytics for QA Lab execution evidence.' },

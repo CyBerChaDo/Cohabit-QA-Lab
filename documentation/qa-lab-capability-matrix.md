@@ -73,7 +73,7 @@ its runner-verified baseline `5a5451a`; Phase 5's six optional enrichment builds
 (baseline `9612f60`); Phase 6/6.5 delivered the verified QI dashboard (baseline `98cedac`); Phase 7
 was certified and frozen on `98cedac` (WS-1..WS-10 PASS); and Phase 8.1 (deterministic failure
 recurrence) was completed and verified on baseline `135b8fe` (**qa:all 172/172, 0 failed, 0 skipped**).
-The catalog holds **50 entries (41 automated)**; the remaining 9 are non-automated — 1 manual by
+The catalog holds **52 entries (43 automated)**; the remaining 9 are non-automated — 1 manual by
 design and 8 blocked on supplied inputs, each with a machine-checkable gate condition and owning ADR
 (§11 of `documentation/cohabit-integration-prerequisites.md`). Earlier green gates were smoke 48/48 and production dry-run 4/4
 (Phase 2, verified 2026-09-15). The strengths that are real
@@ -112,7 +112,7 @@ work.
 | I | DB / schema / migration | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
 | J | Accessibility | ✅ | ⚪ | P0 | yes | full WCAG scanner (axe-core) deferred (ADR-0002, ADR-0007) |
 | K | Visual regression | ✅ | ⚪ | P1 | yes | VISUAL-001 (byte-stable engine); VISUAL-002 (thresholded pixel-diff with committed reference snapshots) |
-| L | Performance | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
+| L | Performance | ✅ | ⚪ | P2 | no | synthetic measurement of the Lab's own engines (ADR-0035, PERF-001/002); real-target timing deferred — ADR-0021 |
 | M | Load / stress | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
 | N | Reliability / fault injection | ✅ | ⚪ | P1 | yes | INFRA-015, INFRA-017; SUT-level fault injection deferred (ADR-0021) |
 | O | Network conditions | ✅ | ⚪ | P2 | yes | NETW-001; product degraded-link checks deferred (ADR-0021) |
@@ -196,7 +196,7 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **Status:** F ✅ | T —
 - **Existing files:** `test-cases/{index,types,domains,export,retired-ids}.ts`, `test-cases/catalog/*.ts`,
   `scripts/verify-catalog.ts`, `scripts/catalog-report.ts`, `scripts/catalog-export.ts`, `configuration/plan.ts`.
-- **Missing work:** none. 50 catalog entries today: 41 automated, 9 non-automated (0 planned, 1 manual,
+- **Missing work:** none. 52 catalog entries today: 43 automated, 9 non-automated (0 planned, 1 manual,
 8 blocked — all Cohabit-target-dependent in `test-cases/catalog/cohabit.ts`, each blocked entry
 carrying a machine-checkable `blockedReason` gate-conditioned in §11 of
 `documentation/cohabit-integration-prerequisites.md`, deferred by the recorded capability decisions in §6).
@@ -420,18 +420,34 @@ carrying a machine-checkable `blockedReason` gate-conditioned in §11 of
 
 #### L — Performance (**P2**)
 
-- **Why useful:** Performance measurement is only meaningful against something to measure.
-- **What QA Lab does:** records per-test durations in the manifest (metadata), asserts no thresholds
-  and runs no measurement harness.
-- **Status:** F ⚪ | T ⚪ (deferred — ADR-0021: baselines and threshold assertions need a real target
-  and traffic shape that this standalone product does not depend on).
-- **Existing files:** `reporting/manifest.ts` (durationMs only).
-- **Missing work:** none under standalone scope.
-- **Dependencies:** none pre-existing. **Standalone:** no — target-dependent.
-- **Acceptance criteria:** n/a until an external target is supplied; the domain is reserved, not
-  fabricated.
-- **What this means for me:** deferred with a recorded reason rather than half-built.
-- **Gain:** reserves performance signal honestly.
+- **Why useful:** Performance measurement is only meaningful against something to measure — and the
+  QA Lab's own engines are the one thing always available to measure without fabricating a target.
+- **What QA Lab does:** records per-test durations in the manifest (metadata), and — Phase 11 Build 1
+  — runs an on-demand synthetic performance harness over its own pure analytics engines
+  (`npm run perf:measure`): recurrence, clustering and alert evaluation are timed in one process at
+  sizes 50/200/800 with five samples plus a warm-up; the pure evidence engine
+  (`reporting/performance.ts`) derives medians, nearest-rank p95, max and cross-size regression
+  verdicts and writes a schema-versioned record under `artifacts/perf/` (ADR-0035). Nothing here
+  measures or claims anything about an external application.
+- **Status:** F ✅ (synthetic harness of the Lab's own engines implemented and pinned by PERF-001 /
+  PERF-002; evidence is local, on-demand and gitignored) | T ⚪ (baselines and threshold assertions
+  against a real target and traffic shape are deferred — ADR-0021: this standalone product does not
+  depend on a target to be complete).
+- **Existing files:** `reporting/performance.ts`, `scripts/perf-measure.ts`, `tests/smoke/PERF-{001,002}.spec.ts`,
+  `test-cases/catalog/performance.ts`, `reporting/manifest.ts` (durationMs only),
+  `documentation/decisions.md` (ADR-0035).
+- **Missing work:** none for the synthetic framework (Phase 11 Build 1). C2 real-data regression
+  timing and C3 dashboard-route latency are optional follow-up builds; a real-target load/timing
+  dimension stays deferred under ADR-0021.
+- **Dependencies:** none pre-existing (uses `node:perf_hooks`). **Standalone:** yes for the synthetic
+  framework.
+- **Acceptance criteria:** `npm run perf:measure` exits 0 with a schema-versioned evidence record and
+  nominal verdicts on healthy scaling, exits 1 on a regression signal or invalid evidence, and never
+  touches any analytics store or history; PERF-001/PERF-002 pin the schema and the math.
+- **What this means for me:** the Lab knows whether its own analytics keep scaling, without inventing
+  external numbers.
+- **Gain:** quantitative evidence of harness health — honest because it never labels a synthetic
+  measurement as a product measurement.
 
 ---
 
@@ -1070,11 +1086,11 @@ carrying a machine-checkable `blockedReason` gate-conditioned in §11 of
 
 - **Why useful:** Every operation must be scriptable and gated by exit codes; a QA platform with a
   GUI-only interface is not a platform.
-- **What QA Lab does:** thirty-five npm commands, all exit-code gated: run, smoke, verify, plan,
+- **What QA Lab does:** thirty-six npm commands, all exit-code gated: run, smoke, verify, plan,
   probe, preflight, typecheck, catalog/report-export, history/report-repair, latest report, trend,
   defect export, backup/restore, baseline capture, dashboard, metrics record + alert eval, the static
-  gate and `ci`/`ci:metrics`, failure clustering and recurrence, flake analytics, SLO report, and the
-  AI trend/threshold policy report.
+  gate and `ci`/`ci:metrics`, failure clustering and recurrence, flake analytics, SLO report, the
+  AI trend/threshold policy report, and synthetic perf measure (`perf:measure`, Phase 11).
 - **Status:** F ✅ | T —
 - **Existing files:** `package.json` (scripts).
 - **Missing work:** none structural.
@@ -1112,7 +1128,7 @@ carrying a machine-checkable `blockedReason` gate-conditioned in §11 of
   operator guide, evidence history, decisions, open decisions), the ADR log including the standalone
   scope decision (ADR-0021), and the adding-tests contract.
 - **Status:** F ✅ | T —
-- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0034), `open-decisions.md`,
+- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0035), `open-decisions.md`,
   `phase-status.md`.
 - **Missing work:** none structural; this matrix updates the set.
 - **Dependencies:** none. **Standalone:** yes.
@@ -1214,10 +1230,12 @@ run.
   H/AE (synthetic data + ownership/teardown, ADR-0013).
 - Reporting/analytics — Z, AH, AI, AF, AG, AL (defect export, ADR-0011), AP (backup/restore,
   ADR-0012), AN (bilingual dashboard, ADR-0018), W, X (static gates, ADR-0008/0014/0016).
+- Performance — L: synthetic harness over the Lab's own engines (`reporting/performance.ts`,
+  `scripts/perf-measure.ts`, PERF-001/PERF-002, ADR-0035), on-demand and evidence-local.
 - AB — pipeline defined and locally composed (ADR-0019), **and verified on a real GitHub runner**:
   run `35365221584` at commit `7e82ebd` reported SUCCESS with one metadata artifact (ADR-0022).
 
-The catalog holds **50 entries (41 automated)** — the remaining 9 are non-automated (1 manual by
+The catalog holds **52 entries (43 automated)** — the remaining 9 are non-automated (1 manual by
 design, 8 blocked with machine-checkable gate conditions and owning ADRs). The executed phase route is recorded in `documentation/phase-status.md`:
 Phase 3 certified (2026-09-19, `npm run ci` green, `qa:all` **98/98**), Phase 4 frozen on its
 runner-verified baseline `5a5451a`, Phase 5 freeze-verified on `9612f60`, Phase 6/6.5 verified on the
@@ -1226,13 +1244,16 @@ dashboard baseline `98cedac` (`qa:all` **161/161** at 6.5), Phase 7 certified/fr
 skipped). Phase 9 (visual regression) is complete and verified — pinned by VISUAL-002 and RESP-002
 with 10 committed reference snapshots (ADR-0033); Phase 10 (automated coverage expansion, ADR-0034)
 is complete and verified — catalog 50/41/9/41, `qa:all` **189/189**, `metrics:alerts` no alerts fired.
-Both are recorded in `documentation/phase-status.md`. Earlier recorded green
+Both are recorded in `documentation/phase-status.md`. Phase 11 (synthetic performance, ADR-0035) is in
+progress: Build 1 lands the PERF harness and its two pins (catalog 52/43/9/43, `qa:all` **191/191**
+pending the operator-run gate). Earlier recorded green
 gates: smoke 48/48 and production dry-run 4/4 (Phase 2, verified 2026-09-15).
 
 **Deferred by recorded decision today (⚪):** D (ADR-0020); P, Q, E-real-login (ADR-0017, ADR-0003);
 J axe-core (ADR-0002/0007); E/F/AD real-signal calibration (ADR-0003/ADR-0017, open decisions 5–6);
-C Firefox/WebKit translation to a runner (ADR-0001); I, L, M, R, S, T, U, V, AC, AQ, AV, AW, AX, AY,
-AZ (ADR-0021); the target-dependent deferrals that remain under ADR-0021; Phase 5 is governed by ADR-0023.
+C Firefox/WebKit translation to a runner (ADR-0001); I, M, R, S, T, U, V, AC, AQ, AV, AW, AX, AY,
+AZ (ADR-0021); L's real-target dimension stays deferred (ADR-0021) while its synthetic framework is
+IMPLEMENTED (ADR-0035); the target-dependent deferrals that remain under ADR-0021; Phase 5 is governed by ADR-0023.
 
 **Phase 4 verification status:** Firefox/WebKit launch verdicts on a real runner and execution of `qa.yml` are **recorded** (run `35365221584`, SUCCESS); open decisions 1, 2 and 4 are resolved (ADR-0022). **Phase 4 close-out is complete; no Phase 4 work remains.**
 
@@ -1291,7 +1312,8 @@ Every deferral has a recorded decision, so a fresh reader knows why:
 | F — SEC-001 production calibration | SEC-001 stays non-production-eligible until baselines match a real target | open decision 6 |
 | AD — health-assertion calibration | assertions stay placeholder-proven until a target supplies real markup | open decision 5 |
 | E — auth-reuse against real environments | `COHABIT_AUTH_REUSE` can never unlock anything today | ADR-0003 (`decisions.md`) |
-| I, L, M, R, S, T, U, V — external-data/product checks | meaningful completion requires an external SUT/provider; none in scope | ADR-0021 (`decisions.md`) |
+| I, M, R, S, T, U, V — external-data/product checks | meaningful completion requires an external SUT/provider; none in scope | ADR-0021 (`decisions.md`) |
+| L — real-target performance baselines/traffic | synthetic measurement of the Lab's own engines is IMPLEMENTED (PERF-001/002, ADR-0035); real-target timing/baselines remain target-dependent | ADR-0021 + ADR-0035 (`decisions.md`) |
 | AC — scheduling | unattended monitoring has no target; not required for completion | ADR-0021 (`decisions.md`) |
 | AQ — hosted disaster recovery | local-first by design; backed by verifiable backup/restore (AP) | ADR-0021 (`decisions.md`) |
 | AV, AW, AX, AY, AZ — overlooked product areas | require an external application's surfaces | ADR-0021 (`decisions.md`) |
@@ -1480,7 +1502,10 @@ target-dependent; those are ⚪ by ADR, never a future integration.
 - Reporting/analytics: `reporting/*`, `scripts/{catalog-report,history-report,latest-report,trend-report,defect-export,failure-recurrence-report}.ts`; failure recurrence (BUILD 8.1): `reporting/failure-recurrence.ts` + `reporting/failures/*`, pinned by `tests/smoke/AF-{001,002}.spec.ts`.
 - Dashboard/i18n/operator: `dashboard/*`, `documentation/operator-guide.md`.
 - CI/CD: `.github/workflows/qa.yml`, `documentation/ci.md`.
-- Governance: `documentation/*`, ADR-0001..0034, open decisions 1–6.
+- Governance: `documentation/*`, ADR-0001..0035, open decisions 1–6.
 - Metrics and alerting: `reporting/metrics.ts`, `reporting/metrics/rules.json`,
   `reporting/metrics-alerts.ts` (alert evaluation decision, ADR-0034), `scripts/record-metrics.ts`,
   `scripts/eval-alerts.ts`, `tests/smoke/METRICS-{001,002}.spec.ts`.
+- Performance: `reporting/performance.ts` (evidence + math, ADR-0035), `scripts/perf-measure.ts`
+  (CLI, `artifacts/perf/` evidence), `tests/smoke/PERF-{001,002}.spec.ts`,
+  `test-cases/catalog/performance.ts`.
