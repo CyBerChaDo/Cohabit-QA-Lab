@@ -1137,3 +1137,79 @@ C2 real-data regression timing, C3 dashboard-route latency, any load-testing fra
 (server/browser) measurement, and any perf gate inside CI are all out of scope and remain follow-up
 builds (C2/C3) per the Phase 11 plan. Versions without the operator-run verification above must not
 be described as verified.
+
+---
+
+## Phase 11 — Performance testing · BUILD 2 (C2)
+
+**Goal:** add an advisory wall-clock evidence layer measuring the QA Lab's own reporting operations
+against the **current real local data population** — five read-only operations timed on real,
+already-recorded data, reusing the C1 evidence engine verbatim. Nothing claims anything about
+Cohabit; a server/browser target stays out of scope.
+
+### Decision record
+
+- **ADR-0036** — Five real-data metrics (history report, trend points, failure clustering, metrics
+  alerts, verify as an advisory subprocess); dataset fingerprints gate baseline comparisons
+  (`dataset differs — skipped`, never a manufactured verdict); advisory exit 0 by default with an
+  opt-in `--fail-on-regression`; evidence gitignored under `artifacts/perf/`; C1 CLI byte-identical
+  and schema v1 unchanged; no store is written.
+
+### Baseline
+
+| Fact | Value |
+|---|---|
+| Prior build | Phase 11 BUILD 1 implemented (commit `35a6dc7`; verification operator-pending) |
+| Tree | `reporting/perf-real-data.ts`, `scripts/perf-real-data.ts`, PERF-003 catalog/spec, `perf:real-data` script, ADR-0036, docs reconciliation |
+| Coverage after | catalog **53 entries / 44 automated / 9 not automated / 44 spec files** |
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Pure real-data contract (fingerprint, datasetsMatch, refusal, descriptors, constants) | `reporting/perf-real-data.ts` |
+| Additive optional `dataset` field on the perf environment (schema v1 unchanged) | `reporting/performance.ts` |
+| Thin `perf:real-data` CLI (advisory real-data benchmarks, evidence write, `--baseline`, opt-in gate) | `scripts/perf-real-data.ts` |
+| PERF-003 catalog entry (real-data contract pinned) | `test-cases/catalog/performance.ts` |
+| PERF-003 spec (6 tests) | `tests/smoke/PERF-003.spec.ts` |
+| `perf:real-data` npm script | `package.json` |
+| ADR-0036 recorded | `documentation/decisions.md` |
+| Documentation reconciled (matrix, this section) | `documentation/qa-lab-capability-matrix.md`, `documentation/phase-status.md` |
+
+### Exit criteria — implementation complete; verification execution pending
+
+| Criterion | Status |
+|---|---|
+| `npm run typecheck` passes | **to be executed by the operator** (authoring shell was wedged; see Build 1 note) |
+| `npm run verify` passes; catalog counts 53/44/9/44 | **to be executed** |
+| `npm run qa:smoke -- --grep "@PERF"` green incl. PERF-003 | **to be executed** |
+| `npm run perf:measure` still nominal (C1 unchanged) | **to be executed** |
+| `npm run perf:real-data` exits 0, prints advisory verdicts, writes `artifacts/perf/evidence-real-*.json`, all `no-baseline` on first run | **to be executed** |
+| `npm run perf:real-data -- --baseline=<reference>` compares at the common size; a different dataset prints `dataset differs — skipped` | **to be executed** |
+| `npm run qa:all` green with **ACTUAL total reported** (0 failed / 0 timed out) | **to be executed** |
+| `npm run audit:deps` unchanged; `git diff --check` clean | **to be executed** |
+
+**Blocking note:** at authoring time the session's shell was wedged (even `node --version` timed out),
+so no gate could be executed from the session. The verification commands for the operator are:
+`npm run typecheck` → `npm run verify` → `npm run qa:smoke -- --grep "@PERF"` → `npm run perf:measure`
+→ `npm run perf:real-data` → `npm run perf:real-data -- --baseline=<reference-file>` →
+`npm run qa:all` → `npm run audit:deps` → `git diff --check`.
+
+### Rules this phase respects
+
+- No new dependencies; no dashboard, CI-workflow, catalogue-model or verifier changes; C1's CLI and
+  the C1 schema/math are byte-identical and untouched.
+- No Cohabit connection or invented target behaviour; the `perf:real-data` script never references
+  the history write boundary and writes no history, metrics or failures store — only gitignored
+  `artifacts/perf/`.
+- Required real-data inputs that are absent, empty or corrupt fail loudly with a non-zero exit;
+  nothing is fabricated, and no source data is mutated.
+- `perf:real-data` is on-demand like `perf:measure`/`failures:cluster`; it is not part of `npm run ci`.
+- No commit, push, or git history rewrite.
+
+### Deliberately not done (Build 2)
+
+C3 dashboard-route latency, any load-testing framework or profiling tooling, any target
+(server/browser) measurement, any committed real-data baseline or evidence, and any perf gate inside
+CI all remain out of scope and are follow-up work. Versions without the operator-run verification
+above must not be described as verified.

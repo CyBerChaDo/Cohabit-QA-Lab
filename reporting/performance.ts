@@ -35,7 +35,14 @@ export class PerfError extends Error {
   override readonly name = 'PerfError';
 }
 
-/** Environment fingerprint recorded with every perf evidence run. */
+/**
+ * Environment fingerprint recorded with every perf evidence run.
+ *
+ * `dataset` is an additive, optional identity for real-data evidence (Phase 11 Build 2, C2):
+ * it records which real local data population a metric measured, and the `perf:real-data` CLI
+ * refuses a baseline comparison whose dataset differs while still using this schema (v1) and
+ * the existing assertions untouched.
+ */
 export interface PerfEnvironment {
   node: string;
   platform: string;
@@ -43,6 +50,7 @@ export interface PerfEnvironment {
   cpus: number;
   commit: string | null;
   host: string;
+  dataset?: string;
 }
 
 /** Deterministic summary of one measured-samples set, in milliseconds. */

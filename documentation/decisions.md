@@ -1625,3 +1625,78 @@ of the lab's own machinery, following ADR-0024's local-and-on-demand pattern.
 - The capability matrix marks the synthetic harness dimension as IMPLEMENTED (F ✅) while the
   target-measurement dimension stays DEFERRED (T ⚪) pending C2/C3 follow-ups.
 - Not productionSafe by design: it describes the QA Lab's measurement harness, not the product.
+
+---
+
+## ADR-0036 — Real-data regression timing of the QA Lab's own reporting operations (capability PERF, Phase 11 Build 2, C2)
+
+- **Status:** Accepted
+- **Date:** 2026-09-24
+- **Supersedes:** nothing; complements ADR-0035 (synthetic harness), ADR-0021 (quantitative/timing
+  evidence), ADR-0024 (local and on-demand), ADR-0027 (advisory and read-only)
+- **Enforced by:** `reporting/perf-real-data.ts` (pure contract), `scripts/perf-real-data.ts` (thin
+  CLI), `tests/smoke/PERF-003.spec.ts`, `test-cases/catalog/performance.ts` (PERF-003).
+
+### Context
+
+ADR-0035 introduced a synthetic, in-process performance harness (C1) but deliberately left real-data
+timing for a follow-up build. The reporting operations the QA Lab runs on its own recorded evidence
+(history store load + report, trend points, failure clustering, metrics alert evaluation, and the
+static verifier) run at an unknown, uninterleaved cost against the actual local data population, so a
+regression in that read path could pass unnoticed. C2 adds an advisory wall-clock evidence layer over
+those real operations, on the real data the repository already holds — without fabricating data, and
+without any claim about an external target.
+
+### Decision
+
+1. **The target is the QA Lab's own reporting operations, measured read-only on the current real
+   local data population.** `npm run perf:real-data` times exactly five metrics, each at the single
+   real-data size `[1]`: `history-report` (loadHistory + buildHistoryReport; store/index JSON parsing
+   dominates), `trend-points` (buildTrendPoints over loaded entries), `failure-clustering` (pure
+   `clusterAllManifests` — the store-writing CLI is never invoked), `metrics-alerts` (validateStore +
+   loadRecords + evaluateAlertRules over the real rules), and `verify` (end-to-end subprocess timing
+   of `node scripts/verify-catalog.ts`, advisory only: it measures git + static scan + verification
+   overhead, not an analytics engine). Each metric is warmed up once and sampled `REAL_DATA_READS = 8`
+   times in one process.
+2. **Dataset identity makes comparisons fair.** The evidence environment records a deterministic
+   `dataset` fingerprint (additive optional field; schema v1 and all existing assertions unchanged)
+   from the real population counts. A `--baseline=<path>` comparison returns verdicts at the common
+   size ONLY when fingerprints match; otherwise it prints the exact semantic outcome
+   `dataset differs — skipped` and never manufactures a regression/no-regression verdict, so a timing
+   change caused by a changed data population can never be read as a code regression.
+3. **Verdicts are advisory by default (ADR-0027).** The command exits 0 and prints per-metric
+   median/p95/max with `no-baseline` verdicts on the first run (which writes the local reference
+   evidence). `--fail-on-regression` is opt-in: exit 1 when a returned comparison verdict is a
+   regression. The real-data regression ratio limit is pinned to `REAL_DATA_RATIO_LIMIT = 2`,
+   deliberately lax enough to absorb machine/cache variance while still flagging clearly
+   disproportionate growth.
+4. **Evidence and safety follow the C1 pattern.** Evidence is written to the gitignored
+   `artifacts/perf/evidence-real-<timestamp>.json`; the CLI never references the history write
+   boundary (`recordRunToHistory` / `defaultHistoryStore` / `HISTORY_STORE_DIR`), never writes a
+   history, metrics or failures store, and fails loudly (non-zero) when a required real-data input is
+   absent, empty or corrupt rather than fabricating a population. `perf:real-data` is on-demand and
+   is not part of `npm run ci`.
+5. **C1 is untouched.** `scripts/perf-measure.ts` stays byte-identical; `analyzeSamples`,
+   `compareToBaseline` and `buildPerfEvidence` are reused verbatim; the evidence schema version stays 1.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Extend `perf:measure` with a real-data mode | Keeps a single entry point but touches C1's pinned CLI; a separate thin CLI keeps C1 byte-identical and the advisory contract separately documented. |
+| Commit or serve real-data evidence or baselines | Evidence is A2/A0 local runtime output, gitignored with `artifacts/`; only the schema and the pure contract are pinned by tests (ADR base principle). |
+| Gate real-data verdicts in `npm run ci` | Advisory by default matches ADR-0027 and the local variance of this one tablet host; a gate is opt-in and operator-run. |
+| Fabricate a population when real data is absent | The whole point of C2 is real data; missing/empty inputs fail loudly instead. |
+| Load-testing framework or profiling tooling | New external dependency and heavyweight; `perf_hooks` over the real read-only operations is sufficient (ADR-0035 rationale applies). |
+
+### Consequences
+
+- `npm run perf:real-data` produces advisory real-data timing evidence over the current local
+  population and exits 0 by default; `--baseline`/`--fail-on-regression` give an opt-in operator
+  gate that is safe on mismatched populations (refused, never compared).
+- PERF-003 is an automated regression test: any refactor changing the fingerprinting, the refusal
+  semantics, the metric set/descriptors, or the advisory constants fails `npm run verify` (catalog/spec
+  binding) and `npm run qa:all`.
+- The capability matrix marks the real-data harness dimension as IMPLEMENTED (F ✅ stays) alongside
+  the synthetic harness; the target-measurement dimension stays DEFERRED (T ⚪, ADR-0021).
+- Not productionSafe by design: it describes the QA Lab's measurement harness, not the product.

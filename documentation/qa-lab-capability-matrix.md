@@ -112,7 +112,7 @@ work.
 | I | DB / schema / migration | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
 | J | Accessibility | ✅ | ⚪ | P0 | yes | full WCAG scanner (axe-core) deferred (ADR-0002, ADR-0007) |
 | K | Visual regression | ✅ | ⚪ | P1 | yes | VISUAL-001 (byte-stable engine); VISUAL-002 (thresholded pixel-diff with committed reference snapshots) |
-| L | Performance | ✅ | ⚪ | P2 | no | synthetic measurement of the Lab's own engines (ADR-0035, PERF-001/002); real-target timing deferred — ADR-0021 |
+| L | Performance | ✅ | ⚪ | P2 | no | synthetic + real-data measurement of the Lab's own engines (ADR-0035, ADR-0036, PERF-001..003); real-target timing deferred — ADR-0021 |
 | M | Load / stress | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
 | N | Reliability / fault injection | ✅ | ⚪ | P1 | yes | INFRA-015, INFRA-017; SUT-level fault injection deferred (ADR-0021) |
 | O | Network conditions | ✅ | ⚪ | P2 | yes | NETW-001; product degraded-link checks deferred (ADR-0021) |
@@ -427,27 +427,38 @@ carrying a machine-checkable `blockedReason` gate-conditioned in §11 of
   (`npm run perf:measure`): recurrence, clustering and alert evaluation are timed in one process at
   sizes 50/200/800 with five samples plus a warm-up; the pure evidence engine
   (`reporting/performance.ts`) derives medians, nearest-rank p95, max and cross-size regression
-  verdicts and writes a schema-versioned record under `artifacts/perf/` (ADR-0035). Nothing here
-  measures or claims anything about an external application.
-- **Status:** F ✅ (synthetic harness of the Lab's own engines implemented and pinned by PERF-001 /
-  PERF-002; evidence is local, on-demand and gitignored) | T ⚪ (baselines and threshold assertions
-  against a real target and traffic shape are deferred — ADR-0021: this standalone product does not
-  depend on a target to be complete).
-- **Existing files:** `reporting/performance.ts`, `scripts/perf-measure.ts`, `tests/smoke/PERF-{001,002}.spec.ts`,
+  verdicts and writes a schema-versioned record under `artifacts/perf/` (ADR-0035). Phase 11 Build 2
+  adds `npm run perf:real-data` (C2): an advisory wall-clock layer over five read-only reporting
+  operations on the **current real local data population** — history store load + report, trend
+  points, failure clustering over the run-manifest + history, metrics-store validation + real-rule
+  alert evaluation, and the `verify` CLI as an end-to-end subprocess (documented as measuring
+  git + static scan + verification overhead, not an analytics engine). Dataset fingerprints gate
+  baseline comparisons (`dataset differs — skipped`, never a manufactured verdict); the run is
+  advisory (exit 0) with an opt-in `--fail-on-regression` (ADR-0036). Nothing here measures or
+  claims anything about an external application.
+- **Status:** F ✅ (synthetic AND real-data harnesses of the Lab's own engines implemented and pinned
+  by PERF-001 / PERF-002 / PERF-003; evidence is local, on-demand and gitignored) | T ⚪ (baselines
+  and threshold assertions against a real target and traffic shape are deferred — ADR-0021: this
+  standalone product does not depend on a target to be complete).
+- **Existing files:** `reporting/performance.ts`, `scripts/perf-measure.ts`,
+  `reporting/perf-real-data.ts`, `scripts/perf-real-data.ts`, `tests/smoke/PERF-{001,002,003}.spec.ts`,
   `test-cases/catalog/performance.ts`, `reporting/manifest.ts` (durationMs only),
-  `documentation/decisions.md` (ADR-0035).
-- **Missing work:** none for the synthetic framework (Phase 11 Build 1). C2 real-data regression
-  timing and C3 dashboard-route latency are optional follow-up builds; a real-target load/timing
+  `documentation/decisions.md` (ADR-0035, ADR-0036).
+- **Missing work:** none for the synthetic (Build 1) or real-data (Build 2) frameworks. C3
+  dashboard-route latency is the remaining optional follow-up build; a real-target load/timing
   dimension stays deferred under ADR-0021.
 - **Dependencies:** none pre-existing (uses `node:perf_hooks`). **Standalone:** yes for the synthetic
-  framework.
+  and real-data frameworks.
 - **Acceptance criteria:** `npm run perf:measure` exits 0 with a schema-versioned evidence record and
   nominal verdicts on healthy scaling, exits 1 on a regression signal or invalid evidence, and never
-  touches any analytics store or history; PERF-001/PERF-002 pin the schema and the math.
+  touches any analytics store or history. `npm run perf:real-data` exits 0 with advisory per-metric
+  verdicts over the current real data, writes `artifacts/perf/evidence-real-*.json`, refuses (never
+  manufactures) a comparison when dataset fingerprints differ, and never writes a store; PERF-001/002
+  pin the schema and the math, PERF-003 pins the real-data contract.
 - **What this means for me:** the Lab knows whether its own analytics keep scaling, without inventing
   external numbers.
 - **Gain:** quantitative evidence of harness health — honest because it never labels a synthetic
-  measurement as a product measurement.
+  or self-measured timing as a product measurement.
 
 ---
 

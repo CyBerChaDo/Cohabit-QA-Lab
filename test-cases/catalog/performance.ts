@@ -79,4 +79,42 @@ export const performanceCases: readonly TestCaseDefinition[] = [
     notes:
       'Phase 11 Build 1 (C1). Pins the math and verdict wiring deterministically in memory (no wall clock, no evidence file) so qa:all stays reproducible without depending on gitignored artifacts. Not productionSafe: it describes the QA Lab measurement harness, not the product.',
   },
+  {
+    id: 'PERF-003',
+    title: 'The real-data perf contract is pinned: dataset fingerprinting, mismatch refusal, advisory ratio limit, and one-summary evidence per real metric',
+    feature: 'PERF',
+    category: 'performance',
+    priority: 'P3',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: [
+      'The pure real-data contract module (reporting/perf-real-data.ts) is importable; assertions run on fabricated in-memory samples and fingerprints — no store, no filesystem, no wall clock.',
+    ],
+    dataRequirements: [
+      'None: dataset fingerprints and sample lists are fabricated literals; the spec never reads artifacts, rules, or evidence files.',
+    ],
+    steps: [
+      'Assert the real-data read count is pinned to 8 and the advisory ratio limit to 2.',
+      'Assert the real-data metric set is exactly history-report, trend-points, failure-clustering, metrics-alerts and verify, each with a non-empty advisory description (the verify one documents git/scan overhead and variance).',
+      'Assert fingerprintDataset is deterministic: identical populations yield identical fingerprints and differing populations yield different ones, prefixed with real:.',
+      'Assert datasetsMatch and the refuse rule: matching fingerprints compare; differing or missing baseline fingerprints yield the dataset-differs refusal.',
+      'Assert buildRealDataMetricInputs yields sizes [1] for every metric and fails closed when a sample list is missing.',
+      'Assert evidence wiring end to end: buildPerfEvidence over the real-data descriptors with in-memory samples keeps schemaVersion 1 and tool perf-measure, records the dataset fingerprint verbatim on the environment, and yields exactly one summary and one verdict per metric at size 1, all no-baseline and unflagged.',
+      'Assert the catalog export includes PERF-003 as automated and bound to this spec.',
+    ],
+    expected:
+      'The real-data perf contract is pinned: dataset identity is deterministic and recorded verbatim, a baseline comparison on a differing (or unproven) population is refused rather than approximated, verdicts stay advisory at the pinned ratio limit, and evidence keeps the C1 schema with exactly one summary and verdict per real metric.',
+    tags: ['performance', 'read-only', 'analytics', 'phase11'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/PERF-003.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Phase 11 Build 2 (C2). Pins the real-data contract deterministically in memory (no wall clock, no evidence file) so qa:all stays reproducible without depending on the local artifacts population. Not productionSafe: it describes the QA Lab measurement harness, not the product.',
+  },
 ];
