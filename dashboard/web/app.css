@@ -655,6 +655,11 @@ main {
   line-height: 1.45;
 }
 
+.card > .muted {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
 .heatmap-card {
   display: flex;
   flex-direction: column;
@@ -1979,6 +1984,10 @@ tr.clickable:focus-visible > td:last-child::after {
   }
 
   .bar > span {
+    transition: none;
+  }
+
+  .progress-fill {
     transition: none;
   }
 

@@ -1100,7 +1100,7 @@
   function outcomeChip(outcome) {
     var cfg = OUTCOME_CHIPS[outcome];
     if (!cfg) {
-      return el('span', { class: 'chip chip-skipped', title: String(outcome) }, [
+      return el('span', { class: 'chip chip-warn', title: String(outcome) }, [
         el('span', { class: 'chip-glyph', 'aria-hidden': 'true', text: '\u2022' }),
         el('span', { text: String(outcome) }),
       ]);
