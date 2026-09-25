@@ -1295,3 +1295,76 @@ Any load-testing framework or profiling tooling, any target (external server/bro
 any wall-clock dashboard timing inside `qa:all`, any committed dashboard baseline or evidence, and
 any perf gate inside CI remain out of scope. Versions without the operator-run verification above
 must not be described as verified.
+
+---
+
+## Phase 11 — Performance testing · BUILD 4 (decision/gating hardening)
+
+**Goal:** harden the performance regression DECISION and gating layer into a pinned contract — without
+touching any engine, CLI, ratio limit or advisory default. Phase 11 Build 4 adds deterministic
+automated coverage for how the thin CLIs decide: the strict ratio boundary at every harness limit,
+dataset-refused and no-baseline verdicts that never manufacture a regression, fail-closed malformed
+baselines, and the opt-in `--fail-on-regression` exit decision. Nothing claims anything about Cohabit;
+no wall clock, browser or CLI is launched by the new tests.
+
+### Decision record
+
+- **ADR-0038** — The decision layer is pinned by PERF-005: strict `>` boundary at ratio limits 8 and 2;
+  differing/unproven dataset fingerprints refuse (`dataset differs — skipped`, never a verdict);
+  no-baseline never flags; malformed numeric baseline material fails closed on the engine (PerfError,
+  never nominal) and the evidence schema version stays contract-pinned to 1 (the CLIs additionally
+  refuse a baseline with a non-v1 schemaVersion, verified directly in the inspected scripts); the
+  gate is `regression && --fail-on-regression` → exit 1, otherwise advisory exit 0. The CLIs, engines,
+  schema v1 and both ratio limits stay byte-identical.
+
+### Baseline
+
+| Fact | Value |
+|---|---|
+| Prior build | Phase 11 BUILD 3 complete and committed (`b5bc180`) |
+| Tree | `tests/smoke/PERF-005.spec.ts`, `test-cases/catalog/performance.ts` (PERF-005), ADR-0038, docs reconciliation |
+| Coverage after | catalog **55 entries / 46 automated / 9 not automated / 46 spec files** |
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Decision-hardening spec (nominal, strict boundary, refusal, no-baseline, fail-closed, opt-in gate, catalog binding — 8 tests, pure in-memory) | `tests/smoke/PERF-005.spec.ts` |
+| PERF-005 catalog entry (read-only, productionSafe false, tags performance/read-only/regression/phase11) | `test-cases/catalog/performance.ts` |
+| ADR-0038 recorded | `documentation/decisions.md` |
+| Documentation reconciled (matrix, this section) | `documentation/qa-lab-capability-matrix.md`, `documentation/phase-status.md` |
+
+### Exit criteria — implementation complete; verification execution pending
+
+| Criterion | Status |
+|---|---|
+| `npm run typecheck` passes | **to be executed by the operator** (authoring shell was wedged; see Build 1 note) |
+| `npm run verify` passes; catalog counts 55/46/9/46 | **to be executed** |
+| `npm run qa:smoke -- --grep "@PERF"` green incl. PERF-005 | **to be executed** |
+| `npm run perf:measure` / `perf:real-data` / `perf:dashboard` still nominal (C1/C2/C3 unchanged) | **to be executed** |
+| `npm run qa:all` green with **ACTUAL total reported** (0 failed / 0 timed out) | **to be executed** |
+| `npm run audit:deps` unchanged; `git diff --check` clean | **to be executed** |
+
+**Blocking note:** at authoring time the session's shell was wedged (even `node --version` timed out),
+so no gate could be executed from the session. The verification commands for the operator are:
+`npm run typecheck` → `npm run verify` → `npm run qa:smoke -- --grep "@PERF"` →
+`npm run perf:measure` → `npm run perf:real-data` → `npm run dashboard` (separate shell) +
+`npm run perf:dashboard` → `npm run qa:all` → `npm run audit:deps` → `git diff --check`.
+
+### Rules this phase respects
+
+- No changes to `scripts/perf-measure.ts`, `scripts/perf-real-data.ts` or `scripts/perf-dashboard.ts`;
+  PERF-001..004, the evidence schema v1, the default 8x and real-data 2x ratio limits, and the advisory
+  default (exit 0) are all byte-identical and untouched.
+- No new dependencies; no dashboard, CI-workflow, catalogue-model or verifier changes.
+- The new tests are pure and in-memory: no wall clock, no browser, no CLI launched, no evidence file
+  read or written.
+- `perf:*` stay on-demand; nothing is added to `npm run ci`.
+- No commit, push, or git history rewrite.
+
+### Deliberately not done (Build 4)
+
+Any change to the CLIs, engines, schema or ratio limits; any wall-clock or CLI-launching decision test
+inside `qa:all`; any load-testing framework or profiling tooling; any target (external server/browser)
+measurement; and any perf gate inside CI remain out of scope. Versions without the operator-run
+verification above must not be described as verified.

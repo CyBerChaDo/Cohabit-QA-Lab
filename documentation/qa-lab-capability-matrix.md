@@ -73,7 +73,9 @@ its runner-verified baseline `5a5451a`; Phase 5's six optional enrichment builds
 (baseline `9612f60`); Phase 6/6.5 delivered the verified QI dashboard (baseline `98cedac`); Phase 7
 was certified and frozen on `98cedac` (WS-1..WS-10 PASS); and Phase 8.1 (deterministic failure
 recurrence) was completed and verified on baseline `135b8fe` (**qa:all 172/172, 0 failed, 0 skipped**).
-The catalog holds **52 entries (43 automated)**; the remaining 9 are non-automated — 1 manual by
+Phase 11 delivered the synthetic, real-data and dashboard-route perf harnesses (C1/C2/C3, ADR-0035..0037,
+PERF-001..004) and hardened their regression decision/gating layer into a pinned contract (Build 4,
+ADR-0038, PERF-005). The catalog holds **55 entries (46 automated)**; the remaining 9 are non-automated — 1 manual by
 design and 8 blocked on supplied inputs, each with a machine-checkable gate condition and owning ADR
 (§11 of `documentation/cohabit-integration-prerequisites.md`). Earlier green gates were smoke 48/48 and production dry-run 4/4
 (Phase 2, verified 2026-09-15). The strengths that are real
@@ -112,7 +114,7 @@ work.
 | I | DB / schema / migration | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
 | J | Accessibility | ✅ | ⚪ | P0 | yes | full WCAG scanner (axe-core) deferred (ADR-0002, ADR-0007) |
 | K | Visual regression | ✅ | ⚪ | P1 | yes | VISUAL-001 (byte-stable engine); VISUAL-002 (thresholded pixel-diff with committed reference snapshots) |
-| L | Performance | ✅ | ⚪ | P2 | no | synthetic + real-data + dashboard-route measurement of the Lab's own engines (ADR-0035, ADR-0036, ADR-0037, PERF-001..004); real-target timing deferred — ADR-0021 |
+| L | Performance | ✅ | ⚪ | P2 | no | synthetic + real-data + dashboard-route measurement of the Lab's own engines, with the regression decision/gating layer hardened (ADR-0035..ADR-0038, PERF-001..005); real-target timing deferred — ADR-0021 |
 | M | Load / stress | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
 | N | Reliability / fault injection | ✅ | ⚪ | P1 | yes | INFRA-015, INFRA-017; SUT-level fault injection deferred (ADR-0021) |
 | O | Network conditions | ✅ | ⚪ | P2 | yes | NETW-001; product degraded-link checks deferred (ADR-0021) |
@@ -441,20 +443,27 @@ carrying a machine-checkable `blockedReason` gate-conditioned in §11 of
   navigations (plus one warm-up) against the running repo dashboard; the secondary quality-intelligence
   fetch resolves after the readiness point and is excluded; a foreign listener is refused via the
   `/api/state` shape probe, the C2 dataset gates and advisory ratio limit are reused, and the verdicts
-  stay advisory with an opt-in `--fail-on-regression` (ADR-0037). Nothing here measures or claims
-  anything about an external application.
+  stay advisory with an opt-in `--fail-on-regression` (ADR-0037). Phase 11 Build 4 hardens the DECISION
+  and gating layer into a pinned pure contract (ADR-0038, PERF-005): the regression boundary is strict
+  `>` at every harness limit (8 and 2), differing or unproven dataset fingerprints refuse with
+  `dataset differs — skipped` and never manufacture a verdict, a missing baseline is never a regression,
+  malformed baseline evidence fails closed rather than reading as nominal, and the opt-in
+  `--fail-on-regression` gate fires only on a returned regression verdict while the advisory default
+  stays exit 0 — with the CLIs, engines, schema v1 and ratio limits all byte-identical. Nothing here
+  measures or claims anything about an external application.
 - **Status:** F ✅ (synthetic, real-data AND dashboard-route harnesses of the Lab's own engines
-  implemented and pinned by PERF-001 / PERF-002 / PERF-003 / PERF-004; evidence is local, on-demand
+  implemented and pinned by PERF-001 / PERF-002 / PERF-003 / PERF-004, with the decision/gating layer
+  hardened by PERF-005, ADR-0038; evidence is local, on-demand
   and gitignored) | T ⚪ (baselines and threshold assertions against a real target and traffic shape
   are deferred — ADR-0021: this standalone product does not depend on a target to be complete).
 - **Existing files:** `reporting/performance.ts`, `scripts/perf-measure.ts`,
   `reporting/perf-real-data.ts`, `scripts/perf-real-data.ts`,
   `reporting/perf-dashboard.ts`, `scripts/perf-dashboard.ts`,
-  `tests/smoke/PERF-{001,002,003,004}.spec.ts`,
+  `tests/smoke/PERF-{001,002,003,004,005}.spec.ts`,
   `test-cases/catalog/performance.ts`, `reporting/manifest.ts` (durationMs only),
-  `documentation/decisions.md` (ADR-0035, ADR-0036, ADR-0037).
-- **Missing work:** none for the synthetic (Build 1), real-data (Build 2) or dashboard-route (Build 3)
-  frameworks. A real-target load/timing dimension stays deferred under ADR-0021.
+  `documentation/decisions.md` (ADR-0035 .. ADR-0038).
+- **Missing work:** none for the synthetic (Build 1), real-data (Build 2), dashboard-route (Build 3)
+  or decision/gating (Build 4) frameworks. A real-target load/timing dimension stays deferred under ADR-0021.
 - **Dependencies:** none pre-existing (uses `node:perf_hooks` and the already-required Playwright
   chromium). **Standalone:** yes for the synthetic, real-data and dashboard-route frameworks (C3
   additionally requires the read-only dashboard running locally via `npm run dashboard`).
@@ -466,7 +475,11 @@ carrying a machine-checkable `blockedReason` gate-conditioned in §11 of
   `npm run perf:dashboard` exits 0 with an advisory route-readiness verdict (requiring the dashboard
   running and refusing foreign listeners), writes `artifacts/perf/evidence-dashboard-*.json`, and
   refuses baseline comparisons on differing fingerprints. PERF-001/002 pin the schema and the math,
-  PERF-003 pins the real-data contract, PERF-004 pins the dashboard-route contract.
+  PERF-003 pins the real-data contract, PERF-004 pins the dashboard-route contract, and PERF-005 pins
+  the decision/gating layer: the strict `>` ratio boundary at every harness limit, dataset-refused and
+  no-baseline outcomes that never register a regression, malformed baselines failing closed, and an
+  opt-in `--fail-on-regression` gate that fires only on a returned regression verdict while the advisory
+  default stays exit 0.
 - **What this means for me:** the Lab knows whether its own analytics keep scaling, without inventing
   external numbers.
 - **Gain:** quantitative evidence of harness health — honest because it never labels a synthetic

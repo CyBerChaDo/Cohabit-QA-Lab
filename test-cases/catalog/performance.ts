@@ -154,4 +154,43 @@ export const performanceCases: readonly TestCaseDefinition[] = [
     notes:
       'Phase 11 Build 3 (C3). Pins the dashboard contract deterministically in memory (no wall clock, no browser, no evidence file) so qa:all stays reproducible without a running dashboard or the local artifacts population. Not productionSafe: it describes the QA Lab measurement harness, not the product.',
   },
+  {
+    id: 'PERF-005',
+    title: 'The perf regression decision and gating layer is pinned: strict ratio boundary at every harness limit, refusal/no-baseline never a regression, malformed baselines fail closed, and the opt-in --fail-on-regression gate fires only on a returned regression verdict',
+    feature: 'PERF',
+    category: 'performance',
+    priority: 'P3',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: [
+      'The pinned pure perf modules (reporting/performance.ts, reporting/perf-real-data.ts, reporting/perf-dashboard.ts) are importable; assertions run on fabricated in-memory samples and fingerprints — no store, no filesystem, no wall clock, no browser, no CLI launched.',
+    ],
+    dataRequirements: [
+      'None: sample lists, dataset fingerprints and baseline medians are fabricated literals; the spec never reads artifacts, evidence files, or the perf CLIs.',
+    ],
+    steps: [
+      'Assert a within-limit comparison is nominal and never flagged, at both the default (8) and the real-data (2) ratio limits, at the function and the evidence level.',
+      'Assert the regression boundary is strict: a ratio exactly equal to the limit is nominal and only a ratio strictly past the limit is a regression, at both pinned ratio limits.',
+      'Assert past-limit growth produces a regression verdict and flags the gate signal on the synthetic and real-data evidence paths, while the single-size dashboard evidence stays one-size no-baseline and unflagged until a matched baseline comparison supplies a baseline median.',
+      'Assert a differing or unproven dataset fingerprint yields the dataset-differs refusal (never a compare), so the CLI prints "dataset differs — skipped" and no verdict is manufactured.',
+      'Assert a missing baseline yields a no-baseline verdict with a null ratio and never flags a regression, even for a large current median.',
+      'Assert fail-closed handling: an invalid or non-positive or non-finite baseline median yields no-baseline (never nominal), an invalid current median or ratio limit raises PerfError, an evidence with no metrics raises PerfError, and the evidence schema version stays pinned to 1.',
+      'Assert the documented gate composition: the opt-in --fail-on-regression exit decision is a deterministic function of a returned regression verdict only — nominal and no-baseline verdicts never trip it, and without the opt-in the verdicts stay advisory (exit 0).',
+      'Assert the catalog export includes PERF-005 as automated and bound to this spec.',
+    ],
+    expected:
+      'The perf decision layer is pinned: the strict ratio boundary is identical across every Phase 11 harness limit, refusal and no-baseline paths never manufacture a regression verdict, malformed baselines fail closed instead of reading as nominal, and the advisory default with an opt-in --fail-on-regression gate that fires only on a returned regression verdict is a deterministic contract.',
+    tags: ['performance', 'read-only', 'regression', 'phase11'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/PERF-005.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Phase 11 Build 4 (decision/gating hardening). Pins the decision semantics the thin CLIs compose on top of the PERF-001..004 engines, deterministically in memory (no wall clock, no browser, no CLI, no evidence file) so qa:all stays reproducible. The CLIs, engines, schema v1 and both ratio limits are untouched. Not productionSafe: it describes the QA Lab measurement harness, not the product.',
+  },
 ];

@@ -1776,3 +1776,80 @@ browser mid-run, adding cross-run flake to a deterministic suite.
   alongside the synthetic and real-data harnesses; the real-target timing dimension stays DEFERRED
   (T ⚪, ADR-0021).
 - Not productionSafe by design: it describes the QA Lab's measurement harness, not the product.
+
+---
+
+## ADR-0038 — the perf regression decision and gating layer is hardened as a pinned contract (capability PERF, Phase 11 Build 4)
+
+- **Status:** Accepted
+- **Date:** 2026-09-24
+- **Supersedes:** nothing; hardens the decision semantics already recorded in ADR-0035, ADR-0036 and ADR-0037
+- **Enforced by:** `tests/smoke/PERF-005.spec.ts`, `test-cases/catalog/performance.ts` (PERF-005)
+
+### Context
+
+ADR-0035, ADR-0036 and ADR-0037 introduced three on-demand perf harnesses (synthetic C1, real-data C2,
+dashboard-route C3) whose pure engines (`reporting/performance.ts`, `reporting/perf-real-data.ts`,
+`reporting/perf-dashboard.ts`) are pinned by PERF-001..004. What those specs do NOT pin is the DECISION
+layer the thin CLIs compose on top of the engines: the strict-`>` boundary when a current median is
+exactly `ratioLimit`, the refusal path for mismatched or unproven dataset baselines, the no-baseline
+guarantee, the fail-closed handling of malformed baseline evidence, and the opt-in `--fail-on-regression`
+exit decision (`regression && failOnRegression` → exit 1, otherwise advisory exit 0). A refactor could
+weaken any of these without the existing PERF specs noticing. Phase 11 Build 4 pins the decision layer
+deterministically in memory, with no engine and no CLI touched.
+
+### Decision
+
+1. **The regression boundary is strict `>` at every Phase 11 ratio limit.** A ratio exactly equal to
+   `ratioLimit` (default 8, real-data 2) is `nominal`; only a ratio strictly greater than the limit is a
+   `regression`. Pinned at the function and the evidence level for both pinned limits.
+2. **A dataset mismatch or an unproven baseline refuses the comparison and never manufactures a
+   verdict.** `decideBaselineMode` yields `dataset-differs` for a differing or missing baseline
+   fingerprint; the CLIs print exactly `dataset differs — skipped` and produce no verdict, so a change in
+   the data population can never be read as a code regression.
+3. **No baseline means no-baseline, never a false regression.** A single/first size has no predecessor;
+   its verdict is always `no-baseline` with `ratio: null`, so missing evidence can never flag.
+4. **Malformed evidence or baselines fail closed.** On the pure engine, an empty/non-finite/negative
+   sample list, an invalid current median, a non-positive ratio limit, or an evidence record with no
+   metrics raises PerfError, and a non-positive or non-finite baseline median yields `no-baseline`,
+   never `nominal`; PERF-005 pins this malformed-numeric behavior. The CLIs themselves additionally
+   reject any baseline record whose schemaVersion is not the pinned v1 (verified in the inspected
+   implementation), so a corrupt baseline can never read as nominal; PERF-005's pin here is the v1
+   schema-version contract constant those CLIs compare against, not the CLI refusal code path.
+5. **The gate is opt-in and fires only on a returned regression verdict.** C2/C3 stay advisory (exit 0,
+   ADR-0027). `--fail-on-regression` exits 1 exactly when a comparison returned a `regression` verdict
+   AND the operator passed the flag; no-baseline, nominal, skipped and dataset-differs outcomes never
+   trip it. The gate is implemented INLINE in the two opt-in CLIs — `if (regression && failOnRegression)
+   return 1; return 0;` in `scripts/perf-real-data.ts` and `scripts/perf-dashboard.ts` (C1 has no opt-in
+   flag); it is not a shared engine function. PERF-005 pins the gate by DOCUMENTED COMPOSITION: its
+   test-local `gateExit` helper mirrors that inline code and asserts the same `regression &&
+   failOnRegression` contract on the engine's own verdict/flag data, but it does not call the CLIs'
+   inline decision code (importing the CLIs would launch their wall-clock measurement).
+6. **No CLI, engine, schema, ratio-limit or store changes.** `scripts/perf-measure.ts`,
+   `scripts/perf-real-data.ts` and `scripts/perf-dashboard.ts` stay byte-identical; PERF-001..004 are
+   unchanged; the evidence schema stays v1; verdicts stay advisory; `perf:measure`, `perf:real-data` and
+   `perf:dashboard` stay on-demand and outside `npm run ci`.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Extract the exit decision into a shared pure module that the CLIs also call | Behavior-preserving, but it edits three pinned, operator-verified CLIs during a verification-pending window and re-risks their byte-identical guarantee; the decision contract can be pinned entirely from the already-pure engine outputs, so the refactor buys nothing. |
+| Add a wall-clock or CLI-launching test for the `--fail-on-regression` exit | Violates the deterministic-suite rule: booting the CLIs, browser or dashboard mid-run adds cross-run flake; the exit decision is a deterministic function of the engine's verdicts, so it is pinned in memory. |
+| Introduce a new ratio limit or change the advisory default | Both ratio limits and the advisory default are deliberately pinned contracts (ADR-0035/0036/0037); hardening changes nothing about them. |
+| Relax the strict boundary so "at the limit" regresses | Would change C1/C2/C3 verdict semantics and rewrite how existing evidence is interpreted; the strict-`>` boundary is the recorded behaviour and stays. |
+
+### Consequences
+
+- PERF-005 is an automated regression test: any refactor that relaxes the strict boundary, manufactures
+  a regression from a refusal/no-baseline/malformed input, or weakens the engine's malformed-numeric
+  fail-closed construction fails `npm run verify` (catalog/spec binding) and `npm run qa:all`. The CLIs'
+  own refusal of a non-v1 baseline schema is not exercised by PERF-005 (doing so would launch the CLI or
+  read its evidence files); it is verified directly in the inspected scripts, and the pin PERF-005
+  provides is the v1 schema-version contract constant itself.
+- The decision layer is now pinned end to end deterministically: engines (PERF-001..004) plus the
+  decision/gating semantics (PERF-005), over the unchanged thin CLIs.
+- The catalog grows to 55 entries / 46 automated / 9 not automated / 46 spec files; the capability
+  matrix keeps the harness dimension as IMPLEMENTED (F ✅) and the real-target timing dimension DEFERRED
+  (T ⚪, ADR-0021).
+- Not productionSafe by design: it describes the QA Lab's measurement decision layer, not the product.
