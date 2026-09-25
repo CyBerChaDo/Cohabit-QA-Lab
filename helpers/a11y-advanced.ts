@@ -2,7 +2,7 @@
  * Advanced accessibility-semantics detection (Phase 12).
  *
  * A11Y-001 (helpers/a11y-detect.ts) proved a dependency-free baseline sharp in both directions for
- * three kinds. This module keeps that byte-identical and expands the baseline with eight
+ * three kinds. This module keeps that byte-identical and expands the baseline with eleven
  * deterministic kinds that Playwright and the DOM can express without any dependency:
  *
  *   widget-without-accessible-name          — interactive widgets and links with no accessible name
@@ -13,6 +13,9 @@
  *   focus-trap-detected                     — programmatic focus is redirected away from an element
  *   declared-status-without-live-region     — a status-targeted element with no role/aria-live region
  *   text-contrast-below-threshold           — computed WCAG contrast ratio below the size-weighted bar
+ *   duplicate-id                            — more than one element sharing the same id attribute
+ *   aria-hidden-contains-focusable          — [aria-hidden="true"] with a focusable descendant
+ *   expanded-state-inconsistent             — aria-expanded disagrees with the aria-controls target
  *
  * The same honesty rule as the baseline applies: the collector reports FINDINGS, not verdicts, and
  * it is exercised in both directions — the healthy placeholder must yield zero findings and the
@@ -37,7 +40,10 @@ export type A11yAdvancedKind =
   | 'heading-structure-violation'
   | 'focus-trap-detected'
   | 'declared-status-without-live-region'
-  | 'text-contrast-below-threshold';
+  | 'text-contrast-below-threshold'
+  | 'duplicate-id'
+  | 'aria-hidden-contains-focusable'
+  | 'expanded-state-inconsistent';
 
 export interface A11yAdvancedFinding {
   kind: A11yAdvancedKind;
@@ -47,15 +53,18 @@ export interface A11yAdvancedFinding {
 
 /** The complete set of checks this collector performs, so tests can iterate rather than list kinds. */
 export const A11Y_ADVANCED_CHECKED_KINDS: readonly A11yAdvancedKind[] = [
-  'widget-without-accessible-name',
-  'label-without-control',
-  'document-language-missing',
-  'landmark-empty',
-  'heading-structure-violation',
-  'focus-trap-detected',
-  'declared-status-without-live-region',
-  'text-contrast-below-threshold',
-];
+   'widget-without-accessible-name',
+   'label-without-control',
+   'document-language-missing',
+   'landmark-empty',
+   'heading-structure-violation',
+   'focus-trap-detected',
+   'declared-status-without-live-region',
+   'text-contrast-below-threshold',
+   'duplicate-id',
+   'aria-hidden-contains-focusable',
+   'expanded-state-inconsistent',
+ ];
 
 /** WCAG 1.4.3 normal-text contrast target. */
 export const CONTRAST_NORMAL_THRESHOLD = 4.5;
@@ -187,26 +196,27 @@ export interface FocusDescriptor {
  * keyboard walk (tabThroughOrder) is asserted against, profile-agnostically.
  */
 export function getTabbableDescriptors(page: Page): Promise<FocusDescriptor[]> {
-  return page.evaluate<FocusDescriptor[]>(() => {
-    const isFocusable = (el: Element): boolean => {
-      if (el.hasAttribute('disabled')) return false;
-      if ((el as HTMLElement).tabIndex < 0) return false;
-      const style = getComputedStyle(el as HTMLElement);
-      if (style.display === 'none' || style.visibility === 'hidden') return false;
-      const rect = (el as HTMLElement).getBoundingClientRect();
-      return rect.width > 0 || rect.height > 0;
-    };
-    const selector =
-      'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
-    const keyFor = (el: Element): string => {
-      const id = (el as HTMLElement).id;
-      if (id !== '') return `#${id}`;
-      return `${el.tagName.toLowerCase()}:[${(el.textContent ?? '').trim().slice(0, 24)}]`;
-    };
-    return Array.from(document.querySelectorAll(selector))
-      .filter(isFocusable)
-      .map((el) => ({ key: keyFor(el), tag: el.tagName.toLowerCase() }));
-  });
+  return page.evaluate<FocusDescriptor[], string>(
+    (tabbableSelector: string) => {
+      const isFocusable = (el: Element): boolean => {
+        if (el.hasAttribute('disabled')) return false;
+        if ((el as HTMLElement).tabIndex < 0) return false;
+        const style = getComputedStyle(el as HTMLElement);
+        if (style.display === 'none' || style.visibility === 'hidden') return false;
+        const rect = (el as HTMLElement).getBoundingClientRect();
+        return rect.width > 0 || rect.height > 0;
+      };
+      const keyFor = (el: Element): string => {
+        const id = (el as HTMLElement).id;
+        if (id !== '') return `#${id}`;
+        return `${el.tagName.toLowerCase()}:[${(el.textContent ?? '').trim().slice(0, 24)}]`;
+      };
+      return Array.from(document.querySelectorAll(tabbableSelector))
+        .filter(isFocusable)
+        .map((el) => ({ key: keyFor(el), tag: el.tagName.toLowerCase() }));
+    },
+    TABBABLE_SELECTOR,
+  );
 }
 
 /**
@@ -364,6 +374,9 @@ export function touchTargetVerdicts(targets: readonly InteractiveTarget[], isMob
   }));
 }
 
+const TABBABLE_SELECTOR =
+  'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
 /** Resolves the viewport profile whose declared size matches the running project's viewport. */
 export function profileForViewport(viewport: { width: number; height: number } | null): ViewportProfile | null {
   if (viewport === null) return null;
@@ -373,16 +386,85 @@ export function profileForViewport(viewport: { width: number; height: number } |
   );
 }
 
-interface CollectedA11yAdvanced {
-  widgetsWithoutNames: string[];
-  labelsWithoutControl: string[];
-  documentLanguage: string | null;
-  emptyLandmarks: string[];
-  headingViolations: string[];
-  focusTrapContexts: string[];
-  statusWithoutLive: string[];
-  contrastSamples: TextContrastSample[];
+/** Detects duplicate `id` attributes across elements. */
+export function findDuplicateIds(page: Page): Promise<string[]> {
+  return page.evaluate<string[]>(() => {
+    const counts = new Map<string, number>();
+    for (const el of document.querySelectorAll('[id]')) {
+      const id = (el as HTMLElement).id;
+      if (id === '') continue;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).filter(([, count]) => count > 1).map(([id]) => id);
+  });
 }
+
+/** Detects `[aria-hidden="true"]` elements that contain focusable descendants. */
+export function findAriaHiddenWithFocusable(page: Page): Promise<string[]> {
+  return page.evaluate<string[], string>((tabbableSelector: string) => {
+    const isFocusable = (el: Element): boolean => {
+      if (el.hasAttribute('disabled')) return false;
+      if ((el as HTMLElement).tabIndex < 0) return false;
+      const style = getComputedStyle(el as HTMLElement);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      const rect = (el as HTMLElement).getBoundingClientRect();
+      return rect.width > 0 || rect.height > 0;
+    };
+    const results: string[] = [];
+    for (const el of Array.from(document.querySelectorAll('[aria-hidden="true"]'))) {
+      const focusable = Array.from(el.querySelectorAll(tabbableSelector)).filter(isFocusable);
+      if (focusable.length > 0) {
+        results.push(`#${(el as HTMLElement).id || el.tagName.toLowerCase()}`);
+      }
+    }
+    return results;
+  }, TABBABLE_SELECTOR);
+}
+
+/**
+ * Checks `aria-expanded` + `aria-controls` contract consistency.
+ * Fail-closed when `aria-controls` is missing, malformed, or the target cannot be resolved.
+ * Only `aria-expanded` is validated here; `aria-selected` and `aria-checked` are not handled.
+ */
+export function checkExpandedStateConsistency(page: Page): Promise<string[]> {
+  return page.evaluate<string[]>(() => {
+    const results: string[] = [];
+    for (const el of Array.from(document.querySelectorAll('[aria-expanded]'))) {
+      const ariaExpanded = el.getAttribute('aria-expanded');
+      const controlsId = el.getAttribute('aria-controls');
+      if (controlsId === null || controlsId === '') {
+        results.push(`#${(el as HTMLElement).id || el.tagName.toLowerCase()}`);
+        continue;
+      }
+      const target = document.getElementById(controlsId);
+      if (target === null) {
+        results.push(`#${(el as HTMLElement).id || el.tagName.toLowerCase()}`);
+        continue;
+      }
+      const isVisible = (getComputedStyle(target as HTMLElement).display !== 'none');
+      if (ariaExpanded === 'true' && !isVisible) {
+        results.push(`#${(el as HTMLElement).id}`);
+      } else if (ariaExpanded === 'false' && isVisible) {
+        results.push(`#${(el as HTMLElement).id}`);
+      }
+    }
+    return results;
+  });
+}
+
+ interface CollectedA11yAdvanced {
+   widgetsWithoutNames: string[];
+   labelsWithoutControl: string[];
+   documentLanguage: string | null;
+   emptyLandmarks: string[];
+   headingViolations: string[];
+   focusTrapContexts: string[];
+   statusWithoutLive: string[];
+   contrastSamples: TextContrastSample[];
+   duplicateIds: string[];
+   ariaHiddenWithFocusable: string[];
+   expandedStateInconsistent: string[];
+ }
 
 /**
  * Runs the Phase 12 checks against the current page and returns the findings.
@@ -392,7 +474,7 @@ interface CollectedA11yAdvanced {
  * samples, so its arithmetic is testable without a page.
  */
 export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvancedFinding[]> {
-  const collected = await page.evaluate<CollectedA11yAdvanced>(() => {
+  const collected = await page.evaluate<CollectedA11yAdvanced, string>((tabbableSelector: string) => {
     const findings: CollectedA11yAdvanced = {
       widgetsWithoutNames: [],
       labelsWithoutControl: [],
@@ -402,6 +484,9 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       focusTrapContexts: [],
       statusWithoutLive: [],
       contrastSamples: [],
+      duplicateIds: [],
+      ariaHiddenWithFocusable: [],
+      expandedStateInconsistent: [],
     };
 
     const isVisible = (el: Element): boolean => {
@@ -526,10 +611,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       const rect = (el as HTMLElement).getBoundingClientRect();
       return rect.width > 0 || rect.height > 0;
     };
-
-    const tabbable = Array.from(
-      document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'),
-    ).filter(isFocusable);
+    const tabbable = Array.from(document.querySelectorAll(tabbableSelector)).filter(isFocusable);
     for (const el of tabbable) {
       (el as HTMLElement).focus();
       if (document.activeElement !== el) {
@@ -576,7 +658,22 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
     }
 
     return findings;
-  });
+  }, TABBABLE_SELECTOR);
+
+  const duplicateIds = await findDuplicateIds(page);
+  for (const id of duplicateIds) {
+    collected.duplicateIds.push(id);
+  }
+
+  const ariaHiddenWithFocusable = await findAriaHiddenWithFocusable(page);
+  for (const id of ariaHiddenWithFocusable) {
+    collected.ariaHiddenWithFocusable.push(id);
+  }
+
+  const expandedStateInconsistent = await checkExpandedStateConsistency(page);
+  for (const id of expandedStateInconsistent) {
+    collected.expandedStateInconsistent.push(id);
+  }
 
   const allFindings: A11yAdvancedFinding[] = [];
   for (const context of collected.widgetsWithoutNames) allFindings.push({ kind: 'widget-without-accessible-name', context });
@@ -587,5 +684,8 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
   for (const context of collected.focusTrapContexts) allFindings.push({ kind: 'focus-trap-detected', context });
   for (const context of collected.statusWithoutLive) allFindings.push({ kind: 'declared-status-without-live-region', context });
   allFindings.push(...computeTextContrastFindings(collected.contrastSamples));
+  for (const context of collected.duplicateIds) allFindings.push({ kind: 'duplicate-id', context });
+  for (const context of collected.ariaHiddenWithFocusable) allFindings.push({ kind: 'aria-hidden-contains-focusable', context });
+  for (const context of collected.expandedStateInconsistent) allFindings.push({ kind: 'expanded-state-inconsistent', context });
   return allFindings;
 }

@@ -19,6 +19,16 @@
     - a 1500px-wide element                            -> horizontal overflow below 1564px (RESP-003)
     - a fixed 24x24 control                            -> touch-target violation on touch profiles (RESP-003)
     - a control with outline:none / box-shadow:none    -> no visible focus indicator (A11Y-004)
+    - an [aria-hidden="true"] widget holding a focusable
+      descendant (`#hidden-with-focusable`)             -> aria-hidden-contains-focusable (A11Y-012)
+    - an [aria-hidden="true"] widget with no focusable
+      descendants (`#hidden-clean`)                     -> must stay silent (A11Y-012 positive control)
+    - [aria-expanded] buttons whose aria-controls target
+      is missing, unresolvable, or disagrees with the
+      expanded state                                     -> expanded-state-inconsistent (A11Y-013)
+    - a button+target pair whose expanded state is
+      consistent (`#consistent-expand` + `#consistent-panel`)
+                                                         -> must stay silent (A11Y-013 positive control)
 
   Everything else is deliberately clean (default dark text on white, all other controls named and
   visible) so the collector's findings on this page are exactly the planted ones.
@@ -94,6 +104,35 @@
         Tiny
       </button>
       <div id="wide" style="width: 1500px; height: 10px; background-color: #dddddd"></div>
+
+      <h2>ARIA hidden-vs-focusable defect (A11Y-012)</h2>
+      <div id="hidden-with-focusable" aria-hidden="true">
+        <button type="button" id="hidden-focusable-button">Hidden from AT but focusable</button>
+      </div>
+      <div id="hidden-clean" aria-hidden="true">
+        <span>Plain text only — no focusable descendant.</span>
+      </div>
+
+      <h2>ARIA expanded-state defects (A11Y-013)</h2>
+      <p>
+        The expanded buttons below are deliberately inconsistent with the element their
+        <code>aria-controls</code> resolves to; <code>#consistent-expand</code> pairs with its panel
+        and must stay silent.
+      </p>
+      <button type="button" id="expand-missing-target" aria-expanded="true" aria-controls="does-not-exist">
+        Expand (control target missing)
+      </button>
+      <button type="button" id="expand-no-controls" aria-expanded="true">
+        Expand (no aria-controls)
+      </button>
+      <div id="hidden-target" style="display: none">Target panel that is off-screen.</div>
+      <button type="button" id="expand-hidden-target" aria-expanded="true" aria-controls="hidden-target">
+        Expand (target hidden)
+      </button>
+      <div id="expandable-panel">Visible target panel.</div>
+      <button type="button" id="expand-consistent" aria-expanded="true" aria-controls="expandable-panel">
+        Expand and collapse
+      </button>
     </main>
 
     <footer id="empty-footer"></footer>

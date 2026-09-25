@@ -1,0 +1,60 @@
+<!doctype html>
+<!--
+  QA Lab Phase 12 A11Y-011 duplicate-id furniture.
+
+  HARNESS FURNITURE — not Cohabit, and never a Cohabit screen. Unlike the healthy placeholder,
+  this page DELIBERATELY plants duplicate `id` attributes so the duplicate-id detector
+  (findDuplicateIds in helpers/a11y-advanced.ts) can prove it is sharp in both directions:
+
+    - two elements with id="shared-id"            -> duplicate-id (both reported once)
+    - two elements with id="shared-name"          -> duplicate-id (both reported once)
+
+  Everything else is deliberately clean (declared lang, a single h1, no empty landmarks, all
+  controls named) so the findings on this page are exactly the planted duplicate ids: two findings,
+  one context per duplicated id.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QA Lab duplicate-id furniture</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        line-height: 1.5;
+      }
+      main {
+        max-width: 50rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Duplicate-id accessibility furniture</h1>
+
+    <main>
+      <p>
+        A page of repository-owned harness furniture that plants duplicated <code>id</code>
+        attributes so the duplicate-id detector can prove it finds the real collision while the
+        healthy placeholder proves it stays quiet on clean markup.
+      </p>
+
+      <h2>Planted duplicate ids</h2>
+      <p>Every element below wears the same id as a sibling on a different element.</p>
+      <div id="shared-id">First element with id shared-id.</div>
+      <div id="shared-id">Second element id shared-id (planted collision).</div>
+      <div id="shared-name">First element with id shared-name.</div>
+      <div id="shared-name">Second element id shared-name (planted collision).</div>
+
+      <h2>Clean controls (must stay silent)</h2>
+      <p>
+        These elements keep unique ids so none of the name, label, status or heading detectors has
+        anything to find on this page either.
+      </p>
+      <label for="typed">Typed text</label>
+      <input id="typed" name="typed" type="text" />
+      <button type="button" id="clean-button">Named button</button>
+    </main>
+  </body>
+</html>

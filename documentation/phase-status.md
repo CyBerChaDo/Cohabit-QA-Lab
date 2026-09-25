@@ -1447,3 +1447,74 @@ axe-core or any full-WCAG scanner over real product screens (the A11Y-010 gate s
 screen-reader automation or emulation, any assertion that browser-default control sizes meet the 44px
 floor (they do not; only the planted boundary is real), any change to existing artifacts, and the
 verification above was operator-executed and green.
+
+---
+
+## Phase 12 — Advanced accessibility (dependency-free) · BUILD 2
+
+**Goal:** expand the verified Phase 12 Build 1 collector with three more deterministic kinds —
+duplicates of the same `id` attribute (which break anchor, `label[for]`, `aria-labelledby` and
+`aria-controls` resolution), `[aria-hidden="true"]` containers that still hold keyboard-focusable
+content, and `aria-expanded` promises that disagree with the element named by `aria-controls`. The
+three kinds follow the same honesty rule as every prior Phase 12 check: healthy placeholder stays
+silent, the deliberate defective furniture surfaces every planted defect, and the checks are
+deterministic and dependency-free against repository-owned pages only.
+
+### Decision record
+
+- **ADR-0039 (Build 2 amendment)** — the three new kinds keep the collector dependency-free and
+  two-directionally sharp. The collector was restructured so the three new detectors
+  (`findDuplicateIds`, `findAriaHiddenWithFocusable`, `checkExpandedStateConsistency`) run in their
+  own `page.evaluate` scope after the original single-scope DOM gathering returns, without moving any
+  Build 1 logic and without introducing nested evaluate or top-level await in a browser callback.
+  `aria-expanded` is the only expansion-state attribute validated (the fail-closed rule approved for
+  Build 2); `aria-selected` and `aria-checked` are explicitly out of scope. No new dependency, no
+  Cohabit, no wall clock, no network.
+
+### Baseline
+
+| Fact | Value |
+|---|---|
+| Prior build | Phase 12 BUILD 1 (verified; commit `0613efc`, `qa:all` 240/240) |
+| Tree | new fixture `test-data/pages/a11y-duplicate-ids.html`, A11Y-011/012/013 specs, defective-furniture additions, catalog entries, ADR-0039 amendment, docs reconciliation |
+| Coverage after | catalog **68 entries / 57 automated / 11 not automated (2 manual, 9 blocked) / 57 spec files** |
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Three new kinds in the advanced collector (duplicate-id, aria-hidden-contains-focusable, expanded-state-inconsistent) | `helpers/a11y-advanced.ts` |
+| Dedicated duplicate-id furniture (two planted duplicated ids, otherwise clean) | `test-data/pages/a11y-duplicate-ids.html` |
+| A11Y-012 + A11Y-013 plants in the defective furniture (aria-hidden widget with a focusable control and one without; missing/unresolvable/conflicting aria-controls plus a consistent pair) | `test-data/pages/a11y-advanced-defective.html` |
+| A11Y-011..A11Y-013 specs | `tests/smoke/A11Y-011.spec.ts` … `tests/smoke/A11Y-013.spec.ts` |
+| Catalog entries (A11Y-011..013 automated) | `test-cases/catalog/a11y.ts` |
+| ADR-0039 Build 2 amendment recorded | `documentation/decisions.md` |
+| Documentation reconciled (matrix, README, this section) | `documentation/qa-lab-capability-matrix.md`, `README.md`, `documentation/phase-status.md` |
+
+### Verification record · typecheck & verify PASS; suite runs operator-pending
+
+- `npm run typecheck` — **PASS** (collected by the operator after the Build 2 helper restructure)
+- `npm run verify` — **PASS** (catalog binding for A11Y-011..013 satisfied; counts 68/57/11/57)
+- `npm run qa:smoke -- --grep "@A11Y-011|@A11Y-012|@A11Y-013"` — **to be executed**
+- `npm run qa:all` — **to be executed**
+- `npm run audit:deps` — no dependencies changed by this build; expected unchanged
+- `git diff --check` — **to be executed**
+
+### Rules this phase respects
+
+- No new dependencies; `helpers/a11y-detect.ts`, `A11Y-001.spec.ts`, the placeholder page and its
+  RESP-002 screenshot baselines stay byte-identical and untouched.
+- The Build 1 collector behaviour stays byte-for-byte intact: the restructure only adds the three new
+  detectors after the original gathering scope returns, with `allFindings` assembled from the combined
+  output.
+- Deterministic only: no wall clock, no Cohabit, no network, no subprocess; every new assertion
+  measures the live DOM of repository-owned furniture.
+- Non-automated coverage is unchanged and still recorded honestly (A11Y-009 manual, A11Y-010 blocked).
+- Nothing is added to `npm run ci`; no commit, push, or git history rewrite.
+
+### Deliberately not done (Build 2)
+
+A11Y-014 (dialog/modal semantics) and form-error association are deliberately deferred; no
+`aria-selected`/`aria-checked` logic is added; no real-product scanner, no Cohabit integration, no new
+dependencies, no independent change to any existing artifact beyond the three new kinds, their
+furniture/specs/catalog entries, and the docs reconciled for them.

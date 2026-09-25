@@ -1922,3 +1922,15 @@ pretend deferred coverage is present.
 ### Verification · BUILD 1 (2026-09-25)
 
 All gates PASS: `npm run typecheck`; `npm run verify` (65/54/11/54); `npm run qa:smoke -- --grep "@A11Y|@RESP-003"` (9/9); `npm run qa:all` (240/240, 239 coverage + 1 setup, 0 failed/0 timed out/0 skipped/0 policy violations); `npm run audit:deps` (0 vulnerabilities, no dependencies changed); `git diff --check`. The black-background contrast correction (`resolveBackground` preserving opaque `rgb(0, 0, 0)`) was verified via the A11Y-008 targeted test.
+
+### Amendment · BUILD 2 (2026-09-25)
+
+Phase 12 Build 2 adds three more deterministic, dependency-free kinds to the existing collector rather than a new dependency or a real-product scan:
+
+- **A11Y-011 duplicate-id** — more than one element sharing the same `id` breaks anchor and `label[for]`/`aria-labelledby`/`aria-controls` resolution. The collector reports one finding per duplicated id, and a new dedicated furniture page (`test-data/pages/a11y-duplicate-ids.html`) plants two duplicated ids while the healthy placeholder stays silent.
+- **A11Y-012 aria-hidden-contains-focusable** — keyboard-focusable content inside `[aria-hidden="true"]` is reachable by keyboard users who cannot perceive it. The defective furniture gains an `aria-hidden` widget hiding a real button, plus an `aria-hidden` widget with no focusable descendant as the positive control.
+- **A11Y-013 expanded-state-inconsistent** — `aria-expanded` is a promise about the element named by `aria-controls`; the check fails closed on a missing/unresolvable target and reports any visibility disagreement. Only `aria-expanded` is validated; `aria-selected`/`aria-checked` stay explicitly out of scope.
+
+**Implementation note (collector restructure):** the three new detectors (`findDuplicateIds`, `findAriaHiddenWithFocusable`, `checkExpandedStateConsistency`) run in their own `page.evaluate` scope after the original Build 1 gathering scope returns, pushing into the collected result without nested evaluate or top-level await inside a browser callback. No Build 1 kind, its gathering logic, or its finding contract changed (A11Y-001..008 and RESP-003 behaviour, and their specs, are unaffected).
+
+**Consequences (Build 2):** the catalog grows to 68 entries / 57 automated / 11 not automated (2 manual by design, 9 blocked) / 57 spec files; A11Y-011..013 are automated regression tests bound via `@A11Y-0NN` tags; the capability matrix J dimension is updated accordingly; A11Y-014, form-error association, and any real-page scanner remain deliberately deferred. Verification: `npm run typecheck` PASS and `npm run verify` PASS (68/57/11/57) after the restructure; `npm run qa:smoke -- --grep "@A11Y-011|@A11Y-012|@A11Y-013"` and `npm run qa:all` are operator-pending.
