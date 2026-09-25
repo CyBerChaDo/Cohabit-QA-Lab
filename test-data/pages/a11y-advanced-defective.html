@@ -1,0 +1,115 @@
+<!doctype html>
+<!--
+  QA Lab Phase 12 a11y-advanced defective furniture.
+
+  HARNESS FURNITURE, like the other test-data/pages — not Cohabit, and never a Cohabit screen.
+  Unlike the healthy placeholder, this page DELIBERATELY plants one defect of every Phase 12
+  accessibility kind so the advanced collector can prove it is sharp in both directions:
+
+    - <html> has NO lang attribute                     -> document-language-missing
+    - two <h1> on the page                             -> heading-structure-violation
+    - an empty <footer> landmark                       -> landmark-empty
+    - label[for="ghost"] with no #ghost control        -> label-without-control
+    - an unnamed [role="button"] span (zero-size)      -> widget-without-accessible-name
+    - an unnamed empty link                            -> widget-without-accessible-name
+    - a focus trap armed via data-trap-active          -> focus-trap-detected (#after-trap unreachable)
+    - a data-qa="status-target" element NOT live       -> declared-status-without-live-region (#plain-status)
+    - #good-status with role="status"                  -> must stay silent (positive control)
+    - a 1:1 colour pair #777777 / #777777              -> text-contrast-below-threshold (#low-contrast)
+    - a 1500px-wide element                            -> horizontal overflow below 1564px (RESP-003)
+    - a fixed 24x24 control                            -> touch-target violation on touch profiles (RESP-003)
+    - a control with outline:none / box-shadow:none    -> no visible focus indicator (A11Y-004)
+
+  Everything else is deliberately clean (default dark text on white, all other controls named and
+  visible) so the collector's findings on this page are exactly the planted ones.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QA Lab a11y-advanced defective furniture</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        line-height: 1.5;
+      }
+      main {
+        max-width: 60rem;
+      }
+      #no-focus-ring:focus {
+        outline: none;
+        box-shadow: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Defective accessibility furniture</h1>
+    <h1>Second top-level heading (planted defect)</h1>
+
+    <main>
+      <p>
+        A page of repository-owned harness furniture that plants one defect per Phase 12
+        accessibility kind, so the collector can prove it detects every kind it claims.
+      </p>
+
+      <h2>Named controls (must stay silent)</h2>
+      <label for="echo-furniture">Echo this text</label>
+      <input id="echo-furniture" name="echo" type="text" />
+      <button type="button" id="named-button">Named button</button>
+      <a id="named-link" href="#named-target">named link</a>
+
+      <h2>Name and label defects</h2>
+      <label for="ghost">Label for a control that does not exist</label>
+      <span id="ghost-button" role="button" tabindex="0"></span>
+      <p>The span above is an unnamed zero-size widget; the link below is empty and therefore unnamed.</p>
+      <a id="unnamed-link" href="#nowhere"></a>
+
+      <h2>Status regions</h2>
+      <p id="plain-status" data-qa="status-target">Status text that is announced nowhere.</p>
+      <p id="good-status" role="status">Status text inside a live region.</p>
+
+      <h2>Contrast defect</h2>
+      <p id="low-contrast" style="color: #777777; background-color: #777777">Low-contrast text (1:1).</p>
+
+      <h2>Focus-visibility defect</h2>
+      <button type="button" id="no-focus-ring">Focus ring suppressed</button>
+
+      <h2>Focus trap region</h2>
+      <section id="trap" data-trap-active aria-label="Focus trap region">
+        <label for="trap-input">Trap input</label>
+        <input id="trap-input" type="text" />
+        <button type="button" id="trap-button">Trap escape</button>
+        <a id="trap-link" href="#trap-target">trap link</a>
+      </section>
+      <p>
+        While <code>#trap</code> is armed, any attempt to focus anything outside it (including
+        <code>#after-trap</code> below) is redirected back into the region by the script.
+      </p>
+      <a id="after-trap" href="#after-target">after trap link</a>
+
+      <h2>Responsive defects (RESP-003 control surface)</h2>
+      <button type="button" id="tiny-target" style="width: 24px; height: 24px; padding: 0; overflow: hidden">
+        Tiny
+      </button>
+      <div id="wide" style="width: 1500px; height: 10px; background-color: #dddddd"></div>
+    </main>
+
+    <footer id="empty-footer"></footer>
+
+    <script>
+      const trap = document.getElementById('trap');
+      const trapInput = document.getElementById('trap-input');
+      if (trap !== null && trapInput !== null && trap.hasAttribute('data-trap-active')) {
+        document.addEventListener('focusin', (event) => {
+          const target = event.target;
+          if (target instanceof Element && !trap.contains(target) && target !== trapInput) {
+            trapInput.focus();
+            trap.setAttribute('data-trap-fired', 'true');
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

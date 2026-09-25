@@ -1368,3 +1368,82 @@ Any change to the CLIs, engines, schema or ratio limits; any wall-clock or CLI-l
 inside `qa:all`; any load-testing framework or profiling tooling; any target (external server/browser)
 measurement; and any perf gate inside CI remain out of scope. Versions without the operator-run
 verification above must not be described as verified.
+
+---
+
+## Phase 12 — Advanced accessibility (dependency-free) · BUILD 1
+
+**Goal:** expand the Phase 1.5 accessibility baseline (A11Y-001, three kinds, two-directionally sharp)
+with eight more deterministic kinds the DOM and Playwright can express — unnamed widgets and links,
+labels referencing a missing control, missing document language, empty landmarks, heading-structure
+violations, real focus traps, status messages outside any live region, and computed text contrast
+below the WCAG 1.4.3 thresholds — plus the shared RESP-003 responsive floor (horizontal overflow and
+the 44px/24px touch-target boundary). Everything runs against repository-owned furniture only, is
+deterministic, and needs no new dependency. axe-core stays deferred under ADR-0002; the gate is
+recorded explicitly (A11Y-010) instead of being pretended present.
+
+### Decision record
+
+- **ADR-0039** — Phase 12 is dependency-free and two-directionally sharp: every new check measures the
+  live DOM on the healthy placeholder (zero findings) and the deliberate
+  `test-data/pages/a11y-advanced-defective.html` (every planted kind surfaced); never against Cohabit,
+  never against a wall clock, no new dependency. Contrast ratios are computed in Node from
+  DOM-gathered samples and the touch-target decision is a pure function, so both are pinned in memory
+  (`computeContrastRatio`, `touchTargetVerdicts`) independent of browser default control sizes.
+  Non-automated coverage is recorded honestly — A11Y-009 is MANUAL by design (screen-reader
+  announcement behaviour is a host+engine property, not one this repository can gate deterministically),
+  A11Y-010 is BLOCKED on the ADR-0002/ADR-0007 gates (real Cohabit base URL, selector/a11y policy,
+  architecture-earns-the-dependency) — and the Phase 1.5 baseline stays byte-identical.
+
+### Baseline
+
+| Fact | Value |
+|---|---|
+| Prior build | Phase 11 BUILD 4 implemented (commit `b5bc180`; verification operator-pending) |
+| Tree | `helpers/a11y-advanced.ts`, `test-data/pages/a11y-advanced-defective.html`, A11Y-002..008 + RESP-003 specs, catalog entries (A11Y-002..010, RESP-003), ADR-0039, docs reconciliation |
+| Coverage after | catalog **65 entries / 54 automated / 11 not automated (2 manual, 9 blocked) / 54 spec files** |
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Advanced accessibility collector (8 new kinds, all pure/DOM-measured) | `helpers/a11y-advanced.ts` |
+| Deliberately defective harness page (one planted defect per kind, focus-trap script, fixed-width and tiny controls) | `test-data/pages/a11y-advanced-defective.html` |
+| A11Y-002..A11Y-008 specs (name/label, keyboard+traps, focus indicator, language, landmarks, live region, headings+contrast math) | `tests/smoke/A11Y-002.spec.ts` … `tests/smoke/A11Y-008.spec.ts` |
+| RESP-003 spec (overflow per profile, 44px/24px touch boundary, keyboard order at every viewport) | `tests/smoke/RESP-003.spec.ts` |
+| Catalog entries (A11Y-002..008 automated, A11Y-009 manual, A11Y-010 blocked; RESP-003 automated) | `test-cases/catalog/a11y.ts`, `test-cases/catalog/resp.ts` |
+| ADR-0039 recorded | `documentation/decisions.md` |
+| Documentation reconciled (matrix, README, this section) | `documentation/qa-lab-capability-matrix.md`, `README.md`, `documentation/phase-status.md` |
+
+### Verification record · COMPLETE
+
+All Phase 12 Build 1 verification gates executed successfully:
+
+- `npm run typecheck` — **PASS**
+- `npm run verify` — **PASS** (65 catalog entries / 54 automated / 11 not automated (2 manual, 9 blocked) / 54 spec files)
+- `npm run qa:smoke -- --grep "@A11Y|@RESP-003"` — **PASS** — 9/9
+- `npm run qa:all` — **PASS** — 240/240 (239 coverage + 1 setup, 0 failed, 0 timed out, 0 skipped, 0 policy violations)
+- `npm run audit:deps` — **PASS** — 0 vulnerabilities; no dependencies changed by the correction
+- `git diff --check` — **PASS**
+- Black-background contrast correction (`resolveBackground` preserves opaque `rgb(0, 0, 0)`): **PASS** — A11Y-008 targeted test passes
+
+The correction proved that `resolveBackground` now retains opaque black as a valid opaque background so WCAG contrast math is correct, with no weakening of any existing check and no new dependencies.
+
+### Rules this phase respects
+
+- No new dependencies (axe-core remains deferred under ADR-0002); `helpers/a11y-detect.ts`,
+  `A11Y-001.spec.ts`, the placeholder page and its RESP-002 screenshot baselines stay byte-identical and
+  untouched; fixtures and configuration are unchanged.
+- Deterministic only: no wall clock, no Cohabit, no network, no subprocess, no external browser tooling;
+  every assertion measures the live DOM of repository-owned furniture.
+- The new logic is a new module (`helpers/a11y-advanced.ts`), never an edit of the verified baseline.
+- Non-automated coverage is recorded, not smuggled: A11Y-009 manual by design, A11Y-010 blocked on the
+  ADR-0002/ADR-0007 gate, each with an explicit reason.
+- Nothing is added to `npm run ci`; no commit, push, or git history rewrite.
+
+### Deliberately not done (Build 1)
+
+axe-core or any full-WCAG scanner over real product screens (the A11Y-010 gate stays shut), any
+screen-reader automation or emulation, any assertion that browser-default control sizes meet the 44px
+floor (they do not; only the planted boundary is real), any change to existing artifacts, and the
+verification above was operator-executed and green.

@@ -19,13 +19,20 @@ Phases 0–8 are complete/verified as documented in `documentation/phase-status.
 added and verified thresholded visual regression against committed reference snapshots (ADR-0033;
 visual smoke suite 7/7 after restoration, 10 committed PNGs). Phase 10 is **complete and verified**:
 the seven `planned` Cohabit entries are now `blocked` with machine-checkable gate conditions and the
-metrics alert decision is pinned by `METRICS-002` (ADR-0034; `qa:all` **189/189**). Phase 11 is **in
-progress**: Build 1 adds a synthetic performance harness over the QA Lab's own engines
-(`npm run perf:measure`, ADR-0035; `PERF-001` + `PERF-002` pin the evidence schema and the math;
-catalog 52/43/9/43). The operator-run verification gate for Build 1 (typecheck → verify →
-`perf:measure` → `qa:all` → audit → `git diff --check`) was pending at authoring time — see
-`documentation/phase-status.md`. See
-`documentation/phase-status.md` for the per-phase evidence.
+metrics alert decision is pinned by `METRICS-002` (ADR-0034; `qa:all` **189/189**). Phase 11 is
+**COMPLETE across Builds 1–4**: synthetic, real-data and dashboard-route performance harnesses over
+the QA Lab's own engines plus the hardened regression decision/gating layer
+(`npm run perf:measure`, `perf:real-data`, `perf:dashboard`, ADR-0035..0038; `PERF-001`..`PERF-005`;
+catalog 55/46/9/46). Phase 12 is **COMPLETE (Build 1, verified)**: a dependency-free advanced accessibility
+collector expands the A11Y baseline from three to eleven deterministic kinds (unnamed widgets/labels,
+document language, empty landmarks, heading structure, real focus traps, live regions, computed WCAG
+contrast) plus the shared responsive floor (overflow, 44px/24px touch targets), all proven sharp in
+both directions on repository-owned furniture (ADR-0039, `A11Y-002`..`A11Y-008`, `RESP-003`; catalog
+65/54/11/54). Verification PASSED: `npm run typecheck` PASS, `npm run verify` PASS (65/54/11/54),
+`npm run qa:smoke -- --grep "@A11Y|@RESP-003"` PASS (9/9), `npm run qa:all` PASS (240/240,
+239 coverage + 1 setup, 0 failed/0 timed out/0 skipped/0 policy violations), black-background
+contrast correction PASS, `npm run audit:deps` PASS (0 vulnerabilities, no deps changed),
+`git diff --check` PASS — see `documentation/phase-status.md`.
 
 | Phase | State |
 |---|---|
@@ -42,7 +49,8 @@ catalog 52/43/9/43). The operator-run verification gate for Build 1 (typecheck �
 | 8 — Failure recurrence intelligence & completion close-out | **COMPLETE.** Build 8.1: deterministic cross-run recurrence (NEW / RECURRING / RECOVERED) derived from the immutable failure-cluster records, via `npm run failures:recurrence` and an EN/FR dashboard subsection — `AF-002`, ADR-0032; additive, on-demand, not part of `npm run ci`. Phase 8.2: final completion gate + documentation close-out on baseline `135b8fe`, capability-matrix endpoint reached — see `documentation/phase-status.md` |
 | 9 — Visual regression testing | **COMPLETE / VERIFIED.** Thresholded pixel-diff against committed, operator-reviewed reference snapshots under `tests/**/*-snapshots/` (ADR-0033); VISUAL-002 + RESP-002; 10 committed reference PNGs; an intentional padding change produced visual failures with diff artifacts and restoration returned the visual smoke suite to 7/7 pass; `npm run visual:update` — see `documentation/phase-status.md` |
 | 10 — Automated coverage expansion | **COMPLETE / VERIFIED.** `METRICS-002` pins the alert-evaluation engine (`reporting/metrics-alerts.ts`, ADR-0034); the seven `planned` Cohabit entries became `blocked` with machine-checkable gate conditions (§11 of `documentation/cohabit-integration-prerequisites.md`); catalog 50/41/9/41; `qa:all` 189 passed; `metrics:alerts` no alerts fired — see `documentation/phase-status.md` |
-| 11 — Performance testing | **IN PROGRESS (Build 1).** Synthetic, on-demand performance measurement of the QA Lab's own engines (`npm run perf:measure`): pure evidence engine + ratio-based verdicts pinned by `PERF-001`/`PERF-002`, ADR-0035, `artifacts/perf/` evidence; catalog 52/43/9/43; operator-run gate (incl. `qa:all`) pending at authoring time — see `documentation/phase-status.md` |
+| 11 — Performance testing | **COMPLETE (Builds 1–4).** Synthetic, real-data and dashboard-route performance measurement of the QA Lab's own engines plus the hardened regression decision/gating layer (`npm run perf:measure` / `perf:real-data` / `perf:dashboard`): pure evidence engines + ratio verdicts pinned by `PERF-001`..`PERF-005`, ADR-0035..0038, `artifacts/perf/` evidence; catalog 55/46/9/46; operator-run gate pending at authoring time — see `documentation/phase-status.md` |
+| 12 — Advanced accessibility (dependency-free) | **COMPLETE (Build 1, verified).** Deterministic accessibility semantics over repository-owned furniture: advanced collector (`helpers/a11y-advanced.ts`) adds eight kinds to the A11Y baseline plus the shared RESP-003 responsive floor (overflow, 44px/24px touch targets), proven sharp in both directions; A11Y-002..008 + RESP-003, ADR-0039, catalog 65/54/11/54 (2 manual by design, 9 blocked); verification PASSED: typecheck PASS, verify PASS (65/54/11/54), `qa:smoke --grep "@A11Y|@RESP-003"` PASS (9/9), `qa:all` PASS (240/240, 239+1, 0 failed/0 timed out/0 skipped/0 policy violations), black-background contrast correction PASS, `audit:deps` PASS (0 vulnerabilities, no deps changed), `git diff --check` PASS; axe-core stays deferred (ADR-0002) — see `documentation/phase-status.md` |
 
 Nothing here has ever contacted Cohabit. See `documentation/phase-status.md` for the per-phase
 evidence, and `documentation/environment-findings.md` for the measured environment verdict.

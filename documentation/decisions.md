@@ -1853,3 +1853,72 @@ deterministically in memory, with no engine and no CLI touched.
   matrix keeps the harness dimension as IMPLEMENTED (F ✅) and the real-target timing dimension DEFERRED
   (T ⚪, ADR-0021).
 - Not productionSafe by design: it describes the QA Lab's measurement decision layer, not the product.
+
+---
+
+## ADR-0039 — Phase 12 advanced accessibility is dependency-free, two-directionally sharp, and keeps axe-core deferred (capability A11Y, Phase 12 Build 1)
+
+- **Status:** Accepted
+- **Date:** 2026-09-25
+- **Supersedes:** nothing; extends ADR-0002's deferral decision into a concrete Phase 12 scope
+- **Enforced by:** `helpers/a11y-advanced.ts`, `tests/smoke/A11Y-002.spec.ts` through `A11Y-008.spec.ts`,
+  `tests/smoke/RESP-003.spec.ts`, `test-cases/catalog/a11y.ts` (A11Y-002..A11Y-010),
+  `test-cases/catalog/resp.ts` (RESP-003)
+
+### Context
+
+A11Y-001 proved one dependency-free accessibility detector (three kinds) sharp in both directions.
+Phase 12 expands the deterministic baseline with eight more kinds the DOM and Playwright can express:
+unnamed widgets/labels, missing document language, empty landmarks, heading-structure violations, real
+focus traps, status messages outside any live region, computed text contrast below the WCAG 1.4.3
+thresholds, plus the RESP-003 responsive floor (overflow and the 44px/24px touch-target boundary) that
+shares the same helper. A real full-WCAG scanner (axe-core) still languishes behind ADR-0002's gate; the
+decision is, once again, what coverage exists TODAY and how to record the gate honestly rather than
+pretend deferred coverage is present.
+
+### Decision
+
+1. **Everything is repository-owned furniture and a deterministic assertion.** Every new check runs
+   against the healthy `placeholder.html` (zero findings) and the deliberate
+   `test-data/pages/a11y-advanced-defective.html` (every planted kind surfaced) — never against Cohabit,
+   never against the network, never against a wall clock, and with no new dependency. axe-core stays
+   deferred under ADR-0002; the Phase 1.5 baseline and its spec stay byte-identical.
+2. **The contrast and touch-target arithmetic is pure and pinned in memory.** WCAG ratios are computed
+   in Node from DOM-gathered samples, and RESP-003's 44px/24px decision is a pure function
+   (`touchTargetVerdicts`) — both pinned without needing a page, so the math is provable independently of
+   Chromium's default control sizes.
+3. **Raw DOM measurement, never a static snapshot of it.** Lang, landmarks, names, headings, focus
+   behaviour, live regions, rendered overflow and hit-target boxes are all measured from the live page;
+   the monotonic two-directional honesty rule applies everywhere.
+4. **The gate, not pretended coverage, is recorded.** Non-automated coverage is added explicitly:
+   A11Y-009 is MANUAL by design (screen-reader announcement behaviour is a property of the host assistive
+   technology plus the engine, not of this repository, so it cannot be a deterministic gate), and A11Y-010
+   is BLOCKED on the ADR-0002/ADR-0007 gates (a real Cohabit base URL, a selector/a11y policy, and the
+   architecture-earns-the-dependency condition). No axe-core spec is written now.
+5. **No existing artifact changes.** `helpers/a11y-detect.ts`, `A11Y-001.spec.ts`, the placeholder and its
+   RESP-002 screenshot baselines stay untouched; the new logic lives in the new `helpers/a11y-advanced.ts`
+   module and the new specs.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Plumb axe-core and scan the product screens now | Violates ADR-0002/ADR-0007 as they stand: no real base URL, no selector/a11y policy, and the architecture has not earned the dependency. Recorded explicitly as A11Y-010 so the gate cannot be forgotten. |
+| Assert the healthy placeholder meets every responsive touch floor at 44px | Chromium's default small controls are smaller than 44px, so a clean-page assertion would be false or would encode browser-default sizes; only the determinate 44/24 boundary on a planted control is genuine. |
+| Make A11Y-009 automated with a headless screen-reader shim | A shim would assert the repository's model of a screen reader, not announcement behaviour; the manual checklist is the honest recording of the human gate. |
+| Fold the new kinds into `helpers/a11y-detect.ts` | Edits a verified, byte-identical Phase 1.5 module during this build, re-risking A11Y-001's two-directional pin for no benefit. |
+
+### Consequences
+
+- A11Y-002..A11Y-008 and RESP-003 are automated regression tests: any refactor that weakens a detector's
+  one-direction sharpness, the pinned math, the live-region or landmark rules, or the responsive floor
+  fails `npm run verify` (catalog/spec binding) and `npm run qa:all`.
+- The catalog grows to 65 entries / 54 automated / 11 not automated (2 manual by design, 9 blocked) / 54
+  spec files; the capability matrix marks the accessibility harness dimension as IMPLEMENTED (F ✅) and the
+  real-page scanner dimension as DEFERRED (T ⚪, ADR-0002/ADR-0007).
+- Not productionSafe by design: Phase 12 describes the QA Lab's accessibility measurement harness, not
+  the product.
+
+### Verification · BUILD 1 (2026-09-25)
+
+All gates PASS: `npm run typecheck`; `npm run verify` (65/54/11/54); `npm run qa:smoke -- --grep "@A11Y|@RESP-003"` (9/9); `npm run qa:all` (240/240, 239 coverage + 1 setup, 0 failed/0 timed out/0 skipped/0 policy violations); `npm run audit:deps` (0 vulnerabilities, no dependencies changed); `git diff --check`. The black-background contrast correction (`resolveBackground` preserving opaque `rgb(0, 0, 0)`) was verified via the A11Y-008 targeted test.
