@@ -1700,3 +1700,79 @@ without any claim about an external target.
 - The capability matrix marks the real-data harness dimension as IMPLEMENTED (F ✅ stays) alongside
   the synthetic harness; the target-measurement dimension stays DEFERRED (T ⚪, ADR-0021).
 - Not productionSafe by design: it describes the QA Lab's measurement harness, not the product.
+
+---
+
+## ADR-0037 — Dashboard-route latency timing of the QA Lab's own read-only dashboard (capability PERF, Phase 11 Build 3, C3)
+
+- **Status:** Accepted
+- **Date:** 2026-09-24
+- **Supersedes:** nothing; complements ADR-0035 (synthetic harness) and ADR-0036 (real-data harness)
+- **Enforced by:** `reporting/perf-dashboard.ts` (pure contract), `scripts/perf-dashboard.ts` (thin
+  CLI), `tests/smoke/PERF-004.spec.ts`, `test-cases/catalog/performance.ts` (PERF-004).
+
+### Context
+
+ADR-0035 and ADR-0036 timed the QA Lab's own analytics engines, both in-process. The one
+operator-visible surface that had no timing evidence is the dashboard itself: when an operator opens
+the Lab's read-only page, the cost they experience is document + static assets + client bootstrap +
+the `/api/state` round-trip + the synchronous aggregate render. That readiness cost is standalone,
+local and read-only — the dashboard only reads artifacts — so it can be measured without any external
+target, following ADR-0024's local-and-on-demand pattern. A wall-clock dashboard assertion cannot
+live inside `qa:all` itself: it would require the suite to boot the dashboard server and a real
+browser mid-run, adding cross-run flake to a deterministic suite.
+
+### Decision
+
+1. **The target is the dashboard's operator-visible route readiness.** `npm run perf:dashboard`
+   navigates a real Chromium page to `GET /` at `http://127.0.0.1:${DASHBOARD_PORT}` (default 4180),
+   warming up once and then taking `DASHBOARD_READS = 5` measured navigations (30s timeout each). The
+   measured window is document + `/app.js` + `/app.css` + client bootstrap + the `/api/state`
+   round-trip + the synchronous aggregate render; readiness is the client's own signature — `#loading`
+   removed, `#overview` populated, no fatal alert. There is exactly one metric, `dashboard-route`, at
+   the single size `[1]`. This is NOT analytics-engine timing (C1/C2 own that), NOT aggregate HTTP
+   timing alone, and never a claim about an external application.
+2. **A running repo dashboard is a required input, and a foreign listener is refused.** Before any
+   navigation the CLI probes `GET /api/state` and requires 200 + a JSON object carrying a string
+   `generatedAt` — the repo dashboard's own shape. Unreachable, non-200, malformed, or
+   foreign-shaped responses fail loudly (non-zero) instead of being timed.
+3. **Dataset identity and refusal semantics are reused verbatim from C2.** The environment records
+   the same deterministic dataset fingerprint, a `--baseline=<path>` comparison runs at the common
+   size only when fingerprints match, and otherwise prints exactly `dataset differs — skipped` and
+   never manufactures a verdict.
+4. **Verdicts are advisory by default (ADR-0027), reusing the real-data ratio limit.** The command
+   exits 0 and prints per-read median/p95/max with a documented browser/system-variance caveat;
+   `--fail-on-regression` is opt-in (exit 1 on a returned regression verdict). The regression boundary
+   is the same `REAL_DATA_RATIO_LIMIT = 2` as C2, so every Phase 11 timing verdict shares one limit.
+5. **The quality-intelligence panel is deliberately excluded.** The client starts the secondary
+   `/api/quality-intelligence` fetch during bootstrap but renders it on a later promise, AFTER the
+   readiness point; counting it would make the measurement depend on enrichment scheduling. The
+   descriptor and the CLI output state this explicitly.
+6. **Evidence and safety follow the C1/C2 pattern.** Evidence is written only to the gitignored
+   `artifacts/perf/evidence-dashboard-<stamp>.json` (schema v1, tool `perf-measure`, no new evidence
+   fields); the CLI never references the history write boundary, never writes a history, metrics or
+   failures store, never runs the QA suite or the Playwright test runner, never contacts Cohabit, and
+   is not part of `npm run ci`. C1 and C2 are untouched.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Time `/api/state` with a plain HTTP/curl probe | Measures only the aggregate endpoint; the operator-visible cost includes static assets, bootstrap and the synchronous render, which only a real page navigation captures. |
+| Add a wall-clock dashboard timing spec to `qa:all` | Would make CI flake on real browser/server variance and inject a non-deterministic timing assertion into a reproducible suite; C3 is on-demand and operator-run like C1/C2. |
+| Include the quality-intelligence fetch in readiness | It resolves after the synchronous render by design; including it would measure enrichment scheduling, not route readiness. |
+| Boot the dashboard if not running | Starting a server mutates the operator's environment; like C2's "real data must exist", the dashboard must already be running and its absence fails loudly. |
+| Load-testing framework or profiling tooling | New external dependency and heavyweight; a Playwright navigation over the already-required chromium is sufficient (ADR-0035 rationale applies). |
+
+### Consequences
+
+- `npm run perf:dashboard` produces advisory dashboard-route timing evidence over the current local
+  real data and exits 0 by default; `--baseline`/`--fail-on-regression` give an opt-in operator gate
+  that is safe on mismatched populations (refused, never compared).
+- PERF-004 is an automated regression test: any refactor changing the metric identity, the route, the
+  descriptor's truthfulness (what is measured vs. excluded), the fail-closed shape, or the advisory
+  constants fails `npm run verify` (catalog/spec binding) and `npm run qa:all`.
+- The capability matrix marks the dashboard-route harness dimension as IMPLEMENTED (F ✅ stays)
+  alongside the synthetic and real-data harnesses; the real-target timing dimension stays DEFERRED
+  (T ⚪, ADR-0021).
+- Not productionSafe by design: it describes the QA Lab's measurement harness, not the product.

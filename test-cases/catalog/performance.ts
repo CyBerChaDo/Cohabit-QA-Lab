@@ -117,4 +117,41 @@ export const performanceCases: readonly TestCaseDefinition[] = [
     notes:
       'Phase 11 Build 2 (C2). Pins the real-data contract deterministically in memory (no wall clock, no evidence file) so qa:all stays reproducible without depending on the local artifacts population. Not productionSafe: it describes the QA Lab measurement harness, not the product.',
   },
+  {
+    id: 'PERF-004',
+    title: 'The dashboard-route perf contract is pinned: single dashboard-route metric, ready-window definition, advisory ratio limit, and one-summary evidence',
+    feature: 'PERF',
+    category: 'performance',
+    priority: 'P3',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: [
+      'The pure dashboard contract module (reporting/perf-dashboard.ts) is importable; assertions run on fabricated in-memory samples — no store, no filesystem, no wall clock, no running dashboard.',
+    ],
+    dataRequirements: [
+      'None: sample lists are fabricated literals; the spec never reads artifacts, rule files, or evidence, and never launches a browser.',
+    ],
+    steps: [
+      'Assert the measured route is pinned to / and the read count to 5, measured after one excluded warm-up.',
+      'Assert the dashboard metric set is exactly dashboard-route, with a non-empty descriptor that records what is measured (document, /app.js, /app.css, client bootstrap, /api/state round-trip, synchronous aggregate render) and what is excluded (the quality-intelligence enrichment that resolves after the readiness point, and any fatal state).',
+      'Assert buildDashboardMetricInputs yields sizes [1] with samplesMs[0] preserving every measured sample, uses the REAL_DATA_RATIO_LIMIT as its advisory ratio limit, and fails closed (PerfError) when the sample list is missing.',
+      'Assert evidence wiring end to end: buildPerfEvidence over the dashboard descriptor with in-memory samples keeps schemaVersion 1 and tool perf-measure, records the dataset fingerprint verbatim on the environment, and yields exactly one summary and one verdict at size 1 — no-baseline and unflagged.',
+      'Assert the C2 fingerprint/refusal wiring still holds for the dashboard CLI path: matching fingerprints compare and differing or unproven baselines are refused via the real-data dataset gates.',
+      'Assert the catalog export includes PERF-004 as automated and bound to this spec.',
+    ],
+    expected:
+      'The dashboard-route perf contract is pinned: the CLI measures exactly one route readiness window at a single size, its regression boundary is the same advisory 2x used for real-data timings, baseline comparisons stay dataset-fingerprint-gated (never manufactured), and evidence keeps the C1 schema with exactly one summary and verdict.',
+    tags: ['performance', 'read-only', 'dashboard', 'phase11'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/PERF-004.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Phase 11 Build 3 (C3). Pins the dashboard contract deterministically in memory (no wall clock, no browser, no evidence file) so qa:all stays reproducible without a running dashboard or the local artifacts population. Not productionSafe: it describes the QA Lab measurement harness, not the product.',
+  },
 ];

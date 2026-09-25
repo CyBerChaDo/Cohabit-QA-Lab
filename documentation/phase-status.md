@@ -1213,3 +1213,85 @@ C3 dashboard-route latency, any load-testing framework or profiling tooling, any
 (server/browser) measurement, any committed real-data baseline or evidence, and any perf gate inside
 CI all remain out of scope and are follow-up work. Versions without the operator-run verification
 above must not be described as verified.
+
+---
+
+## Phase 11 — Performance testing · BUILD 3 (C3)
+
+**Goal:** add an advisory wall-clock evidence layer measuring the QA Lab's own read-only dashboard
+route — document + static assets + client bootstrap + the `/api/state` round-trip + the synchronous
+aggregate render — timed through a real Chromium navigation against the **running** repo dashboard,
+reusing the C1 evidence engine and the C2 dataset gates verbatim. Nothing claims anything about
+Cohabit; a server/browser target stays out of scope.
+
+### Decision record
+
+- **ADR-0037** — Single `dashboard-route` metric at size `[1]` with `DASHBOARD_READS = 5` measured
+  navigations after one excluded warm-up; readiness is `#loading` removed, `#overview` populated, no
+  fatal alert, and the quality-intelligence enrichment (which resolves after the readiness point) is
+  deliberately excluded; a running repo dashboard is required and a foreign listener is refused via
+  the `/api/state` `generatedAt` shape probe; C2 dataset fingerprints gate baselines
+  (`dataset differs — skipped`, never a manufactured verdict); the advisory 2x ratio limit is reused;
+  evidence gitignored under `artifacts/perf/evidence-dashboard-*.json`; C1/C2 CLIs and schema v1
+  untouched; not part of `npm run ci`.
+
+### Baseline
+
+| Fact | Value |
+|---|---|
+| Prior build | Phase 11 BUILD 2 complete and committed (`ab22eb8`) |
+| Tree | `reporting/perf-dashboard.ts`, `scripts/perf-dashboard.ts`, PERF-004 catalog/spec, `perf:dashboard` script, ADR-0037, docs reconciliation |
+| Coverage after | catalog **54 entries / 45 automated / 9 not automated / 45 spec files** |
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Pure dashboard-route contract (route, read count, metric set, truthful descriptor, fail-closed inputs) | `reporting/perf-dashboard.ts` |
+| Thin `perf:dashboard` CLI (running-dashboard `/api/state` probe, real-data health + fingerprint, warm-up + 5 reads with 30s timeouts, evidence write, `--baseline`, opt-in gate) | `scripts/perf-dashboard.ts` |
+| PERF-004 catalog entry (dashboard-route contract pinned) | `test-cases/catalog/performance.ts` |
+| PERF-004 spec (6 tests) | `tests/smoke/PERF-004.spec.ts` |
+| `perf:dashboard` npm script | `package.json` |
+| ADR-0037 recorded | `documentation/decisions.md` |
+| Documentation reconciled (matrix, this section) | `documentation/qa-lab-capability-matrix.md`, `documentation/phase-status.md` |
+
+### Exit criteria — implementation complete; verification execution pending
+
+| Criterion | Status |
+|---|---|
+| `npm run typecheck` passes | **to be executed by the operator** (authoring shell was wedged; see Build 1 note) |
+| `npm run verify` passes; catalog counts 54/45/9/45 | **to be executed** |
+| `npm run qa:smoke -- --grep "@PERF"` green incl. PERF-004 | **to be executed** |
+| `npm run perf:measure` still nominal (C1 unchanged) | **to be executed** |
+| `npm run perf:real-data` still nominal (C2 unchanged) | **to be executed** |
+| `npm run dashboard` + `npm run perf:dashboard` exits 0, prints advisory route verdicts, writes `artifacts/perf/evidence-dashboard-*.json` | **to be executed** |
+| `npm run perf:dashboard -- --baseline=<reference>` compares at the common size; a different dataset prints `dataset differs — skipped` | **to be executed** |
+| `npm run qa:all` green with **ACTUAL total reported** (0 failed / 0 timed out) | **to be executed** |
+| `npm run audit:deps` unchanged; `git diff --check` clean | **to be executed** |
+
+**Blocking note:** at authoring time the session's shell was wedged (even `node --version` timed out),
+so no gate could be executed from the session. The verification commands for the operator are:
+`npm run typecheck` → `npm run verify` → `npm run qa:smoke -- --grep "@PERF"` → `npm run perf:measure`
+→ `npm run perf:real-data` → `npm run dashboard` (separate shell) + `npm run perf:dashboard` →
+`npm run perf:dashboard -- --baseline=<reference-file>` → `npm run qa:all` → `npm run audit:deps` →
+`git diff --check`.
+
+### Rules this phase respects
+
+- No new dependencies; no dashboard, CI-workflow, catalogue-model or verifier changes; C1's and C2's
+  CLIs and the C1 schema/math are byte-identical and untouched.
+- The dashboard must already be running; the CLI probes `/api/state` and refuses any listener that
+  does not prove it is the repo dashboard. The script never references the history write boundary and
+  writes no history, metrics or failures store — only gitignored `artifacts/perf/evidence-dashboard-*.json`.
+- The timing script never launches the Playwright test runner; a missing/foreign dashboard, a browser
+  launch failure, or a readiness timeout fails loudly with a non-zero exit, and required real-data
+  inputs that are absent/empty/corrupt fail loudly; nothing is fabricated and no source data is mutated.
+- `perf:dashboard` is on-demand like `perf:measure`/`perf:real-data`; it is not part of `npm run ci`.
+- No commit, push, or git history rewrite.
+
+### Deliberately not done (Build 3)
+
+Any load-testing framework or profiling tooling, any target (external server/browser) measurement,
+any wall-clock dashboard timing inside `qa:all`, any committed dashboard baseline or evidence, and
+any perf gate inside CI remain out of scope. Versions without the operator-run verification above
+must not be described as verified.

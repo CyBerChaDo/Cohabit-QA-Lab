@@ -112,7 +112,7 @@ work.
 | I | DB / schema / migration | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
 | J | Accessibility | ✅ | ⚪ | P0 | yes | full WCAG scanner (axe-core) deferred (ADR-0002, ADR-0007) |
 | K | Visual regression | ✅ | ⚪ | P1 | yes | VISUAL-001 (byte-stable engine); VISUAL-002 (thresholded pixel-diff with committed reference snapshots) |
-| L | Performance | ✅ | ⚪ | P2 | no | synthetic + real-data measurement of the Lab's own engines (ADR-0035, ADR-0036, PERF-001..003); real-target timing deferred — ADR-0021 |
+| L | Performance | ✅ | ⚪ | P2 | no | synthetic + real-data + dashboard-route measurement of the Lab's own engines (ADR-0035, ADR-0036, ADR-0037, PERF-001..004); real-target timing deferred — ADR-0021 |
 | M | Load / stress | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
 | N | Reliability / fault injection | ✅ | ⚪ | P1 | yes | INFRA-015, INFRA-017; SUT-level fault injection deferred (ADR-0021) |
 | O | Network conditions | ✅ | ⚪ | P2 | yes | NETW-001; product degraded-link checks deferred (ADR-0021) |
@@ -434,27 +434,39 @@ carrying a machine-checkable `blockedReason` gate-conditioned in §11 of
   alert evaluation, and the `verify` CLI as an end-to-end subprocess (documented as measuring
   git + static scan + verification overhead, not an analytics engine). Dataset fingerprints gate
   baseline comparisons (`dataset differs — skipped`, never a manufactured verdict); the run is
-  advisory (exit 0) with an opt-in `--fail-on-regression` (ADR-0036). Nothing here measures or
-  claims anything about an external application.
-- **Status:** F ✅ (synthetic AND real-data harnesses of the Lab's own engines implemented and pinned
-  by PERF-001 / PERF-002 / PERF-003; evidence is local, on-demand and gitignored) | T ⚪ (baselines
-  and threshold assertions against a real target and traffic shape are deferred — ADR-0021: this
-  standalone product does not depend on a target to be complete).
+  advisory (exit 0) with an opt-in `--fail-on-regression` (ADR-0036). Phase 11 Build 3 adds
+  `npm run perf:dashboard` (C3): an advisory wall-clock layer over the **operator-visible readiness
+  of the dashboard route itself** — document + `/app.js` + `/app.css` + client bootstrap + the
+  `/api/state` round-trip + the synchronous aggregate render — timed through five real Chromium
+  navigations (plus one warm-up) against the running repo dashboard; the secondary quality-intelligence
+  fetch resolves after the readiness point and is excluded; a foreign listener is refused via the
+  `/api/state` shape probe, the C2 dataset gates and advisory ratio limit are reused, and the verdicts
+  stay advisory with an opt-in `--fail-on-regression` (ADR-0037). Nothing here measures or claims
+  anything about an external application.
+- **Status:** F ✅ (synthetic, real-data AND dashboard-route harnesses of the Lab's own engines
+  implemented and pinned by PERF-001 / PERF-002 / PERF-003 / PERF-004; evidence is local, on-demand
+  and gitignored) | T ⚪ (baselines and threshold assertions against a real target and traffic shape
+  are deferred — ADR-0021: this standalone product does not depend on a target to be complete).
 - **Existing files:** `reporting/performance.ts`, `scripts/perf-measure.ts`,
-  `reporting/perf-real-data.ts`, `scripts/perf-real-data.ts`, `tests/smoke/PERF-{001,002,003}.spec.ts`,
+  `reporting/perf-real-data.ts`, `scripts/perf-real-data.ts`,
+  `reporting/perf-dashboard.ts`, `scripts/perf-dashboard.ts`,
+  `tests/smoke/PERF-{001,002,003,004}.spec.ts`,
   `test-cases/catalog/performance.ts`, `reporting/manifest.ts` (durationMs only),
-  `documentation/decisions.md` (ADR-0035, ADR-0036).
-- **Missing work:** none for the synthetic (Build 1) or real-data (Build 2) frameworks. C3
-  dashboard-route latency is the remaining optional follow-up build; a real-target load/timing
-  dimension stays deferred under ADR-0021.
-- **Dependencies:** none pre-existing (uses `node:perf_hooks`). **Standalone:** yes for the synthetic
-  and real-data frameworks.
+  `documentation/decisions.md` (ADR-0035, ADR-0036, ADR-0037).
+- **Missing work:** none for the synthetic (Build 1), real-data (Build 2) or dashboard-route (Build 3)
+  frameworks. A real-target load/timing dimension stays deferred under ADR-0021.
+- **Dependencies:** none pre-existing (uses `node:perf_hooks` and the already-required Playwright
+  chromium). **Standalone:** yes for the synthetic, real-data and dashboard-route frameworks (C3
+  additionally requires the read-only dashboard running locally via `npm run dashboard`).
 - **Acceptance criteria:** `npm run perf:measure` exits 0 with a schema-versioned evidence record and
   nominal verdicts on healthy scaling, exits 1 on a regression signal or invalid evidence, and never
   touches any analytics store or history. `npm run perf:real-data` exits 0 with advisory per-metric
   verdicts over the current real data, writes `artifacts/perf/evidence-real-*.json`, refuses (never
-  manufactures) a comparison when dataset fingerprints differ, and never writes a store; PERF-001/002
-  pin the schema and the math, PERF-003 pins the real-data contract.
+  manufactures) a comparison when dataset fingerprints differ, and never writes a store.
+  `npm run perf:dashboard` exits 0 with an advisory route-readiness verdict (requiring the dashboard
+  running and refusing foreign listeners), writes `artifacts/perf/evidence-dashboard-*.json`, and
+  refuses baseline comparisons on differing fingerprints. PERF-001/002 pin the schema and the math,
+  PERF-003 pins the real-data contract, PERF-004 pins the dashboard-route contract.
 - **What this means for me:** the Lab knows whether its own analytics keep scaling, without inventing
   external numbers.
 - **Gain:** quantitative evidence of harness health — honest because it never labels a synthetic

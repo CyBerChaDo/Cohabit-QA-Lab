@@ -36,6 +36,7 @@
     "failures:recurrence": "node scripts/failure-recurrence-report.ts",
     "perf:measure": "node scripts/perf-measure.ts",
     "perf:real-data": "node scripts/perf-real-data.ts",
+    "perf:dashboard": "node scripts/perf-dashboard.ts",
     "browsers:install": "playwright install --only-shell",
     "qa:smoke": "playwright test --project=chromium-desktop",
     "qa:phase15": "playwright test --project=chromium-desktop --grep @phase15",
