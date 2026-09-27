@@ -291,42 +291,45 @@ export function probeFocusIndicator(page: Page, selector: string): Promise<Focus
 
 /** Probes every tabbable control on the current page for a visible focus indicator. */
 export function probeAllFocusIndicators(page: Page): Promise<FocusIndicator[]> {
-  return page.evaluate<FocusIndicator[]>(() => {
-    const isFocusable = (el: Element): boolean => {
-      if (el.hasAttribute('disabled')) return false;
-      if ((el as HTMLElement).tabIndex < 0) return false;
-      const style = getComputedStyle(el as HTMLElement);
-      if (style.display === 'none' || style.visibility === 'hidden') return false;
-      const rect = (el as HTMLElement).getBoundingClientRect();
-      return rect.width > 0 || rect.height > 0;
-    };
-    const keyFor = (el: Element): string => {
-      const id = (el as HTMLElement).id;
-      if (id !== '') return `#${id}`;
-      return `${el.tagName.toLowerCase()}:[${(el.textContent ?? '').trim().slice(0, 24)}]`;
-    };
-    const results: FocusIndicator[] = [];
-    const controls = Array.from(
-      document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'),
-    ).filter(isFocusable);
-    for (const el of controls) {
-      const h = el as HTMLElement;
-      try {
-        h.focus({ focusVisible: true });
-      } catch (error) {
-        h.focus();
+  return page.evaluate<FocusIndicator[], string>(
+    (tabbableSelector: string) => {
+      const isFocusable = (el: Element): boolean => {
+        if (el.hasAttribute('disabled')) return false;
+        if ((el as HTMLElement).tabIndex < 0) return false;
+        const style = getComputedStyle(el as HTMLElement);
+        if (style.display === 'none' || style.visibility === 'hidden') return false;
+        const rect = (el as HTMLElement).getBoundingClientRect();
+        return rect.width > 0 || rect.height > 0;
+      };
+      const keyFor = (el: Element): string => {
+        const id = (el as HTMLElement).id;
+        if (id !== '') return `#${id}`;
+        return `${el.tagName.toLowerCase()}:[${(el.textContent ?? '').trim().slice(0, 24)}]`;
+      };
+      const results: FocusIndicator[] = [];
+      const controls = Array.from(
+        document.querySelectorAll(tabbableSelector),
+      ).filter(isFocusable);
+      for (const el of controls) {
+        const h = el as HTMLElement;
+        try {
+          h.focus({ focusVisible: true });
+        } catch (error) {
+          h.focus();
+        }
+        const style = getComputedStyle(h);
+        const outline = style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0;
+        const boxShadow = style.boxShadow !== '' && style.boxShadow !== 'none';
+        results.push({
+          key: keyFor(el),
+          matchesFocusVisible: h.matches(':focus-visible'),
+          hasComputedIndicator: outline || boxShadow,
+        });
       }
-      const style = getComputedStyle(h);
-      const outline = style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0;
-      const boxShadow = style.boxShadow !== '' && style.boxShadow !== 'none';
-      results.push({
-        key: keyFor(el),
-        matchesFocusVisible: h.matches(':focus-visible'),
-        hasComputedIndicator: outline || boxShadow,
-      });
-    }
-    return results;
-  });
+      return results;
+    },
+    TABBABLE_SELECTOR,
+  );
 }
 
 export interface HorizontalOverflow {

@@ -68,16 +68,17 @@ shell was wedged and could not execute any gate.
 Nothing here has ever contacted Cohabit. See `documentation/phase-status.md` for the per-phase
 evidence, and `documentation/environment-findings.md` for the measured environment verdict.
 
-## Quick start
+## Getting Started
 
 ```bash
-npm ci
-npx playwright install --with-deps      # browsers plus system libraries
-npm run qa:smoke                        # the smoke suite (chromium, no configuration needed)
+npm ci                              # install dependencies from the lockfile (reproducible)
+npx playwright install --with-deps  # browsers plus system libraries
+npm run qa:smoke                    # the smoke suite (chromium, no configuration needed)
 ```
 
-Local runs need **no secrets and no Cohabit URL**: the smoke suite targets this repository's own
-placeholder page. See `.env.example` for every configuration variable.
+Local runs need **no secrets and no Cohabit URL**: the smoke suite targets this repository's own placeholder page. See `.env.example` for every configuration variable.
+
+Use `npm run discover` to check for catalog/spec drift before authoring new tests.
 
 ## Commands
 

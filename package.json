@@ -8,6 +8,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "discover": "node scripts/discover.ts",
     "typecheck": "tsc --noEmit",
     "inspect:env": "node scripts/inspect-environment.ts",
     "probe:browsers": "node scripts/probe-browser-launch.ts",
