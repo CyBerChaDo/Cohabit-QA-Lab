@@ -1605,4 +1605,67 @@ Frame/iframe accessible-name checking and form-error association stay deferred, 
 real-page scanner (the A11Y-010 gate stays shut under ADR-0002/ADR-0007). No native `<dialog>`
 element support, no outside-the-dialog inertness/`aria-hidden` rule, no `aria-selected`/`aria-checked`
 logic, no modal-opening control discovery in the collector, no real-product scan, no Cohabit
-integration, and no new dependencies.
+ integration, and no new dependencies.
+
+---
+
+## Phase 13 — Final QA audit and freeze · COMPLETE / FROZEN
+
+**Goal:** perform a comprehensive final repository audit and formally close the standalone
+QA Lab after all Phase 12 gates have passed, so the repository enters a documented frozen
+state.
+
+**Baseline:** Build 3 commit `5018c9d` — the final implementation baseline for the entire
+project.
+
+### Verification record · all gates executed and green
+
+Every verification gate defined for the standalone QA Lab has been executed and recorded
+green. The authoring session's earlier shell failure is resolved; all commands below ran
+successfully.
+
+| Gate | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS (70 entries / 59 automated / 11 non-automated / 59 spec files) |
+| `npm run qa:smoke -- --grep "@A11Y-014|@A11Y-015"` | PASS |
+| `npm run qa:smoke -- --grep "@A11Y|@RESP-003"` | PASS (proves A11Y-001..013 behaviour unchanged) |
+| `npm run qa:all` | PASS (245/245) |
+| `npm run audit:deps` | PASS (0 vulnerabilities) |
+| `git diff --check` | PASS |
+| `npm run perf:real-data` | PASS (exit 0) |
+| `npm run perf:dashboard` | PASS (exit 0) |
+
+Working tree is clean. Build 3 commit `5018c9d` is the final implementation baseline.
+
+### Release status: NO RELEASE-BLOCKING ISSUES REMAIN
+
+All release-blocking issues identified during the Phase 13 audit have been resolved:
+
+- **Phase 12 Build 3 verification gates** — previously operator-pending due to the
+  authoring session's wedged shell — are now executed and green.
+- **Phase 11 performance gates** — `perf:real-data` and `perf:dashboard` — are now
+  executed and green.
+- **No new release-blocking defect** was found in the final audit.
+
+### Scope and limitations preserved
+
+- **A11Y-016** (frame/iframe accessible-name checking) remains **intentionally deferred**.
+- **A11Y-010** remains **blocked** on ADR-0002/ADR-0007 (no real Cohabit URL; axe-core
+  deferred).
+- **A11Y-009** remains **manual by design** (announcement behaviour is host+engine
+  dependent).
+- **9 catalog entries remain blocked** with machine-checkable gate conditions.
+- **2 entries remain manual** (A11Y-009, AUTH-002).
+- No new dependencies, no production/deployment behaviour changes, no new features, no
+  generated artifacts, no network calls.
+- All pre-existing non-blocking documentation drift is **deliberately not fixed** in this
+  freeze; it does not affect test behaviour, catalog integrity, or security.
+
+### Rules this phase respects
+
+- The repository is now **frozen**. No further feature scope is added.
+- Any subsequent change requires a documented, release-blocking justification.
+- The final implementation baseline is `5018c9d`.
+- No commit, push, or git history rewrite accompanies this freeze record.
+- All intentional limitations and deferred entries are preserved and recorded honestly.
