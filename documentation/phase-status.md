@@ -1518,3 +1518,91 @@ A11Y-014 (dialog/modal semantics) and form-error association are deliberately de
 `aria-selected`/`aria-checked` logic is added; no real-product scanner, no Cohabit integration, no new
 dependencies, no independent change to any existing artifact beyond the three new kinds, their
 furniture/specs/catalog entries, and the docs reconciled for them.
+
+---
+
+## Phase 12 — Advanced accessibility (dependency-free) · BUILD 3
+
+**Goal:** close the dialog story Build 2 deliberately left open, as two independent entries —
+`A11Y-014` for the *semantics* a modal dialog must declare and `A11Y-015` for the *focus contract* it
+must honour — so that a dialog with correct markup and a broken keyboard path, and one with a correct
+keyboard path and no description, are each reported by exactly one check and never by the other.
+
+### Decision record
+
+- **ADR-0039 (Build 3 amendment)** — both checks stay dependency-free, deterministic and
+  two-directionally sharp against repository-owned furniture only, and the semantic/Behavioural split
+  is enforced by the *mechanism*, not just the ID: `dialog-semantics-incomplete` is a collector kind
+  (its detector runs in its own `page.evaluate` scope after the Build 1 gathering scope returns, with
+  `allFindings` assembled from the combined output), while `dialog-focus-contract-inconsistent` is
+  deliberately **not** a collector kind — a focus contract is behaviour over real key presses, not a
+  property one DOM snapshot can express, so it is exposed as its own keyboard-driven API
+  (`checkDialogFocusContract`) alongside `tabThroughOrder` and `probeAllFocusIndicators`, which are
+  likewise not collector kinds. Folding it in would have made the collector interactive and let one
+  pass cover for the other. Every Build 3 DOM read is a top-level `page.evaluate` with
+  `TABBABLE_SELECTOR` threaded in by argument: no nested evaluate, no top-level await inside a browser
+  callback, keyboard dispatch only, never wall-clock dependent. The fixture's dialogs are plain
+  `div[role="dialog"]`, never a native `<dialog>`, whose top-layer focus behaviour would satisfy the
+  contract for free; the native element is explicitly out of scope for both entries.
+
+### Baseline
+
+| Fact | Value |
+|---|---|
+| Prior build | Phase 12 BUILD 2 (typecheck + verify PASS at 68/57/11/57; the three Build 2 specs operator-pending) |
+| Tree | new fixture `test-data/pages/a11y-dialog.html`, A11Y-014/015 specs, collector kind + focus-contract API, catalog entries, ADR-0039 Build 3 amendment, docs reconciliation |
+| Coverage after | catalog **70 entries / 59 automated / 11 not automated (2 manual, 9 blocked) / 59 spec files** |
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| `dialog-semantics-incomplete` kind in the advanced collector, with a pure rule core (`missingDialogSemanticsRules`) and its own DOM gather (`inspectDialogSemantics`, `checkDialogSemantics`) | `helpers/a11y-advanced.ts` |
+| Five-sub-rule focus-contract API driven by a real click and real key presses, with a pure violated-rule decision (`violatedDialogFocusRules`) | `helpers/a11y-advanced.ts` |
+| Three-model-dialog furniture (compliant, semantics-incomplete, focus-leaky) with real focusable content behind the dialogs | `test-data/pages/a11y-dialog.html` |
+| A11Y-014 spec (rule core pinned in memory, three dialogs inspected closed, collector filtered) | `tests/smoke/A11Y-014.spec.ts` |
+| A11Y-015 spec (rule core pinned in memory, all five sub-rules measured on each model dialog) | `tests/smoke/A11Y-015.spec.ts` |
+| Catalog entries (A11Y-014, A11Y-015 automated; A11Y-010's gate note restated as A11Y-001..015) | `test-cases/catalog/a11y.ts` |
+| ADR-0039 Build 3 amendment recorded | `documentation/decisions.md` |
+| Documentation reconciled (matrix, README, this section) | `documentation/qa-lab-capability-matrix.md`, `README.md`, `documentation/phase-status.md` |
+
+### Verification record · implementation complete; verification execution pending
+
+- `npm run typecheck` — **to be executed by the operator** (the authoring session's shell was wedged; see the note below)
+- `npm run verify` — **to be executed** (expected: 70 entries / 59 automated / 11 not automated / 59 spec files)
+- `npm run qa:smoke -- --grep "@A11Y-014|@A11Y-015"` — **to be executed**
+- `npm run qa:smoke -- --grep "@A11Y|@RESP-003"` — **to be executed** (proves A11Y-001..013 behaviour is unchanged)
+- `npm run qa:all` — **to be executed**
+- `npm run audit:deps` — no dependencies changed by this build; expected unchanged
+- `git diff --check` — **to be executed**
+
+**Blocking note:** at authoring time the session's shell was wedged — `node --version` and
+`npm run typecheck` both hung until timeout, and even `echo` returned nothing, so no gate could be
+executed from the session. This is the same environment failure already recorded for the Phase 11
+Builds 1–4 above. The verification commands for the operator are: `npm run typecheck` →
+`npm run verify` → `npm run qa:smoke -- --grep "@A11Y-014|@A11Y-015"` →
+`npm run qa:smoke -- --grep "@A11Y|@RESP-003"` → `npm run qa:all` → `npm run audit:deps` →
+`git diff --check`. Until those are run and recorded green, this build must not be described as
+verified.
+
+### Rules this phase respects
+
+- No new dependencies; `helpers/a11y-detect.ts`, `A11Y-001.spec.ts`, `helpers/a11y-advanced.ts`'s
+  Build 1 and Build 2 kinds and their gathering logic, the placeholder page and its RESP-002 snapshot
+  baselines all stay behaviourally unchanged. A11Y-001..013 are not touched.
+- A11Y-014's kind was added to `A11Y_ADVANCED_CHECKED_KINDS` and to the collector's assembled
+  `allFindings`; A11Y-015's is deliberately absent from both, and that absence is the recorded design,
+  not an omission.
+- Deterministic only: no wall clock, no Cohabit, no network, no subprocess, no external browser
+  tooling; every new assertion measures the live DOM and real key presses of repository-owned
+  furniture.
+- Non-automated coverage is unchanged and still recorded honestly (A11Y-009 manual, A11Y-010 blocked).
+- Nothing is added to `npm run ci`; no commit, push, or git history rewrite.
+
+### Deliberately not done (Build 3)
+
+Frame/iframe accessible-name checking and form-error association stay deferred, as does any
+real-page scanner (the A11Y-010 gate stays shut under ADR-0002/ADR-0007). No native `<dialog>`
+element support, no outside-the-dialog inertness/`aria-hidden` rule, no `aria-selected`/`aria-checked`
+logic, no modal-opening control discovery in the collector, no real-product scan, no Cohabit
+integration, and no new dependencies.

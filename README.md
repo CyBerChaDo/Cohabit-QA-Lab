@@ -23,21 +23,29 @@ metrics alert decision is pinned by `METRICS-002` (ADR-0034; `qa:all` **189/189*
 **COMPLETE across Builds 1–4**: synthetic, real-data and dashboard-route performance harnesses over
 the QA Lab's own engines plus the hardened regression decision/gating layer
 (`npm run perf:measure`, `perf:real-data`, `perf:dashboard`, ADR-0035..0038; `PERF-001`..`PERF-005`;
-catalog 55/46/9/46). Phase 12 is **COMPLETE (Build 1, verified) and BUILD 2 implemented**: a
-dependency-free advanced accessibility collector expands the A11Y baseline from three to eleven
+catalog 55/46/9/46). Phase 12 is **COMPLETE (Build 1, verified) and BUILDS 2 and 3 implemented**: a
+dependency-free advanced accessibility collector expands the A11Y baseline from three to twelve
 deterministic kinds (unnamed widgets/labels, document language, empty landmarks, heading structure,
 real focus traps, live regions, computed WCAG contrast, duplicate ids, aria-hidden widgets holding
-focusable content, and the aria-expanded/aria-controls consistency contract) plus the shared
-responsive floor (overflow, 44px/24px touch targets), all proven sharp in both directions on
-repository-owned furniture (ADR-0039, `A11Y-002`..`A11Y-008` verified, `A11Y-011`..`A11Y-013` added in
-Build 2, `RESP-003`; catalog 68/57/11/57). Build 1 verification PASSED: `npm run typecheck` PASS,
+focusable content, the aria-expanded/aria-controls consistency contract, and incomplete modal-dialog
+semantics) plus the shared responsive floor (overflow, 44px/24px touch targets), all proven sharp in
+both directions on repository-owned furniture (ADR-0039, `A11Y-002`..`A11Y-008` verified,
+`A11Y-011`..`A11Y-013` added in Build 2, `RESP-003`; catalog 68/57/11/57). Build 3 closes the dialog
+story as two independent entries: `A11Y-014` reports a `[role="dialog"]` that declares no accessible
+name and/or no `aria-modal`, while `A11Y-015` measures the modal *focus contract* — focus enters, stays
+contained, cycles, dismisses on Escape and returns to the opener — as behaviour over real key presses
+rather than as markup, so neither dialog check can cover for the other (catalog 70/59/11/59). Build 1
+verification PASSED: `npm run typecheck` PASS,
 `npm run verify` PASS (65/54/11/54),
 `npm run qa:smoke -- --grep "@A11Y|@RESP-003"` PASS (9/9), `npm run qa:all` PASS (240/240,
 239 coverage + 1 setup, 0 failed/0 timed out/0 skipped/0 policy violations), black-background
 contrast correction PASS, `npm run audit:deps` PASS (0 vulnerabilities, no deps changed),
 `git diff --check` PASS — see `documentation/phase-status.md`. Build 2 `npm run typecheck` and
 `npm run verify` (68/57/11/57) PASS after the collector restructure; the three new specs
-(`@A11Y-011`, `@A11Y-012`, `@A11Y-013`) and the full `qa:all` are operator-pending.
+(`@A11Y-011`, `@A11Y-012`, `@A11Y-013`) and the full `qa:all` are operator-pending. Build 3's
+`npm run typecheck`, `npm run verify` (70/59/11/59) and
+`npm run qa:smoke -- --grep "@A11Y-014|@A11Y-015"` are also operator-pending: the authoring session's
+shell was wedged and could not execute any gate.
 
 | Phase | State |
 |---|---|
@@ -55,7 +63,7 @@ contrast correction PASS, `npm run audit:deps` PASS (0 vulnerabilities, no deps 
 | 9 — Visual regression testing | **COMPLETE / VERIFIED.** Thresholded pixel-diff against committed, operator-reviewed reference snapshots under `tests/**/*-snapshots/` (ADR-0033); VISUAL-002 + RESP-002; 10 committed reference PNGs; an intentional padding change produced visual failures with diff artifacts and restoration returned the visual smoke suite to 7/7 pass; `npm run visual:update` — see `documentation/phase-status.md` |
 | 10 — Automated coverage expansion | **COMPLETE / VERIFIED.** `METRICS-002` pins the alert-evaluation engine (`reporting/metrics-alerts.ts`, ADR-0034); the seven `planned` Cohabit entries became `blocked` with machine-checkable gate conditions (§11 of `documentation/cohabit-integration-prerequisites.md`); catalog 50/41/9/41; `qa:all` 189 passed; `metrics:alerts` no alerts fired — see `documentation/phase-status.md` |
 | 11 — Performance testing | **COMPLETE (Builds 1–4).** Synthetic, real-data and dashboard-route performance measurement of the QA Lab's own engines plus the hardened regression decision/gating layer (`npm run perf:measure` / `perf:real-data` / `perf:dashboard`): pure evidence engines + ratio verdicts pinned by `PERF-001`..`PERF-005`, ADR-0035..0038, `artifacts/perf/` evidence; catalog 55/46/9/46; operator-run gate pending at authoring time — see `documentation/phase-status.md` |
-| 12 — Advanced accessibility (dependency-free) | **COMPLETE (Build 1, verified); Build 2 implemented.** Deterministic accessibility semantics over repository-owned furniture: advanced collector (`helpers/a11y-advanced.ts`) adds eleven kinds to the A11Y baseline (Build 1: eight kinds + the shared RESP-003 responsive floor — overflow, 44px/24px touch targets; Build 2: duplicate ids, aria-hidden widgets holding focusable content, aria-expanded/aria-controls consistency) proven sharp in both directions; A11Y-002..008 + A11Y-011..013 + RESP-003, ADR-0039, catalog 68/57/11/57 (2 manual by design, 9 blocked); Build 1 verification PASSED: typecheck PASS, verify PASS (65/54/11/54), `qa:smoke --grep "@A11Y|@RESP-003"` PASS (9/9), `qa:all` PASS (240/240, 239+1, 0 failed/0 timed out/0 skipped/0 policy violations), black-background contrast correction PASS, `audit:deps` PASS (0 vulnerabilities, no deps changed), `git diff --check` PASS; Build 2 typecheck PASS and verify PASS (68/57/11/57), three new specs operator-pending elsewhere; axe-core stays deferred (ADR-0002) — see `documentation/phase-status.md` |
+| 12 — Advanced accessibility (dependency-free) | **COMPLETE (Build 1, verified); Builds 2 and 3 implemented.** Deterministic accessibility semantics over repository-owned furniture: advanced collector (`helpers/a11y-advanced.ts`) adds twelve kinds to the A11Y baseline (Build 1: eight kinds + the shared RESP-003 responsive floor — overflow, 44px/24px touch targets; Build 2: duplicate ids, aria-hidden widgets holding focusable content, aria-expanded/aria-controls consistency; Build 3: incomplete modal-dialog semantics) proven sharp in both directions, alongside a keyboard-driven modal-dialog focus contract (focus enters, stays contained, cycles, dismisses on Escape, returns to the opener) measured as behaviour rather than markup, so neither dialog check can cover for the other; A11Y-002..008 + A11Y-011..013 + A11Y-014 + A11Y-015 + RESP-003, ADR-0039, catalog 70/59/11/59 (2 manual by design, 9 blocked); Build 1 verification PASSED: typecheck PASS, verify PASS (65/54/11/54), `qa:smoke --grep "@A11Y|@RESP-003"` PASS (9/9), `qa:all` PASS (240/240, 239+1, 0 failed/0 timed out/0 skipped/0 policy violations), black-background contrast correction PASS, `audit:deps` PASS (0 vulnerabilities, no deps changed), `git diff --check` PASS; Build 2 typecheck PASS and verify PASS (68/57/11/57), three new specs operator-pending elsewhere; Build 3 typecheck/verify/smoke operator-pending (authoring shell wedged); axe-core stays deferred (ADR-0002) — see `documentation/phase-status.md` |
 
 Nothing here has ever contacted Cohabit. See `documentation/phase-status.md` for the per-phase
 evidence, and `documentation/environment-findings.md` for the measured environment verdict.

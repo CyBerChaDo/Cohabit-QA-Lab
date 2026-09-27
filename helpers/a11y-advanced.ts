@@ -2,7 +2,7 @@
  * Advanced accessibility-semantics detection (Phase 12).
  *
  * A11Y-001 (helpers/a11y-detect.ts) proved a dependency-free baseline sharp in both directions for
- * three kinds. This module keeps that byte-identical and expands the baseline with eleven
+ * three kinds. This module keeps that byte-identical and expands the baseline with twelve
  * deterministic kinds that Playwright and the DOM can express without any dependency:
  *
  *   widget-without-accessible-name          — interactive widgets and links with no accessible name
@@ -16,12 +16,22 @@
  *   duplicate-id                            — more than one element sharing the same id attribute
  *   aria-hidden-contains-focusable          — [aria-hidden="true"] with a focusable descendant
  *   expanded-state-inconsistent             — aria-expanded disagrees with the aria-controls target
+ *   dialog-semantics-incomplete             — a [role="dialog"] with no accessible name or no modality
+ *
+ * The thirteenth kind, `dialog-focus-contract-inconsistent` (A11Y-015), is deliberately NOT in that
+ * list and NOT gathered by collectA11yAdvancedFindings: a focus contract is a behaviour over real
+ * key presses, not a property a single DOM snapshot can express. It is exposed as its own
+ * keyboard-driven API, `checkDialogFocusContract`, alongside the other keyboard-driven helpers in
+ * this module (`tabThroughOrder`, `probeAllFocusIndicators`) which are likewise not collector
+ * kinds. Keeping the semantic dialog check (A11Y-014) and the behavioural one (A11Y-015) on
+ * separate mechanisms is what stops one of them from covering for the other.
  *
  * The same honesty rule as the baseline applies: the collector reports FINDINGS, not verdicts, and
- * it is exercised in both directions — the healthy placeholder must yield zero findings and the
- * deliberate a11y-advanced-defective furniture (test-data/pages/a11y-advanced-defective.html) must
- * surface every planted kind. A check that always returns nothing would otherwise certify broken
- * pages forever.
+ * it is exercised in both directions — the healthy placeholder must yield zero findings, and the
+ * Phase 12 accessibility fixtures collectively surface every implemented kind
+ * (duplicate-id defects are on test-data/pages/a11y-duplicate-ids.html;
+ * incomplete-modal-dialog semantics are on test-data/pages/a11y-dialog.html).
+ * A check that always returns nothing would otherwise certify broken pages forever.
  *
  * Contrast arithmetic is pure and exposed (computeContrastRatio & friends) so tests can pin the
  * math without needing a page; the DOM layer gathers colour samples inside the page and the ratios
@@ -43,7 +53,8 @@ export type A11yAdvancedKind =
   | 'text-contrast-below-threshold'
   | 'duplicate-id'
   | 'aria-hidden-contains-focusable'
-  | 'expanded-state-inconsistent';
+  | 'expanded-state-inconsistent'
+  | 'dialog-semantics-incomplete';
 
 export interface A11yAdvancedFinding {
   kind: A11yAdvancedKind;
@@ -64,6 +75,7 @@ export const A11Y_ADVANCED_CHECKED_KINDS: readonly A11yAdvancedKind[] = [
    'duplicate-id',
    'aria-hidden-contains-focusable',
    'expanded-state-inconsistent',
+   'dialog-semantics-incomplete',
  ];
 
 /** WCAG 1.4.3 normal-text contrast target. */
@@ -452,6 +464,259 @@ export function checkExpandedStateConsistency(page: Page): Promise<string[]> {
   });
 }
 
+/**
+ * The two semantics a modal dialog must declare for a screen reader to describe it correctly.
+ * Both are pure attribute contracts, so the rule logic is a plain function (pinned in memory) and
+ * the DOM layer only has to gather the raw declarations.
+ */
+export const DIALOG_SEMANTICS_RULES = ['accessible-name', 'modality'] as const;
+export type DialogSemanticsRule = (typeof DIALOG_SEMANTICS_RULES)[number];
+
+/** What a single [role="dialog"] declares about itself, as gathered from the live DOM. */
+export interface DialogSemantics {
+  /** Stable identity in the module's usual key scheme: "#id" else "tag:[text]". */
+  key: string;
+  /** Resolved accessible name; '' when the dialog declares none at all. */
+  accessibleName: string;
+  /** The raw aria-modal attribute, or null when the dialog declares no modality. */
+  ariaModal: string | null;
+}
+
+/**
+ * Gathers what every [role="dialog"] on the page declares, regardless of whether it is currently
+ * open: a closed dialog still has to be correctly described the moment it is revealed, so its
+ * semantics are checked without opening anything.
+ *
+ * Only div[role="dialog"]-style custom dialogs are in scope; the native <dialog> element is
+ * deliberately out of scope for this check (see ADR-0039's Build 3 amendment).
+ */
+export function inspectDialogSemantics(page: Page): Promise<DialogSemantics[]> {
+  return page.evaluate<DialogSemantics[]>(() => {
+    const keyFor = (el: Element): string => {
+      const id = (el as HTMLElement).id;
+      if (id !== '') return `#${id}`;
+      return `${el.tagName.toLowerCase()}:[${(el.textContent ?? '').trim().slice(0, 24)}]`;
+    };
+
+    const resolveName = (el: Element): string => {
+      const ariaLabel = (el.getAttribute('aria-label') ?? '').trim();
+      if (ariaLabel !== '') return ariaLabel;
+
+      const labelledBy = el.getAttribute('aria-labelledby');
+      if (labelledBy !== null) {
+        const refs = labelledBy
+          .split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent?.trim() ?? '')
+          .filter((ref) => ref !== '')
+          .join(' ');
+        if (refs.trim() !== '') return refs.trim();
+      }
+
+      return (el.getAttribute('title') ?? '').trim();
+    };
+
+    return Array.from(document.querySelectorAll('[role="dialog"]')).map((el) => ({
+      key: keyFor(el),
+      accessibleName: resolveName(el),
+      ariaModal: el.getAttribute('aria-modal'),
+    }));
+  });
+}
+
+/**
+ * The pure rule core for A11Y-014: which of the two semantics a dialog fails to declare. An empty
+ * result means the dialog is completely described; anything else is one finding naming the dialog.
+ */
+export function missingDialogSemanticsRules(dialog: DialogSemantics): DialogSemanticsRule[] {
+  const missing: DialogSemanticsRule[] = [];
+  if (dialog.accessibleName === '') missing.push('accessible-name');
+  if ((dialog.ariaModal ?? '').trim() === '') missing.push('modality');
+  return missing;
+}
+
+/** The keys of the dialogs whose semantics are incomplete — the fail-closed, id-shaped result. */
+export async function checkDialogSemantics(page: Page): Promise<string[]> {
+  const dialogs = await inspectDialogSemantics(page);
+  return dialogs
+    .filter((dialog) => missingDialogSemanticsRules(dialog).length > 0)
+    .map((dialog) => dialog.key);
+}
+
+/**
+ * The five sub-rules of the modal-dialog focus contract, in the order they are evaluated. The
+ * contract is about behaviour, so a dialog that breaks any of them is not operable by keyboard:
+ * focus that never enters the dialog leaves the user behind it, focus that leaves again strands
+ * them, and a dialog that ignores Escape and never returns focus is a keyboard trap.
+ */
+export const DIALOG_FOCUS_CONTRACT_RULES = [
+  'focus-enters-dialog',
+  'focus-contained-within-dialog',
+  'focus-cycles-within-dialog',
+  'escape-dismisses-dialog',
+  'focus-returns-to-opener',
+] as const;
+export type DialogFocusContractRule = (typeof DIALOG_FOCUS_CONTRACT_RULES)[number];
+
+/** One recorded Tab stop, and whether it was still inside the dialog under test. */
+export interface DialogFocusStop {
+  key: string;
+  insideDialog: boolean;
+}
+
+/** The opener/dialog pair a focus contract is measured against. */
+export interface DialogFocusTarget {
+  /** Selector of the control that opens the dialog. */
+  opener: string;
+  /** Selector of the [role="dialog"] element that control opens. */
+  dialog: string;
+}
+
+/** The measured focus contract for one dialog. Every boolean is false when the dialog never opened. */
+export interface DialogFocusContract {
+  dialog: string;
+  /** False when clicking the opener never revealed the dialog: the contract cannot be evaluated. */
+  opened: boolean;
+  enteredDialog: boolean;
+  containedFocus: boolean;
+  cycledWithinDialog: boolean;
+  escapeDismissed: boolean;
+  focusReturnedToOpener: boolean;
+  /** One entry per real Tab press, in press order. */
+  stops: readonly DialogFocusStop[];
+}
+
+/** The pure rule core for A11Y-015: which focus-contract sub-rules a measured dialog breaks. */
+export function violatedDialogFocusRules(contract: DialogFocusContract): DialogFocusContractRule[] {
+  const verdicts: Record<DialogFocusContractRule, boolean> = {
+    'focus-enters-dialog': contract.enteredDialog,
+    'focus-contained-within-dialog': contract.containedFocus,
+    'focus-cycles-within-dialog': contract.cycledWithinDialog,
+    'escape-dismisses-dialog': contract.escapeDismissed,
+    'focus-returns-to-opener': contract.focusReturnedToOpener,
+  };
+  return DIALOG_FOCUS_CONTRACT_RULES.filter((rule) => !verdicts[rule]);
+}
+
+interface DialogFocusProbe {
+  opened: boolean;
+  openerKey: string;
+  initialFocusKey: string;
+  initialFocusInsideDialog: boolean;
+  tabbableKeys: string[];
+}
+
+interface DialogFocusEnd {
+  stillOpen: boolean;
+  focusKey: string;
+}
+
+/**
+ * Measures the focus contract of one dialog by driving it with a real click and real key presses:
+ * the opener is clicked, the initial focus placement is read, Tab is then pressed enough times to
+ * cross the dialog's own boundary at least twice, and Escape is pressed last.
+ *
+ * Every DOM read is its own top-level page.evaluate and the tabbable selector is passed in by
+ * argument through the module's usual TABBABLE_SELECTOR pattern, so there is no nested evaluate and
+ * no top-level await inside a browser callback. Keyboard dispatch only — never wall-clock dependent.
+ */
+export async function checkDialogFocusContract(
+  page: Page,
+  target: DialogFocusTarget,
+): Promise<DialogFocusContract> {
+  await page.locator(target.opener).click();
+
+  const probe = await page.evaluate<DialogFocusProbe, { opener: string; dialog: string; tabbable: string }>(
+    (input) => {
+      const dialogEl = document.querySelector(input.dialog);
+      const openerEl = document.querySelector(input.opener);
+      const keyFor = (el: Element | null): string => {
+        if (el === null) return 'none';
+        const id = (el as HTMLElement).id;
+        if (id !== '') return `#${id}`;
+        return `${el.tagName.toLowerCase()}:[${(el.textContent ?? '').trim().slice(0, 24)}]`;
+      };
+      const isVisible = (el: Element): boolean => el.getClientRects().length > 0;
+      const isFocusable = (el: Element): boolean => {
+        if (el.hasAttribute('disabled')) return false;
+        if ((el as HTMLElement).tabIndex < 0) return false;
+        if (!isVisible(el)) return false;
+        const style = getComputedStyle(el as HTMLElement);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      };
+      const opened = dialogEl !== null && isVisible(dialogEl);
+      const active = document.activeElement;
+      return {
+        opened,
+        openerKey: keyFor(openerEl),
+        initialFocusKey: keyFor(active),
+        initialFocusInsideDialog:
+          opened && dialogEl !== null && active !== null && dialogEl.contains(active),
+        tabbableKeys:
+          dialogEl === null
+            ? []
+            : Array.from(dialogEl.querySelectorAll(input.tabbable))
+                .filter(isFocusable)
+                .map((el) => keyFor(el)),
+      };
+    },
+    { opener: target.opener, dialog: target.dialog, tabbable: TABBABLE_SELECTOR },
+  );
+
+  const stops: DialogFocusStop[] = [];
+  // Two presses beyond the dialog's own control count guarantees the boundary is crossed twice,
+  // which is what distinguishes a real cycle from a dead end at the last control.
+  const pressCount = probe.tabbableKeys.length + 2;
+  for (let index = 0; index < pressCount; index += 1) {
+    await page.keyboard.press('Tab');
+    const stop = await page.evaluate<DialogFocusStop, { dialog: string }>((input) => {
+      const dialogEl = document.querySelector(input.dialog);
+      const active = document.activeElement;
+      const keyFor = (el: Element | null): string => {
+        if (el === null) return 'none';
+        const id = (el as HTMLElement).id;
+        if (id !== '') return `#${id}`;
+        return `${el.tagName.toLowerCase()}:[${(el.textContent ?? '').trim().slice(0, 24)}]`;
+      };
+      return {
+        key: keyFor(active),
+        insideDialog: dialogEl !== null && active !== null && dialogEl.contains(active),
+      };
+    }, { dialog: target.dialog });
+    stops.push(stop);
+  }
+
+  await page.keyboard.press('Escape');
+
+  const end = await page.evaluate<DialogFocusEnd, { dialog: string }>((input) => {
+    const dialogEl = document.querySelector(input.dialog);
+    const active = document.activeElement;
+    const keyFor = (el: Element | null): string => {
+      if (el === null) return 'none';
+      const id = (el as HTMLElement).id;
+      if (id !== '') return `#${id}`;
+      return `${el.tagName.toLowerCase()}:[${(el.textContent ?? '').trim().slice(0, 24)}]`;
+    };
+    return {
+      stillOpen: dialogEl !== null && dialogEl.getClientRects().length > 0,
+      focusKey: keyFor(active),
+    };
+  }, { dialog: target.dialog });
+
+  const firstInsideKey = probe.tabbableKeys[0] ?? '';
+  return {
+    dialog: target.dialog,
+    opened: probe.opened,
+    enteredDialog: probe.opened && probe.initialFocusInsideDialog,
+    containedFocus: probe.opened && stops.length > 0 && stops.every((stop) => stop.insideDialog),
+    cycledWithinDialog:
+      probe.opened && firstInsideKey !== '' && stops.filter((stop) => stop.key === firstInsideKey).length >= 2,
+    escapeDismissed: probe.opened && !end.stillOpen,
+    focusReturnedToOpener:
+      probe.opened && !end.stillOpen && end.focusKey === probe.openerKey,
+    stops,
+  };
+}
+
  interface CollectedA11yAdvanced {
    widgetsWithoutNames: string[];
    labelsWithoutControl: string[];
@@ -464,6 +729,7 @@ export function checkExpandedStateConsistency(page: Page): Promise<string[]> {
    duplicateIds: string[];
    ariaHiddenWithFocusable: string[];
    expandedStateInconsistent: string[];
+   dialogSemantics: DialogSemantics[];
  }
 
 /**
@@ -487,6 +753,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       duplicateIds: [],
       ariaHiddenWithFocusable: [],
       expandedStateInconsistent: [],
+      dialogSemantics: [],
     };
 
     const isVisible = (el: Element): boolean => {
@@ -675,6 +942,11 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
     collected.expandedStateInconsistent.push(id);
   }
 
+  const dialogSemantics = await inspectDialogSemantics(page);
+  for (const dialog of dialogSemantics) {
+    collected.dialogSemantics.push(dialog);
+  }
+
   const allFindings: A11yAdvancedFinding[] = [];
   for (const context of collected.widgetsWithoutNames) allFindings.push({ kind: 'widget-without-accessible-name', context });
   for (const context of collected.labelsWithoutControl) allFindings.push({ kind: 'label-without-control', context });
@@ -687,5 +959,10 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
   for (const context of collected.duplicateIds) allFindings.push({ kind: 'duplicate-id', context });
   for (const context of collected.ariaHiddenWithFocusable) allFindings.push({ kind: 'aria-hidden-contains-focusable', context });
   for (const context of collected.expandedStateInconsistent) allFindings.push({ kind: 'expanded-state-inconsistent', context });
+  for (const dialog of collected.dialogSemantics) {
+    if (missingDialogSemanticsRules(dialog).length > 0) {
+      allFindings.push({ kind: 'dialog-semantics-incomplete', context: dialog.key });
+    }
+  }
   return allFindings;
 }

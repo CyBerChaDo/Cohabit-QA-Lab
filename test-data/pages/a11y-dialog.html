@@ -1,0 +1,220 @@
+<!doctype html>
+<!--
+  QA Lab Phase 12 A11Y-014 / A11Y-015 dialog furniture.
+
+  HARNESS FURNITURE — not Cohabit, and never a Cohabit screen. Every dialog here is a plain
+  div[role="dialog"]: NOT a native <dialog> element, because a native element brings its own
+  top-layer, inertness and focus behaviour, which would let the browser satisfy the focus
+  contract for free and hide exactly the defect these two checks exist to find.
+
+  THREE MODEL DIALOGS, each isolating one axis so the semantic check (A11Y-014) and the
+  behavioural focus check (A11Y-015) stay independent — neither one can be satisfied by the other:
+
+    #compliant-dialog   complete semantics AND a correct focus contract
+                        (aria-modal, aria-labelledby -> visible heading; focus enters the dialog,
+                        Tab cycles only inside it, Escape dismisses it and returns focus to the
+                        opener)                                                -> both checks SILENT
+
+    #incomplete-dialog  the A11Y-014 plant: role="dialog" with NO accessible name at all
+                        (its heading exists but nothing references it) and NO aria-modal, so
+                        assistive technology is told nothing about what the dialog is called or
+                        whether it is modal. Its focus contract is deliberately CORRECT, so
+                        A11Y-015 has nothing to say about it
+                                                       -> A11Y-014 reports, A11Y-015 silent
+
+    #leaky-dialog      the A11Y-015 plant: complete semantics (aria-modal + aria-labelledby), so
+                        A11Y-014 is silent, but a broken focus contract — opening it leaves focus
+                        on the opener, Tab walks straight out into the page behind it, and Escape
+                        does not dismiss it
+                                                       -> A11Y-014 silent, A11Y-015 reports
+
+  The page behind the dialogs is real, focusable content, so "focus escaped the dialog" is a
+  measurable state and not an accident of an empty page. Everything outside the two planted
+  defects is deliberately clean: declared lang, exactly one h1, no heading-level jumps, no empty
+  landmarks, no unnamed controls and default dark-on-white text, so neither check over-reports
+  and every other Phase 12 kind has nothing to find here.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QA Lab dialog furniture</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        line-height: 1.5;
+        background-color: #ffffff;
+        color: #1a1a1a;
+      }
+      main {
+        max-width: 50rem;
+      }
+      [role="dialog"] {
+        border: 1px solid #444444;
+        padding: 1rem;
+        margin: 1rem 0;
+        background-color: #f4f4f4;
+      }
+      [role="dialog"][hidden] {
+        display: none;
+      }
+      #behind-dialog {
+        margin-top: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Dialog accessibility furniture</h1>
+      <p>
+        A page of repository-owned harness furniture holding three model dialogs, so the dialog
+        semantics detector and the dialog focus-contract detector can each be proven sharp in
+        exactly one direction without either one covering for the other.
+      </p>
+
+      <h2>Openers</h2>
+      <p>Each opener opens one model dialog with a real click.</p>
+      <button type="button" id="open-compliant">Open the compliant dialog</button>
+      <button type="button" id="open-incomplete">Open the semantics-incomplete dialog</button>
+      <button type="button" id="open-leaky">Open the focus-leaky dialog</button>
+
+      <h2>Compliant model dialog</h2>
+      <p>
+        A modal dialog that declares everything and behaves correctly: it is named by its own
+        visible heading, declares its modality, takes focus when it opens, keeps the keyboard
+        inside itself, and closes on Escape while returning focus to the opener.
+      </p>
+      <div role="dialog" id="compliant-dialog" aria-modal="true" aria-labelledby="compliant-title" hidden>
+        <h3 id="compliant-title">Delete the run record?</h3>
+        <p>The run record and its evidence will be removed. This cannot be undone.</p>
+        <button type="button" id="compliant-accept">Delete the record</button>
+        <button type="button" id="compliant-cancel">Keep the record</button>
+      </div>
+
+      <h2>Semantics-incomplete model dialog (A11Y-014 plant)</h2>
+      <p>
+        A modal dialog whose semantics are incomplete: it carries no accessible name — the heading
+        below exists but nothing references it — and it never declares that it is modal. Its
+        keyboard behaviour is correct on purpose, so the focus-contract check stays silent here.
+      </p>
+      <div role="dialog" id="incomplete-dialog" tabindex="-1" hidden>
+        <h3 id="incomplete-title">Export the run report</h3>
+        <p>The report is written to the artifacts directory as JSON.</p>
+        <button type="button" id="incomplete-accept">Write the report</button>
+        <button type="button" id="incomplete-dismiss">Not now</button>
+      </div>
+
+      <h2>Focus-leaky model dialog (A11Y-015 plant)</h2>
+      <p>
+        A dialog whose semantics are complete — it is named and it declares its modality, so the
+        semantics check stays silent — but whose focus contract is broken: opening it leaves focus
+        on the opener, Tab walks out into the page behind it, and Escape does not dismiss it.
+      </p>
+      <div role="dialog" id="leaky-dialog" aria-modal="true" aria-labelledby="leaky-title" hidden>
+        <h3 id="leaky-title">Reset the stored credentials</h3>
+        <p>Every stored session is discarded and operators sign in again.</p>
+        <button type="button" id="leaky-accept">Reset everything</button>
+        <button type="button" id="leaky-dismiss">Cancel</button>
+      </div>
+
+      <h2>Content behind the dialogs</h2>
+      <p>
+        This region stays in the accessibility tree and stays keyboard reachable, which is exactly
+        what a modal dialog is supposed to prevent. It exists so "focus left the dialog" is an
+        observable state rather than a lucky accident of an empty page.
+      </p>
+      <div id="behind-dialog">
+        <label for="behind-note">Note kept behind the dialog</label>
+        <input id="behind-note" name="behind-note" type="text" />
+        <a id="behind-link" href="#behind-target">behind link</a>
+      </div>
+    </main>
+
+    <script>
+      const TABBABLE =
+        'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
+      const keyFor = (el) => (el.id !== '' ? `#${el.id}` : el.tagName.toLowerCase());
+
+      const isVisible = (el) => {
+        if (el.hasAttribute('hidden')) return false;
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') return false;
+        return el.getClientRects().length > 0;
+      };
+
+      const tabbableWithin = (dialog) =>
+        Array.from(dialog.querySelectorAll(TABBABLE)).filter(
+          (el) => isVisible(el) && el.tabIndex >= 0 && !el.hasAttribute('disabled'),
+        );
+
+      const openDialog = (dialog) => {
+        dialog.removeAttribute('hidden');
+        return tabbableWithin(dialog);
+      };
+
+      const closeDialog = (dialog, opener) => {
+        dialog.setAttribute('hidden', '');
+        if (opener !== null) opener.focus();
+      };
+
+      /**
+       * Wires the two correctly-behaving model dialogs. Opening moves focus to the dialog's first
+       * tabbable control, Tab/Shift-Tab cycle within the dialog and never leave it, and Escape
+       * dismisses the dialog and returns focus to the control that opened it.
+       */
+      const wireManagedDialog = (openerId, dialogId) => {
+        const opener = document.getElementById(openerId);
+        const dialog = document.getElementById(dialogId);
+        if (opener === null || dialog === null) return;
+
+        opener.addEventListener('click', () => {
+          const controls = openDialog(dialog);
+          const first = controls[0];
+          if (first !== undefined) first.focus();
+        });
+
+        dialog.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeDialog(dialog, opener);
+            return;
+          }
+          if (event.key !== 'Tab') return;
+          const controls = tabbableWithin(dialog);
+          if (controls.length === 0) return;
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          const active = document.activeElement;
+          const inside = active instanceof Element && dialog.contains(active);
+          if (event.shiftKey && (!inside || active === first)) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && inside && active === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        });
+      };
+
+      wireManagedDialog('open-compliant', 'compliant-dialog');
+      wireManagedDialog('open-incomplete', 'incomplete-dialog');
+
+      /**
+       * The A11Y-015 plant: the dialog opens and does nothing else. No focus is moved, there is no
+       * containment, and Escape is not handled — so the keyboard is free to leave the dialog and
+       * the dialog is free to stay open. The semantics on the element are complete, so the
+       * A11Y-014 check has nothing to find here.
+       */
+      const leakyOpener = document.getElementById('open-leaky');
+      const leakyDialog = document.getElementById('leaky-dialog');
+      if (leakyOpener !== null && leakyDialog !== null) {
+        leakyOpener.addEventListener('click', () => {
+          leakyDialog.removeAttribute('hidden');
+        });
+      }
+    </script>
+  </body>
+</html>

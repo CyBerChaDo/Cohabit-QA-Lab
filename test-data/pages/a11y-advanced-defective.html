@@ -2,9 +2,12 @@
 <!--
   QA Lab Phase 12 a11y-advanced defective furniture.
 
-  HARNESS FURNITURE, like the other test-data/pages — not Cohabit, and never a Cohabit screen.
-  Unlike the healthy placeholder, this page DELIBERATELY plants one defect of every Phase 12
-  accessibility kind so the advanced collector can prove it is sharp in both directions:
+   HARNESS FURNITURE, like the other test-data/pages — not Cohabit, and never a Cohabit screen.
+   Unlike the healthy placeholder, this page deliberately plants defects across the Phase 12
+   accessibility kinds that are measurable on a single page (every kind except the duplicate-id
+   defect, which lives on `a11y-duplicate-ids.html`, and the incomplete-modal-dialog
+   semantics defect, which lives on `a11y-dialog.html`) so the advanced collector can prove
+   it is sharp in both directions:
 
     - <html> has NO lang attribute                     -> document-language-missing
     - two <h1> on the page                             -> heading-structure-violation
@@ -59,9 +62,11 @@
     <h1>Second top-level heading (planted defect)</h1>
 
     <main>
-      <p>
-        A page of repository-owned harness furniture that plants one defect per Phase 12
-        accessibility kind, so the collector can prove it detects every kind it claims.
+       <p>
+       A page of repository-owned harness furniture that plants one defect per Phase 12
+       accessibility kind measurable on a single page, so the collector can prove it detects
+       every kind it claims (duplicate-id defects are on `a11y-duplicate-ids.html`;
+       incomplete-modal-dialog semantics are on `a11y-dialog.html`).
       </p>
 
       <h2>Named controls (must stay silent)</h2>

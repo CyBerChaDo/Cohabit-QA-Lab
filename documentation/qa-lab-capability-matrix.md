@@ -76,12 +76,15 @@ recurrence) was completed and verified on baseline `135b8fe` (**qa:all 172/172, 
 Phase 11 delivered the synthetic, real-data and dashboard-route perf harnesses (C1/C2/C3, ADR-0035..0037,
 PERF-001..004) and hardened their regression decision/gating layer into a pinned contract (Build 4,
 ADR-0038, PERF-005). Phase 12 expanded the accessibility baseline from one collector (A11Y-001, three
-kinds) to a dependency-free advanced collector of eleven deterministic kinds plus the shared
+kinds) to a dependency-free advanced collector of twelve deterministic kinds plus the shared
 responsive floor — unnamed widgets/labels, document language, empty landmarks, heading structure, real
 focus traps, live regions, computed WCAG contrast, duplicate ids, aria-hidden widgets holding focusable
-content, and the aria-expanded/aria-controls consistency contract, plus the 44px/24px touch-target
-boundary — proven sharp in both directions on repository-owned furniture (ADR-0039, A11Y-002..013,
-RESP-003). The catalog holds **68 entries (57 automated)**; the remaining 11 are non-automated — 2 manual by
+content, the aria-expanded/aria-controls consistency contract, and incomplete modal-dialog semantics —
+plus the modal-dialog focus contract measured separately as behaviour over real key presses (focus
+enters, stays contained, cycles, dismisses on Escape, returns to the opener) so neither dialog check
+can cover for the other, plus the 44px/24px touch-target
+boundary — proven sharp in both directions on repository-owned furniture (ADR-0039, A11Y-002..015,
+RESP-003). The catalog holds **70 entries (59 automated)**; the remaining 11 are non-automated — 2 manual by
 design and 9 blocked on supplied inputs, each with a machine-checkable gate condition and owning ADR
 (§11 of `documentation/cohabit-integration-prerequisites.md`). Earlier green gates were smoke 48/48 and production dry-run 4/4
 (Phase 2, verified 2026-09-15). The strengths that are real
@@ -118,7 +121,7 @@ work.
 | G | Privacy (evidence) | ✅ | — | P0 | yes | — |
 | H | Data integrity (synthetic) | ✅ | — | P1 | yes | ADR-0013 |
 | I | DB / schema / migration | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
-| J | Accessibility | ✅ | ⚪ | P0 | yes | semantics measured two-directionally (A11Y-001..013, ADR-0039); full WCAG scanner (axe-core) deferred (ADR-0002, ADR-0007) |
+| J | Accessibility | ✅ | ⚪ | P0 | yes | semantics measured two-directionally and the modal-dialog focus contract measured as behaviour (A11Y-001..015, ADR-0039); full WCAG scanner (axe-core) deferred (ADR-0002, ADR-0007) |
 | K | Visual regression | ✅ | ⚪ | P1 | yes | VISUAL-001 (byte-stable engine); VISUAL-002 (thresholded pixel-diff with committed reference snapshots) |
 | L | Performance | ✅ | ⚪ | P2 | no | synthetic + real-data + dashboard-route measurement of the Lab's own engines, with the regression decision/gating layer hardened (ADR-0035..ADR-0038, PERF-001..005); real-target timing deferred — ADR-0021 |
 | M | Load / stress | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
@@ -204,7 +207,7 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **Status:** F ✅ | T —
 - **Existing files:** `test-cases/{index,types,domains,export,retired-ids}.ts`, `test-cases/catalog/*.ts`,
   `scripts/verify-catalog.ts`, `scripts/catalog-report.ts`, `scripts/catalog-export.ts`, `configuration/plan.ts`.
-- **Missing work:** none. 68 catalog entries today: 57 automated, 11 non-automated (0 planned, 2 manual —
+- **Missing work:** none. 70 catalog entries today: 59 automated, 11 non-automated (0 planned, 2 manual —
   AUTH-002 (Cohabit sign-out checklist) and A11Y-009 (screen-reader checklist), 9 blocked — the eight
   Cohabit-target-dependent entries in `test-cases/catalog/cohabit.ts` plus A11Y-010 (real-page axe-core
   scan), each manual/by-design entry and each blocked entry carrying a machine-checkable `blockedReason`
@@ -378,26 +381,34 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **Why useful:** Accessibility is measurable in both directions; a detector that never finds anything
   is a fake.
 - **What QA Lab does:** Dependency-free a11y collectors proven sharp both ways (clean page → zero
-  findings; planted defects → all found), pinned by A11Y-001..A11Y-013 and the shared RESP-003 tactile
+  findings; planted defects → all found), pinned by A11Y-001..A11Y-015 and the shared RESP-003 tactile
   floor: the Phase 1.5 baseline (`helpers/a11y-detect.ts`, three kinds) plus the Phase 12 advanced
-  collector (`helpers/a11y-advanced.ts`, eleven more kinds — unnamed widgets/links and dangling labels,
+  collector (`helpers/a11y-advanced.ts`, twelve more kinds — unnamed widgets/links and dangling labels,
   missing document language, empty landmarks, heading-structure violations, real focus traps, status
   outside any live region, computed WCAG 1.4.3 text contrast, duplicate `id` attributes, `aria-hidden`
-  widgets holding focusable content, and the `aria-expanded`/`aria-controls` consistency contract) over
-  repository-owned pages, with the WCAG and touch-target arithmetic computed in Node and pinned in
-  memory; the full WCAG scanner (axe-core) stays **deferred** (ADR-0002, ADR-0007, recorded as A11Y-010).
+  widgets holding focusable content, the `aria-expanded`/`aria-controls` consistency contract, and
+  incomplete modal-dialog semantics) over repository-owned pages, with the WCAG and touch-target
+  arithmetic computed in Node and pinned in memory; the modal-dialog *focus contract* (focus enters,
+  stays contained, cycles, dismisses on Escape and returns to the opener) is measured separately as
+  behaviour over real key presses rather than as markup, so the semantic and behavioural halves of the
+  dialog story can never cover for each other; the full WCAG scanner (axe-core) stays **deferred**
+  (ADR-0002, ADR-0007, recorded as A11Y-010).
 - **Status:** F ✅ (collectors and RESP-003 verified both directions) | T ⚪ (axe-core against real
   pages is deferred — ADR-0002, ADR-0007).
 - **Existing files:** `helpers/a11y-detect.ts`, `helpers/a11y-advanced.ts`,
-  `tests/smoke/A11Y-{001,002,003,004,005,006,007,008,011,012,013}.spec.ts`, `tests/smoke/RESP-003.spec.ts`,
-  `test-cases/catalog/a11y.ts`, `test-data/pages/` (defective furniture and the duplicate-id furniture),
+  `tests/smoke/A11Y-{001,002,003,004,005,006,007,008,011,012,013,014,015}.spec.ts`, `tests/smoke/RESP-003.spec.ts`,
+  `test-cases/catalog/a11y.ts`, `test-data/pages/` (defective furniture, the duplicate-id furniture and
+  the three-model-dialog furniture),
   `documentation/decisions.md` (ADR-0002, ADR-0007, ADR-0039).
 - **Missing work:** none for the standalone baseline; A11Y-009 is manual by design (announcement
   behaviour is a host+engine property) and A11Y-010 is blocked on the ADR-0002/ADR-0007 gates.
+  Frame/iframe accessible-name checking and form-error association are explicitly deferred and are
+  not represented as covered.
 - **Dependencies:** none beyond the browser. **Standalone:** yes.
 - **Acceptance criteria:** each collector reports every planted defect kind on the defective page and
   silence on the healthy one; the planted 24x24 control violates only the 44px mobile floor and the
-  planted fixed-width element overflows exactly the viewports below 1564px.
+  planted fixed-width element overflows exactly the viewports below 1564px; each of the three model
+  dialogs is reported by exactly one of the two dialog checks and by neither for the other.
 - **What this means for me:** the Lab certifies genuinely accessible pages, and won't certify a
   broken one just because the checker is quiet.
 - **Gain:** accessibility confidence grounded in two-direction sharpness instead of a green-but-blind scan.
@@ -1279,7 +1290,7 @@ run.
 - Auth machinery and config contract — E (no-fake-auth, ADR-0003), Y (allowlist, ADR-0006).
 - Browser matrix — C: 3×7 matrix defined and structurally enforced (ADR-0001); full 7-profile local
   Chromium matrix enabled (ADR-0009); RESP-001 proves injected viewports reach the page.
-- Detection/measurement machinery — J (a11y collectors A11Y-001..013 + RESP-003 floor), K (visual engine), N (fault injection),
+- Detection/measurement machinery — J (a11y collectors A11Y-001..015 + RESP-003 floor), K (visual engine), N (fault injection),
   O (network conditioning), F (SEC-001 automated + INFRA-007), AD (HEALTH-001..003 + INFRA-015),
   H/AE (synthetic data + ownership/teardown, ADR-0013).
 - Reporting/analytics — Z, AH, AI, AF, AG, AL (defect export, ADR-0011), AP (backup/restore,
@@ -1287,13 +1298,13 @@ run.
 - Performance — L: synthetic, real-data and dashboard-route harnesses over the Lab's own engines and
   the hardened regression decision/gating layer (Builds 1-4, ADR-0035..0038, PERF-001..005),
   on-demand and evidence-local.
-- Accessibility — J: dependency-free collectors A11Y-001..013 and the shared RESP-003 floor,
-  two-directionally sharp over repository-owned furniture (Build 1 verified + Build 2 implemented,
-  ADR-0039).
+- Accessibility — J: dependency-free collectors A11Y-001..015 and the shared RESP-003 floor,
+  two-directionally sharp over repository-owned furniture (Build 1 verified + Build 2 implemented +
+  Build 3 implemented, ADR-0039).
 - AB — pipeline defined and locally composed (ADR-0019), **and verified on a real GitHub runner**:
   run `35365221584` at commit `7e82ebd` reported SUCCESS with one metadata artifact (ADR-0022).
 
-The catalog holds **68 entries (57 automated)** — the remaining 11 are non-automated (2 manual by
+The catalog holds **70 entries (59 automated)** — the remaining 11 are non-automated (2 manual by
 design — AUTH-002, A11Y-009 — and 9 blocked with machine-checkable gate conditions and owning ADRs).
 The executed phase route is recorded in `documentation/phase-status.md`:
 Phase 3 certified (2026-09-19, `npm run ci` green, `qa:all` **98/98**), Phase 4 frozen on its
@@ -1303,7 +1314,7 @@ dashboard baseline `98cedac` (`qa:all` **161/161** at 6.5), Phase 7 certified/fr
 skipped). Phase 9 (visual regression) is complete and verified — pinned by VISUAL-002 and RESP-002
 with 10 committed reference snapshots (ADR-0033); Phase 10 (automated coverage expansion, ADR-0034)
 is complete and verified — catalog 50/41/9/41, `qa:all` **189/189**, `metrics:alerts` no alerts fired.
-Both are recorded in `documentation/phase-status.md`. Phase 11 (performance, ADR-0035..0038) is complete across Builds 1-4 (catalog 55/46/9/46, PERF-001..005). Phase 12 (advanced accessibility, ADR-0039) is **COMPLETE (Build 1, verified)** and **BUILD 2 implemented**, catalog 68/57/11/57, A11Y-002..008 + RESP-003 verified at Build 1 (typecheck PASS, verify PASS (65/54/11/54), `qa:smoke --grep "@A11Y|@RESP-003"` PASS (9/9), `qa:all` PASS (240/240, 239+1, 0 failed/0 timed out/0 skipped/0 policy violations), black-background contrast correction PASS, `audit:deps` PASS (0 vulnerabilities), `git diff --check` PASS) and Building 2's A11Y-011..013 passing typecheck and verify (68/57/11/57) with suite runs operator-pending. Earlier recorded green
+Both are recorded in `documentation/phase-status.md`. Phase 11 (performance, ADR-0035..0038) is complete across Builds 1-4 (catalog 55/46/9/46, PERF-001..005). Phase 12 (advanced accessibility, ADR-0039) is **COMPLETE (Build 1, verified)** and **BUILD 2 and BUILD 3 implemented**, catalog 70/59/11/59, A11Y-002..008 + RESP-003 verified at Build 1 (typecheck PASS, verify PASS (65/54/11/54), `qa:smoke --grep "@A11Y|@RESP-003"` PASS (9/9), `qa:all` PASS (240/240, 239+1, 0 failed/0 timed out/0 skipped/0 policy violations), black-background contrast correction PASS, `audit:deps` PASS (0 vulnerabilities), `git diff --check` PASS) and Building 2's A11Y-011..013 passing typecheck and verify (68/57/11/57) with suite runs operator-pending. Build 3's A11Y-014 (incomplete modal-dialog semantics) and A11Y-015 (modal-dialog focus contract, measured as behaviour over real key presses rather than as markup) are implemented and await operator execution of typecheck / verify / targeted smoke; the Build 3 session's shell was wedged and could not run any gate. Earlier recorded green
 gates: smoke 48/48 and production dry-run 4/4 (Phase 2, verified 2026-09-15).
 
 **Deferred by recorded decision today (⚪):** D (ADR-0020); P, Q, E-real-login (ADR-0017, ADR-0003);
@@ -1363,7 +1374,7 @@ Every deferral has a recorded decision, so a fresh reader knows why:
 |---|---|---|
 | D — API harness | no speculative API harness; domain reserved | ADR-0020 (`decisions.md`) |
 | P — business-flow, Q — payments, E — real sign-in | no speculative implementation of product flows, billing or fake login | ADR-0017, ADR-0003 (`decisions.md`) |
-| J — full WCAG scanner (axe-core) | dependency-free collectors (A11Y-001..013) stay the foundation; the real-page scan gate is recorded as A11Y-010 | ADR-0002, ADR-0007 (`decisions.md`), ADR-0039 |
+| J — full WCAG scanner (axe-core) | dependency-free collectors (A11Y-001..015) stay the foundation; the real-page scan gate is recorded as A11Y-010 | ADR-0002, ADR-0007 (`decisions.md`), ADR-0039 |
 | C — Firefox/WebKit local execution | assigned to remote/CI host; locally Chromium only | ADR-0001 (`decisions.md`) |
 | C — real-product responsive/layout checks | no external application in this product's scope | ADR-0021 (`decisions.md`) |
 | F — SEC-001 production calibration | SEC-001 stays non-production-eligible until baselines match a real target | open decision 6 |
