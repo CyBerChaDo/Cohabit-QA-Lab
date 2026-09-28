@@ -23,6 +23,7 @@ import type { RunPlan } from '../configuration/plan.ts';
 import { policyViolationSummary } from '../helpers/failure-text.ts';
 import { testIdsInTags } from '../test-cases/domains.ts';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 
 export const MAX_FAILURE_SUMMARY_CHARS = 280;
 
@@ -184,7 +185,9 @@ export function buildManifest(input: ManifestBuildInput): RunManifest {
     schemaVersion: 2,
     generatedAt: new Date().toISOString(),
     run: {
-      runId: input.runId ?? `${new Date(input.startedAtIso).toISOString().replace(/[-:.TZ]/g, '')}-${process.pid}`,
+      runId:
+        input.runId ??
+        `${new Date(input.startedAtIso).toISOString().replace(/[-:.TZ]/g, '')}-${process.pid}-${randomUUID()}`,
       startedAt: input.startedAtIso,
       durationMs: input.durationMs,
       expectedTests: input.expectedTests,

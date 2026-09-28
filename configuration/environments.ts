@@ -68,8 +68,11 @@ export const ALLOWED_HOSTS_ENV_VAR = 'COHABIT_ALLOWED_HOSTS';
 export const RUN_SEED_ENV_VAR = 'COHABIT_QA_RUN_SEED';
 
 /**
- * Stable run identifier. When set, the run uses this id; otherwise one is generated
- * from the start time and process id. Read by the manifest builder.
+ * Stable run identifier. When set, the run uses this trimmed value; otherwise one is
+ * generated as `${timestamp}-${pid}-${uuid}`, keeping the timestamp as the lexicographic
+ * prefix so run ordering stays chronological while PID plus UUID keep concurrent runs
+ * collision-resistant across processes, machines, and PID namespaces. Read by the
+ * manifest builder.
  */
 export const RUN_ID_ENV_VAR = 'COHABIT_QA_RUN_ID';
 

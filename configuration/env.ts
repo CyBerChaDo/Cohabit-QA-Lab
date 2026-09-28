@@ -7,6 +7,7 @@
  * target (or a silently missing one) is more dangerous than a crash.
  */
 
+import { randomUUID } from 'node:crypto';
 import {
   ALLOW_DESTRUCTIVE_ENV_VAR,
   ALLOWED_HOSTS_ENV_VAR,
@@ -60,7 +61,12 @@ export interface QaConfig {
   authReuseOptIn: boolean;
   /** Whether this looks like an automated pipeline run. Read here so specs and config files never touch process.env. */
   isCi: boolean;
-  /** Stable run identifier, from COHABIT_QA_RUN_ID when set, otherwise generated. */
+  /**
+   * Stable run identifier: the trimmed COHABIT_QA_RUN_ID when set, otherwise a generated
+   * `${timestamp}-${pid}-${uuid}` value that stays collision-resistant across concurrent
+   * processes, machines, and PID namespaces while keeping the timestamp as the
+   * lexicographic prefix so run ordering remains chronological.
+   */
   runId: string;
   /** Non-fatal configuration observations, surfaced in the run banner. */
   warnings: string[];
@@ -174,7 +180,14 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): QaConfig {
   const rawRunSeed = source[RUN_SEED_ENV_VAR];
   const runSeed = rawRunSeed === undefined || rawRunSeed.trim() === '' ? DEFAULT_QA_RUN_SEED : rawRunSeed.trim();
   const rawRunId = source[RUN_ID_ENV_VAR];
-  const runId = rawRunId !== undefined && rawRunId.trim() !== '' ? rawRunId.trim() : `${new Date().toISOString().replace(/[-:.TZ]/g, '')}-${process.pid}`;
+  // Explicit override wins; the generated fallback keeps the timestamp first so lexicographic
+  // run ordering stays chronological, then PID and a UUID so concurrent runs on the same host,
+  // across machines, or inside recycled PID namespaces cannot collide. Never written back to
+  // process.env: generation happens here, once, per configuration load.
+  const runId =
+    rawRunId !== undefined && rawRunId.trim() !== ''
+      ? rawRunId.trim()
+      : `${new Date().toISOString().replace(/[-:.TZ]/g, '')}-${process.pid}-${randomUUID()}`;
 
   // --- Artifact policy follows the safety class, and is validated for coherence.
   const permitsRichEvidence = environment.safetyClass === 'mutable';
