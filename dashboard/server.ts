@@ -27,10 +27,23 @@
  * Configuration eager-loading is deliberately guarded: configuration/env.ts resolves the process
  * environment the moment it is imported, so a misconfigured shell must not take the whole dashboard
  * down. config/plan imports are loaded lazily for the same reason.
+ *
+ * IMPORTING THIS FILE IS SIDE-EFFECT FREE
+ *
+ * This module is also a library. `buildQualityIntelligenceState()` is imported directly by specs
+ * (REC-001, RISK-001) to assert on the payload the `/api/quality-intelligence` route serves, and a
+ * module that bound port 4180 as a side effect of being imported would hand the first importer a
+ * listener nobody asked for. Under a second Playwright worker that is worse than a nuisance: two
+ * workers import it concurrently, the second `listen()` collides with EADDRINUSE, and the failure
+ * surfaces as an unrelated-looking error in whichever worker lost the race.
+ *
+ * So the HTTP server is constructed and bound only when this file is the process entry point
+ * (`node dashboard/server.ts`, i.e. `npm run dashboard`). Importing it is inert. The port
+ * resolution, the localhost-only binding and every read-only guarantee below are unchanged.
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -1179,12 +1192,29 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   sendJson(res, 404, { error: 'not found — the dashboard serves /, /app.js, /app.css, /api/* and /evidence/*' });
 }
 
-const server = createServer((req: IncomingMessage, res: ServerResponse): void => {
-  handleRequest(req, res).catch((error: unknown) => {
-    process.stderr.write(`dashboard: unhandled request error: ${String(error)}\n`);
-    if (!res.headersSent) sendJson(res, 500, { error: 'internal dashboard error' });
-  });
-});
+/**
+ * Whether this file is the process entry point, rather than a module something else imported.
+ *
+ * ESM has no `require.main`, so the comparison is between this module's own resolved path and the
+ * script Node was launched with (`process.argv[1]`). Both sides go through `realpathSync` because a
+ * symlinked checkout — a `node_modules/.bin` shim, a pnpm store link, `/tmp` on macOS — resolves to
+ * two different absolute paths for the very same file, and a plain string comparison would leave the
+ * dashboard refusing to start for a reason that looks like a port conflict.
+ *
+ * Every failure path resolves to `false`. An entry point that cannot be resolved is treated as "this
+ * was imported", because the one thing this guard must never do is bind a port that an importing
+ * caller never asked for: a dashboard that stays silent is a smaller failure than a listener that
+ * collides with a second worker's.
+ */
+function isProcessEntryPoint(): boolean {
+  const entry = process.argv[1];
+  if (entry === undefined || entry === '') return false;
+  try {
+    return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
 
 async function main(): Promise<void> {
   const HEADLINE = '='.repeat(72);
@@ -1216,7 +1246,15 @@ async function main(): Promise<void> {
     ].join('\n'),
   );
   const port = resolveDashboardPort();
+  // Created here rather than at module scope so that importing this file leaves no server object
+  // behind at all, not merely an unlistened one.
+  const server = createServer((req: IncomingMessage, res: ServerResponse): void => {
+    handleRequest(req, res).catch((error: unknown) => {
+      process.stderr.write(`dashboard: unhandled request error: ${String(error)}\n`);
+      if (!res.headersSent) sendJson(res, 500, { error: 'internal dashboard error' });
+    });
+  });
   server.listen(port, '127.0.0.1');
 }
 
-void main();
+if (isProcessEntryPoint()) void main();

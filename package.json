@@ -45,6 +45,7 @@
     "qa:smoke:repeat": "playwright test --project=chromium-desktop --repeat-each=3",
     "qa:auth": "playwright test --project=chromium-desktop-authenticated",
     "qa:all": "playwright test",
+    "qa:parallel-check": "node scripts/parallel-integrity-check.ts",
     "flake:analytics": "node scripts/flake-analytics.ts",
     "slo:report": "node scripts/slo-report.ts",
     "ai:policy": "node scripts/trend-policy-report.ts"

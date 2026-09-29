@@ -560,4 +560,42 @@ export const infraCases: readonly TestCaseDefinition[] = [
     notes:
       'The machinery that will produce deliberate failure evidence for future resilience suites is itself verified in both directions, in the same shape as INFRA-015. Not productionSafe: it describes the QA Lab harness, not the product.',
   },
+
+  {
+    id: 'INFRA-018',
+    title: 'Manifest record order is a deterministic total order, not a completion race',
+    feature: 'INFRA',
+    category: 'smoke',
+    priority: 'P2',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: ['None. This test is pure logic and starts no browser.'],
+    dataRequirements: ['None. Manifest records are fabricated in-test; no external data source.'],
+    steps: [
+      'Build a record set spanning several projects and files, mixed-case titles, a setup task, a retry attempt and a failure carrying a class and a summary.',
+      'Build a manifest from every permutation of that set and assert all of them serialize the records in the same order, so the order is a function of the record set and not of arrival order.',
+      'Assert the canonical order is identity-first (project, then file, then title) and is code-unit rather than locale ordered, so the same evidence orders identically on any machine.',
+      'Assert the input array is not mutated by sorting it, so a reporter cannot be corrupted by having its buffer reordered underneath it.',
+      'Assert the schema, record count, totals and per-record failure-class normalization are unchanged by the addition of an order.',
+      'Build the same set at one identical run timestamp and years apart, and assert the serialized order is identical, then assert every permutation at one identical timestamp still yields one sequence.',
+      'Assert the manifest exposes no per-record timestamp, so a time-based key has nothing to discriminate records with.',
+      'Assert the comparator is reflexive, antisymmetric and transitive across every triple, and that two records compare equal only when they are byte-identical.',
+      'Assert no two records in a realistic set share an order key, so the whole-record tiebreak — which would read duration — is never reached.',
+      'Assert the attempt number orders numerically rather than lexically.',
+    ],
+    expected:
+      'The manifest serializes its records in one canonical order that is a total order over the record set: every permutation, every run timestamp, and every machine locale produce the same sequence, and ordering never depends on test duration or on which worker happened to run a test. A run with two or more workers therefore produces the same evidence bytes as a run with one, which is what the failure-clustering and defect-export engines rely on when they claim deterministic, reproducible output (ADR-0025, ADR-0040).',
+    tags: ['smoke', 'infra', 'read-only', 'reporting', 'parallel'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/INFRA-018.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Closes the one hole in the manifest contract INFRA-006 pins. The reporter collects records in onTestEnd order, which is completion order: harmless at workers: 1, a race the moment a second worker exists. Failure clustering samples the first observation of a cluster as its representative failure and emits clusters in first-encounter order, and the defect export appends evidence in manifest order, so completion order silently broke both engines\u2019 determinism claim. Fixed at the source rather than at each read site. Not productionSafe: it describes the QA Lab harness, not the product.',
+  },
 ];

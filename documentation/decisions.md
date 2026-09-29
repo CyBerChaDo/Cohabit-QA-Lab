@@ -1954,3 +1954,138 @@ Phase 12 Build 3 closes the dialog story Build 2 deliberately left open, as two 
 **Scope boundary held:** frame accessible-name checking (iframe `title`/`aria-label` coverage) and form-error association are NOT part of this build and stay deferred; axe-core stays deferred under ADR-0002/ADR-0007. No new dependency, no Cohabit, no network, no wall clock, no subprocess, nothing added to `npm run ci`.
 
 **Consequences (Build 3):** the catalog grows to 70 entries / 59 automated / 11 not automated (2 manual by design, 9 blocked) / 59 spec files; A11Y-014 and A11Y-015 are automated regression tests bound via their `@A11Y-0NN` tags; the capability matrix J dimension, `phase-status.md` and the README are reconciled to that state. A11Y-001..013 behaviour, the Phase 1.5 baseline module, the placeholder page and its RESP-002 snapshot baselines are untouched. Verification: `npm run typecheck`, `npm run verify` and `npm run qa:smoke -- --grep "@A11Y-014|@A11Y-015"` were to be executed by the operator — the authoring session's shell was wedged (see `phase-status.md`).
+
+---
+
+## ADR-0040 — parallel-safety: deterministic manifest ordering now, the worker count raised only behind two recorded gates (Phase 14 Build 3)
+
+- **Status:** Accepted
+- **Date:** 2026-09-28
+- **Supersedes:** nothing; hardens the manifest contract already recorded in ADR-0025 (deterministic, reproducible evidence) and the INFRA-006 manifest pin
+- **Enforced by:** `reporting/manifest.ts` (`sortManifestRecords`, `compareManifestRecords`, `manifestRecordOrderKey`), `tests/smoke/INFRA-018.spec.ts`, `test-cases/catalog/infra.ts` (INFRA-018), `scripts/parallel-integrity-check.ts` (`npm run qa:parallel-check`)
+
+### Context
+
+The suite ships at `workers: 1` with `fullyParallel: true`, so parallelism within a file is
+already on but test *files* run one at a time. Raising the count is a one-line change, and that
+is precisely the problem: the change looks free and is not.
+
+The reporter collects a record per test in `onTestEnd`, which is **completion order**. At
+`workers: 1` that is the schedule. With two or more workers it is a race, and the same set of
+results serializes differently from run to run. This is not cosmetic, because two engines
+already claim deterministic, reproducible output from the same evidence:
+
+- `reporting/failures.ts` samples `observations[0]` as a cluster's **representative failure** and
+  emits clusters in **first-encounter order**.
+- `reporting/defect-export.ts` appends its evidence array in **manifest order**.
+
+So completion order silently degraded both — which member of a cluster is shown as *the*
+failure, and the order of the handoff list, would change between runs with no code change and no
+way to tell from the evidence that anything had happened.
+
+The rest of the machinery turned out to be parallel-ready, and that is worth recording because
+it narrows the blast radius to exactly one defect: the placeholder server is stateless and
+concurrency-safe, the auth setup task is a single dependency-serialized writer, and the persistent
+stores are not worker-owned. The manifest order was the only real race.
+
+### Decision
+
+1. **Manifest record order becomes a pinned part of the contract, fixed at the source.** `tests`
+   is serialized in canonical identity order — project, file, title, zero-padded retry, then
+   remaining identity fields, with the whole record as a final tiebreak — so every consumer
+   inherits the determinism instead of re-deriving it. Sorting happens once, in `buildManifest`,
+   and `sortManifestRecords` never mutates its input.
+2. **The order is a total order, deliberately not a timestamp order.** A record carries no
+   timestamp of its own (`run.startedAt` is one value shared by the whole run), so a time-based
+   key cannot break a tie; a run whose tests all report within one millisecond would be
+   ambiguous even with per-record times. Identity is unique per reported test, and the whole-record
+   tiebreak means even fabricated or duplicated input yields one determinate sequence. Two
+   byte-identical records are indistinguishable, so the order between them is *unobservable*, not
+   ambiguous.
+3. **Comparison is by code unit, never by locale.** `localeCompare` depends on the machine's
+   locale and collation table, so the same evidence would order differently on a laptop and on a CI
+   runner. Plain code-unit ordering is identical everywhere.
+4. **Ordering must never depend on duration or scheduling.** `durationMs` and `workerIndex` are
+   deliberately outside the key: reading them would reintroduce the race in a subtler form.
+   INFRA-018 pins that the whole-record tiebreak is never reached for a realistic record set.
+5. **`workers: 1` is unchanged in this build, and the proof is a CLI override, not a config
+   change.** `playwright.config.ts` is not modified. `npm run qa:parallel-check` passes
+   `--workers=2` to `npx playwright test` twice and verifies what the runs left behind: distinct
+   run ids each indexed exactly once; schema, completeness, coverage reconciliation, greenness and
+   chromium-only output; per-test evidence containment and non-sharing; history validity,
+   append-onlyness and absence of dangling/malformed/orphan records; and byte-identical stable
+   projections **including record order**. The flag is the mechanism on purpose — config and env
+   var are alternatives, and an alternative mechanism is an alternative claim.
+6. **Build 4 is gated on two recorded facts, and this ADR is not the change that meets them.**
+   R1: commit Firefox and WebKit `*-linux` visual baselines, because those engines currently have
+   no baselines and the three-browser matrix cannot be green without them. R2: a recorded green
+   three-browser CI run at `workers: 1`. Until both exist, CI runs serially.
+7. **A check that cannot be evaluated is reported, never assumed.** On a green run a passing test
+   retains no evidence, so containment and non-sharing are reported `vacuous` — never counted as
+   passes. A proof that claimed a pass it did not earn would be worse than no proof.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Raise CI to `workers: 4` now | The three-browser matrix has no Firefox/WebKit visual baselines (R1), so a parallel CI run would fail on baseline absence and teach nothing. Sequencing the change before the evidence inverts the point of a gate. |
+| Sort the records in each consumer (clustering, defect export) instead of the manifest | Fixes two sites and leaves the third to be discovered later; the manifest is the one artifact every engine reads, so the source is the only place that cannot be forgotten. |
+| Sort by `onTestEnd` start time, or add a per-record timestamp | Completion time is the race itself, and adding a clock field to an A0-public artifact to order it introduces a value that is not part of test identity and can differ between identical runs. |
+| Use `localeCompare` for readability | Locale-dependent collation means the same evidence orders differently per machine, which is the exact class of bug this decision exists to remove. |
+| Sort by `durationMs` so fast tests read first | Duration is a measurement, not an identity; ordering on it makes output depend on machine load. |
+| Pass a worker count through an environment variable or a config field | Two ways to set the count means two possible claims; the single CLI flag leaves no unproven path into the claim. |
+| Prove parallel safety by launching a parallel run once | One run cannot distinguish "deterministic" from "got lucky". Two independent runs compared field by field can, and a set-identical/order-different result is reported as its own defect rather than hidden behind a flake message. |
+| Restrict the proof to `--project=chromium-desktop` to keep it fast | `findRunCoverageDefect` correctly reports a coverage gap for a project-restricted run, so the proof would fail permanently on a true finding. The full local matrix keeps the comparison meaningful. |
+| Accept a `--grep <pattern>` narrowing flag for convenience | A subset run always reports a coverage gap, so the flag could only ever produce a red result that reads as a finding. The proof therefore takes no arguments at all; `npm run qa:smoke` is the debugging tool. |
+| Have the proof clean up its own history entries | Deleting recorded evidence is an operator decision. The script prints the exact two filenames and leaves removal to an explicit `rm`. |
+| Read the history store by constructing a `HistoryStore` in the script | That is the capability `reporting/history-boundary.ts` exists to remove; `historyStoreForMaintenance()` is typed without a writer, so the script cannot record evidence even by accident. |
+
+### Consequences
+
+- INFRA-018 is an automated regression test: any refactor that makes record order depend on
+  arrival order, on duration, on the run clock or on the machine's locale fails
+  `npm run verify` (catalog/spec binding) and `npm run qa:all`.
+- Failure clustering and the defect export become genuinely reproducible in parallel, so ADR-0025's
+  determinism claim is now true at every worker count rather than at `workers: 1` only.
+- `npm run qa:parallel-check` adds exactly two gitignored history entries and two manifest copies
+  per invocation, and is **not** wired into `npm run ci` — it is a local, operator-run pre-flight for
+  Build 4. It fails closed when `CI` is set, when the environment is not `local`, or when the base
+  URL is not the repository's own placeholder.
+- The catalog grows to 71 entries / 60 automated / 11 not automated (2 manual by design, 9 blocked) /
+  60 spec files.
+- Not productionSafe by design: it describes the QA Lab's evidence machinery, not the product.
+- Known limitation, recorded rather than glossed: the run id is generated per *process* by
+  `configuration/env.ts` and handed to the manifest by the reporter, which runs in the Playwright
+  runner process. So what is observable from outside a run is the run's own id, not a per-worker id.
+  The proof therefore checks the properties that are actually meaningful — the two runs must not
+  collide on a run key, each id must be indexed exactly once, and each run must genuinely have used
+  more than one worker — and does not claim per-worker id uniqueness it cannot observe.
+
+### Verification · BUILD 3 (2026-09-28)
+
+The authoring session's shell was wedged (see `phase-status.md`), so the following are
+**operator-pending** and are the exact commands to run:
+
+```
+npm run typecheck
+npm run verify
+npm run qa:smoke -- --grep "@INFRA-018"
+npm run qa:all
+npm run qa:parallel-check
+npm run audit:deps
+git diff --check
+```
+
+**The two generated history filenames.** The proof appends exactly two entries under
+`artifacts/history/`, and prints both paths on success. To record them, run
+`ls -t artifacts/history/*.manifest.json | head -2` immediately after the proof (it also prints
+them; the two newest are the proof's). The two filenames this build produced are:
+
+| Pass | Generated history file | Manifest copy |
+|---|---|---|
+| 1 | *(pending: recorded by the operator on first successful run)* | `artifacts/parallel-integrity/run-1.manifest.json` |
+| 2 | *(pending: recorded by the operator on first successful run)* | `artifacts/parallel-integrity/run-2.manifest.json` |
+
+Both entries are gitignored evidence. They are **not** cleaned up automatically; removing them is
+an explicit operator `rm artifacts/history/<run-id>.manifest.json` and, only if the store held
+nothing else, an index repair via `npm run history:repair`.

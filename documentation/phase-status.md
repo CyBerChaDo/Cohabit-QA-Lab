@@ -1669,3 +1669,118 @@ All release-blocking issues identified during the Phase 13 audit have been resol
 - The final implementation baseline is `5018c9d`.
 - No commit, push, or git history rewrite accompanies this freeze record.
 - All intentional limitations and deferred entries are preserved and recorded honestly.
+
+---
+
+## Phase 14 — Parallel-safety hardening · BUILD 3
+
+**Goal:** make the repository *safe* to run with more than one Playwright worker, and record the
+evidence — without changing the worker count. This is the documented release-blocking justification
+Phase 13's freeze requires: raising CI parallelism is a one-line change that currently would break
+two engines' determinism guarantee, so the defect is fixed first and the change stays gated.
+
+**Not a phase that reopens the freeze.** No production behaviour, dependency, browser policy or
+visual baseline changes here. Phase 13's preserved limitations (A11Y-009 manual, A11Y-010 blocked,
+A11Y-016 deferred, 9 blocked entries) are untouched.
+
+### Decision record
+
+- **ADR-0040 (Build 3)** — manifest record order becomes a pinned part of the manifest contract and
+  is a *total* order over record identity, compared by code unit and never by locale, timestamp or
+  duration. `workers: 1` stays in `playwright.config.ts`; parallelism is proven with the Playwright
+  `--workers=2` **CLI override** only, so there is no second mechanism that could satisfy a
+  worker-count claim. See `documentation/decisions.md` and the "Parallel safety" section of
+  `documentation/ci.md`.
+
+### Why this was release-blocking
+
+The reporter collects records in `onTestEnd` order — completion order, harmless at `workers: 1` and
+a race at any higher count. Two engines already claim deterministic, reproducible output from that
+evidence, and both inherited the race: `reporting/failures.ts` takes a cluster's first-encountered
+observation as its **representative failure** and emits clusters in first-encounter order, and
+`reporting/defect-export.ts` appends evidence in **manifest order**. So which member of a cluster
+was shown as *the* failure, and the order of the tracker handoff, would have changed between runs
+with no code change. Everything else audited parallel-ready (placeholder server stateless, auth
+setup a single dependency-serialized writer, persistent stores not worker-owned), so the manifest
+order was the one real defect.
+
+### Baseline
+
+| Fact | Value |
+|---|---|
+| Prior baseline | Phase 13 freeze commit `5018c9d`; `qa:all` 245/245; `verify` 70/59/11/59 |
+| `playwright.config.ts` | **unchanged** — `fullyParallel: true`, `workers: 1`, `retries: 0` |
+| Coverage after | catalog **71 entries / 60 automated / 11 not automated (2 manual, 9 blocked) / 60 spec files** |
+| Expected `qa:all` | 248 (245 + 3 new INFRA-018 tests) — to be confirmed by the operator |
+
+### Deliverables
+
+| Deliverable | Where |
+|---|---|
+| Canonical total order over manifest records (`manifestRecordOrderKey`, `compareManifestRecords`, `sortManifestRecords`), applied once in `buildManifest` | `reporting/manifest.ts` |
+| INFRA-018 spec: permutation-invariant order, clock-independent order, comparator totality/antisymmetry/transitivity, locale independence, numeric retry order, no duration dependence, input array not mutated, schema/totals/normalization unchanged | `tests/smoke/INFRA-018.spec.ts` |
+| Catalog entry for INFRA-018 (automated, read-only, local-only, not productionSafe) | `test-cases/catalog/infra.ts` |
+| Two-run local `--workers=2` integrity proof: run-id uniqueness, manifest validity/completeness/coverage/greenness/chromium-only, evidence containment and non-sharing, history validity/append-only/no-dangling/no-malformed/no-orphans, no unexpected history artifacts, byte-identical stable projections including order | `scripts/parallel-integrity-check.ts` (`npm run qa:parallel-check`) |
+| npm script | `package.json` → `qa:parallel-check` |
+| ADR-0040, CI parallel-safety section, this record | `documentation/decisions.md`, `documentation/ci.md`, `documentation/phase-status.md` |
+
+### Verification record · implementation complete; verification execution pending
+
+- `npm run typecheck` — **to be executed by the operator** (the authoring session's shell is wedged again; `node --version` hangs until timeout, as recorded for Phase 11 Builds 1–4 and Phase 12 Build 3)
+- `npm run verify` — **to be executed** (expected: 71 entries / 60 automated / 11 not automated / 60 spec files)
+- `npm run qa:smoke -- --grep "@INFRA-018"` — **to be executed** (expected: 3/3)
+- `npm run qa:all` — **to be executed** (expected: 248)
+- `npm run qa:parallel-check` — **to be executed**; appends exactly two gitignored history entries and prints both paths (ADR-0040 records where to paste them)
+- `npm run audit:deps` — no dependencies changed by this build; expected unchanged
+- `git diff --check` — **to be executed**
+
+Until those are run and recorded green, this build must not be described as verified.
+
+### Gates for Build 4 (raise the worker count)
+
+Build 4 is **not** this build. It is a one-line change to `workers` in `playwright.config.ts`, and
+it requires both of the following recorded first:
+
+| Gate | Status | Requirement |
+|---|---|---|
+| **R1** — visual baselines exist for every browser the CI host enables | **NOT MET** | Firefox and WebKit have **no committed `*-linux` baselines** for `VISUAL-002` / `RESP-002`; those two engines are chromium-only in `tests/**/*-snapshots/`. A parallel CI run would fail on baseline absence and teach nothing. Requires committed baselines (e.g. via `npm run visual:update` on a machine that can launch all three engines). |
+| **R2** — green three-browser CI run at `workers: 1` | **NOT MET** | Needs a recorded green `npm run ci` (chromium + Firefox + WebKit) at the current serial setting, to establish the parallel baseline that Build 4 is compared against. |
+| Parallel integrity at `workers: 2` | pending operator run | `npm run qa:parallel-check` green, with the two generated history filenames recorded in ADR-0040. |
+
+Build 4 must not land while R1 or R2 is unmet. The pre-existing Firefox/WebKit baseline absence is
+a **repository defect, not a scope choice**, and is recorded as R1 rather than worked around.
+
+### Rules this phase respects
+
+- No new dependencies; no lockfile change; no network, database, queue, lock or external service.
+- `playwright.config.ts` is not modified. No worker environment variable is introduced, so the CLI
+  flag is the only way to change the count.
+- No CI worker wiring, no browser-policy change, no visual-baseline change, no `npm run ci` change.
+- `qa:parallel-check` is local and operator-run; it is deliberately **not** added to `npm run ci`,
+  and it fails closed under `CI`, outside `local`, or against a non-placeholder base URL.
+- The proof writes only under the gitignored `artifacts/` tree, never invokes `ci:metrics` /
+  `metrics:record` / `failures:cluster`, and reaches the history store only through
+  `historyStoreForMaintenance()` — the surface typed without a writer. It prints the two history
+  filenames it caused and deletes nothing.
+- Deterministic: the ordering contract is pinned in memory (INFRA-018) with no browser, and the
+  ordering key reads no clock, no locale and no duration.
+- Nothing productionSafe here: this describes the QA Lab's evidence machinery, not the product.
+- No commit, push, or git history rewrite.
+
+### Deliberately not done (Build 3)
+
+- **The worker count is not raised** — not in CI, not locally, not anywhere. `workers: 1` stands.
+- **No narrowed proof invocation:** the script takes **no arguments**. `--grep` or `--project`
+  selects a subset, and `findRunCoverageDefect` correctly reports a coverage gap for a subset run,
+  so such a flag could only ever produce a red result that reads as a finding. Debugging one test is
+  `npm run qa:smoke`; the full local chromium-only matrix runs.
+- **No three-browser parallel proof**: `CI=true` enables Firefox and WebKit, which cannot launch
+  here and have no baselines (R1). The proof asserts chromium-only from the run itself rather than
+  assuming it.
+- **No per-worker run-id claim**: the run id is generated per *process* and handed to the manifest
+  by the reporter, which runs in the Playwright runner process, so per-worker uniqueness is not
+  observable from outside. The meaningful properties are checked instead (distinct run ids, each
+  indexed exactly once, each run genuinely using >1 worker) and the limitation is recorded in
+  ADR-0040 rather than papered over.
+- **No fixing of the Firefox/WebKit baseline gap** — that is R1, gated for Build 4.
+- No non-automated coverage added, no manual checklist, no retires, no re-scoped blocked entries.

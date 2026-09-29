@@ -11,6 +11,12 @@
  * `findRunCoverageDefect` cross-checks the two so a plan entry with no executed record — or an
  * executed record no plan entry declares — can never read as fully covered.
  *
+ * Record ordering is part of that contract too, and it is a total order rather than a
+ * best-effort sort: `tests` is serialized in canonical identity order so two runs reporting the
+ * same results produce the same manifest bytes no matter how many workers were running. Every
+ * downstream engine (failure clustering, defect export) inherits that determinism instead of
+ * re-deriving it. See `manifestRecordOrderKey` and INFRA-018.
+ *
  * Artifact-security rules this module enforces structurally:
  *  - the manifest only ever receives the base-URL *host*; the full URL never reaches it — it is
  *    not a field, so it cannot leak by accident;
@@ -153,10 +159,95 @@ export function browserFromProjectName(projectName: string): string | null {
   return browser ?? null;
 }
 
+/**
+ * The canonical order of manifest records — a total order, so parallel runs serialize identically.
+ *
+ * WHY THIS EXISTS
+ *
+ * The reporter records tests in `onTestEnd`, which is *completion* order. With one worker that is
+ * the schedule; with two or more it is a race, so the same set of results would serialize
+ * differently from run to run. That is not cosmetic. `reporting/failures.ts` samples
+ * `observations[0]` as a cluster's representative failure and emits clusters in first-encounter
+ * order, and `reporting/defect-export.ts` appends its evidence in manifest order. Both engines
+ * claim deterministic, reproducible output from the same input evidence (ADR-0025); completion
+ * order silently broke that claim the moment a second worker existed. Ordering the records here
+ * fixes every consumer at the source rather than at each read site.
+ *
+ * WHY A TOTAL ORDER AND NOT A TIMESTAMP
+ *
+ * A record carries no timestamp of its own — `run.startedAt` is a single value shared by the whole
+ * run — so a time-based key cannot break a tie: every record has the same time, and a run whose
+ * tests all report within one millisecond would be ambiguous even with per-record times. The order
+ * is therefore derived from a record's *identity* — which project, file, title and retry attempt
+ * it is — which Playwright guarantees is unique per reported test. The key falls back to the whole
+ * record, so even fabricated or duplicated input still yields one determinate sequence. Two records
+ * that are byte-identical are indistinguishable, so the order between them is unobservable rather
+ * than ambiguous.
+ *
+ * COMPARISON IS CODEPOINT, NOT LOCALE
+ *
+ * `localeCompare` depends on the machine's locale and collation table, so the same evidence would
+ * order differently on the development machine and on a CI runner. The comparison below is plain
+ * code-unit ordering, which is identical everywhere.
+ */
+
+/** Unit separator: cannot occur in a Playwright project name, file path, tag or test title. */
+const ORDER_FIELD_SEPARATOR = '\u0000';
+
+/**
+ * The canonical sort key for one record. Exported so a caller can reason about (and pin) the order
+ * without re-deriving it, and so INFRA-018 can assert what the order is made of.
+ */
+export function manifestRecordOrderKey(record: ManifestRecord): string {
+  return [
+    record.project,
+    record.file,
+    record.title,
+    // Zero-padded so the attempt number orders numerically, not lexically ("10" would sort before "2").
+    String(record.retry).padStart(6, '0'),
+    record.kind,
+    record.catalogId ?? '',
+    record.expectedStatus,
+    record.outcome,
+    record.failureClass ?? '',
+    record.failureSummary ?? '',
+    record.tags.join(' '),
+    (record.evidencePaths ?? []).join(' '),
+  ].join(ORDER_FIELD_SEPARATOR);
+}
+
+/**
+ * Total order over manifest records. Returns 0 only for two byte-identical records.
+ *
+ * `Array.prototype.sort` is stable, but a stable sort is not a total order: two records that
+ * compare equal would keep whatever relative order the input happened to have, and the input is
+ * completion order. Falling through to the full record removes that last tie, so the result is a
+ * determinate sequence for any input permutation.
+ */
+export function compareManifestRecords(a: ManifestRecord, b: ManifestRecord): number {
+  const keyA = manifestRecordOrderKey(a);
+  const keyB = manifestRecordOrderKey(b);
+  if (keyA !== keyB) return keyA < keyB ? -1 : 1;
+  const fullA = JSON.stringify(a);
+  const fullB = JSON.stringify(b);
+  if (fullA === fullB) return 0;
+  return fullA < fullB ? -1 : 1;
+}
+
+/** The records in canonical order. Pure: the input array is never mutated. */
+export function sortManifestRecords(records: readonly ManifestRecord[]): ManifestRecord[] {
+  return [...records].sort(compareManifestRecords);
+}
+
 export function buildManifest(input: ManifestBuildInput): RunManifest {
   const { plan } = input;
   const testRecords = input.records.filter((record) => record.kind === 'test');
   const setupRecords = input.records.filter((record) => record.kind === 'setup');
+
+  // Canonical order, applied once here so every consumer of `tests` inherits it. The reporter
+  // collects records in completion order, which a second worker turns into a race; sorting by
+  // identity instead makes the serialized manifest a pure function of the record *set*.
+  const orderedRecords = sortManifestRecords(input.records);
 
   const totals: ManifestTotals = {
     total: testRecords.length,
@@ -244,7 +335,7 @@ export function buildManifest(input: ManifestBuildInput): RunManifest {
       authReuseVariants: plan.authenticatedVariants,
       totals: setupTotals,
     },
-    tests: input.records.map((record) => ({
+    tests: orderedRecords.map((record) => ({
       ...record,
       failureClass: record.failureClass ?? null,
       evidencePaths: record.evidencePaths ?? [],

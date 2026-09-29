@@ -148,8 +148,12 @@ runner, keyed on the lockfile (`package-lock.json`) so a Playwright upgrade
 naturally misses and re-downloads. `playwright install --with-deps` validates the
 restored browsers and re-downloads anything it cannot use, and the `probe:browsers`
 step still runs after install and fails-closed if an enabled browser cannot start —
-so caching cannot silently mask a missing browser. `workers` and timeouts are likewise
-still at their defaults.
+so caching cannot silently mask a missing browser. The worker count is **not** a
+Playwright default: `playwright.config.ts` pins it explicitly at `workers: 1` (with
+`fullyParallel: true`, so *within-worker* parallelism is on) alongside explicit
+`actionTimeout` / `navigationTimeout` / `testTimeout` values, and CI does not override
+any of them. See [Parallel safety and the `--workers=2` proof](#parallel-safety-and-the---workers2-proof)
+for what has and has not been proven about raising that number.
 
 ## Metrics store + alerting hooks (capability Z)
 
@@ -225,3 +229,58 @@ PNG exists outside that directory, enforcing the boundary between committed refe
 captures (A1) and runtime mismatch evidence (gitignored A1). Use `npm run visual:update` to
 regenerate snapshots after intentional visual changes. The visual preparation helper freezes
 animations/transitions and hides the caret before each capture to ensure determinism.
+
+## Parallel safety and the `--workers=2` proof
+
+The suite ships at `workers: 1` and **ADR-0040 keeps it there for now**. This section records
+what is already proven, what is deliberately not, and the single command that produces the
+evidence.
+
+### What is proven
+
+- **Deterministic manifest ordering (INFRA-018).** The reporter collects records in
+  `onTestEnd` order — completion order, which is a race the moment a second worker exists.
+  `reporting/manifest.ts` now serializes `tests` in canonical *identity* order (project, file,
+  title, retry, …), compared by code unit rather than locale, so the manifest is a pure function
+  of the record **set**. This matters beyond tidiness: failure clustering takes a cluster's
+  first-encountered observation as its representative and emits clusters in that order, and the
+  defect export appends evidence in manifest order, so both inherited the race.
+- **The proof command.** `npm run qa:parallel-check` runs the existing local chromium-only
+  matrix twice with Playwright's own `--workers=2` CLI override and checks, per run and across
+  runs: distinct run ids each indexed exactly once; schema, completeness, coverage
+  reconciliation, greenness and chromium-only output; per-test evidence containment and
+  non-sharing; history validity, append-onlyness, and no dangling/malformed/orphan records; and
+  byte-identical stable projections **including record order**.
+
+  The override is the CLI flag on purpose — not config, not an env var — so no worker-count
+  claim can be satisfied by some other mechanism, and `playwright.config.ts` is neither read
+  for a worker policy nor modified.
+
+### What is deliberately not proven
+
+- **CI still runs at `workers: 1`.** The proof is a local, pre-flight gate for Build 4, not the
+  change itself. Build 4 requires (a) committed Firefox/WebKit `*-linux` visual baselines and
+  (b) a recorded green three-browser CI run at `workers: 1` — see R1 in
+  `documentation/phase-status.md`.
+- **The three-browser matrix.** `CI=true` selects the `ci` host, which enables Firefox and
+  WebKit. Those engines have no committed visual baselines yet and cannot launch on the
+  authoring machine, so the proof **refuses to run under `CI`** and asserts chromium-only output
+  from the run itself rather than assuming it.
+- **`--project`- or `--grep`-restricted runs.** The proof deliberately accepts **no arguments at
+  all**: `findRunCoverageDefect` correctly reports a coverage gap for a restricted run, so a
+  filtered proof would report a permanent, meaningless gap. Debugging one test is `npm run qa:smoke`;
+  a gate with exactly one honest invocation is worth more than one with convenient wrong ones.
+
+### Side effects and cleanup
+
+The reporter is the single sanctioned history writer and appends one entry per run, so the proof
+adds **exactly two gitignored entries** under `artifacts/history/`, plus copies of both manifests
+under `artifacts/parallel-integrity/`. The script prints the exact filenames and does not delete
+them — removing recorded evidence is an explicit, operator-run `rm`. It never invokes
+`ci:metrics`, `metrics:record` or `failures:cluster`, so the committed metrics and failure stores
+are untouched, and it reaches the history store only through `historyStoreForMaintenance()`, the
+surface typed without a writer.
+
+A check that cannot be evaluated on a green run (a passing test retains no evidence) is reported
+as `vacuous`, never as a pass. A proof that claimed a pass it did not earn would be worse than no
+proof at all.
