@@ -27,6 +27,33 @@ execution cannot drift:
 `npm run ci` runs steps 3–4 and the gate as one command; steps 1–2 are environment setup and step 6 is
 kept separate so a failing test run is distinguishable from a failing precondition.
 
+## Runner image
+
+Both workflows pin their runner to a literal image rather than a floating label:
+
+| Workflow | Job | `runs-on` |
+|---|---|---|
+| `.github/workflows/qa.yml` | `verify and run the suite` | **`ubuntu-24.04`** |
+| `.github/workflows/visual-baselines.yml` | `capture linux visual baselines` | **`ubuntu-24.04`** |
+
+The QA pipeline previously ran on `ubuntu-latest`. The image behind that label was measured on
+the runner itself during Phase 14 Build 4.1 Step 0, and that measurement is the whole basis for
+the pin:
+
+| Fact | Value |
+|---|---|
+| Image label | **`ubuntu-24.04`** |
+| Image version | **`20260920.314.1`** |
+| Host | GitHub-hosted Linux x64 runner |
+
+Pinning matters because "green on the CI runner" has to mean something repeatable: a floating
+label can point at a different image between two runs of an unchanged repository, so a recorded
+run would describe an environment the next run no longer has. The record of the first real run
+below genuinely executed on `ubuntu-latest` and is left as observed. Nothing else changed with the
+pin — same triggers, same steps, same artifacts, same least-privilege `contents: read` — and both
+jobs name the same literal image, which is what makes a baseline captured by one directly
+comparable with the suite that asserts against it in the other.
+
 ## Why CI needs no secrets
 
 Phase 1 tests target the QA Lab's own placeholder server on `127.0.0.1:4173`, which Playwright starts
@@ -229,6 +256,59 @@ PNG exists outside that directory, enforcing the boundary between committed refe
 captures (A1) and runtime mismatch evidence (gitignored A1). Use `npm run visual:update` to
 regenerate snapshots after intentional visual changes. The visual preparation helper freezes
 animations/transitions and hides the caret before each capture to ensure determinism.
+
+## Visual baseline capture (dispatch-only)
+
+`.github/workflows/visual-baselines.yml` exists for one reason: the Firefox and WebKit
+`*-linux` reference snapshots do not exist, and they cannot be produced on the development
+tablet — ADR-0001 assigns both engines to a Linux runner (84 and 267 extra system packages
+locally), and Playwright names a snapshot by project **and** platform, so a local chromium
+capture is not a substitute. This workflow is the evidence path for gate **R1** in
+`documentation/phase-status.md`.
+
+It runs on the same pinned `ubuntu-24.04` image as the QA pipeline, with
+`permissions: contents: read`, and its only trigger is `workflow_dispatch` — **not** `push`,
+**not** `pull_request`. Capturing baselines rewrites reference images, and the reference set is
+an operator decision (ADR-0033), so a baseline is reviewed and committed deliberately and can
+never arrive as a side effect of a commit landing.
+
+| Step | Command | Purpose |
+|---|---|---|
+| 1 | `npm ci` | Lockfile-authoritative install |
+| 2 | `npx playwright install --with-deps` | All three engines plus their system libraries |
+| 3 | `npm run probe:browsers` | Fail closed unless every enabled engine launches here |
+| 4 | `npm run preflight` | Policy gate and run banner |
+| 5 | `npm run visual:update` | `--update-snapshots --grep @visual`: regenerate the reference PNGs |
+| 6 | `git status --short` | The capture's receipt — exactly which files this run produced |
+| 7 | upload `tests/smoke/*-snapshots/**` | Artifact `visual-baselines`, 14-day retention (ADR-0022) |
+
+`ci:static` is deliberately **not** repeated: the job changes no source, and `qa.yml` runs
+typecheck, catalog verification and the dependency audit on the same commit. There is no browser
+cache step either — a capture is an operator-triggered run, not a per-commit pipeline, so the
+download is paid once per invocation rather than avoided.
+
+### Operator procedure
+
+1. Run the **Visual baselines** workflow from the Actions tab. It is the only trigger, so it
+   cannot be triggered by a push.
+2. Read the `git status --short` step output **first**. That listing is the diff: the artifact
+   contains the whole `*-snapshots/` tree, so the committed chromium PNGs are in it too, and the
+   status output is what separates what this run produced.
+3. Download the `visual-baselines` artifact.
+4. **Review every new PNG before committing it.** A baseline is what every later run is compared
+   against, so a capture of a broken or half-rendered page silently becomes a green result
+   forever.
+5. Copy the new PNGs into `tests/smoke/*-snapshots/` under their exact filenames — the project
+   and platform are part of the name and are what selects the right baseline at comparison time.
+6. `npm run verify` (the snapshot-confinement guard requires every committed PNG to live under
+   `tests/**/*-snapshots/`) and then `npm run qa:all`.
+7. Commit the reviewed PNGs, with the review note.
+
+The workflow never commits and never pushes; the copy and the commit in steps 5 and 7 are the
+only points at which tracked repository content changes, and a human performs both. No
+`snapshotSuffix` is involved or needed: Playwright 1.63.0 does not support one, and it does not
+need one — the project name and the platform are already appended to the generated filename, as
+the ten committed `*-linux.png` reference PNGs show.
 
 ## Parallel safety and the `--workers=2` proof
 

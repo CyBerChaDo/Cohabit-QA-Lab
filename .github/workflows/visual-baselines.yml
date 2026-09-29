@@ -1,0 +1,110 @@
+# Cohabit QA Lab — visual baseline capture.
+#
+# WHAT THIS RUNS
+#
+# The Firefox and WebKit `*-linux` reference snapshots do not exist, and they cannot be produced
+# on the development tablet: ADR-0001 assigns both engines to a Linux runner because they would
+# need 84 and 267 extra system packages there, and Playwright names a snapshot by project *and*
+# platform, so a chromium capture on this machine is not a substitute for a Firefox or WebKit one.
+# This workflow is how those baselines are obtained. It runs the same policy gates the QA pipeline
+# runs, then `npm run visual:update` instead of the suite.
+#
+# WHY IT IS DISPATCH-ONLY
+#
+# Capturing baselines rewrites reference images, and the reference set is an operator decision
+# (ADR-0033): new or changed baselines are reviewed by a human and committed deliberately, never
+# accepted as a side effect of a push or a pull request. So the only trigger here is
+# `workflow_dispatch`. There is deliberately no `push` and no `pull_request` trigger.
+#
+# WHY IT COMMITS NOTHING
+#
+# `--update-snapshots` writes PNGs into the working tree. They are uploaded as an artifact and
+# left there. This job has `contents: read` and never commits or pushes, so a capture run can
+# never rewrite the committed reference set on its own. See "Visual baseline capture" in
+# documentation/ci.md for the operator procedure.
+#
+# WHAT IT DELIBERATELY DOES NOT DO
+#
+# It does not change the worker count (`playwright.config.ts` is untouched — ADR-0040), it does
+# not modify any visual spec, and it does not introduce a snapshot suffix: Playwright 1.63.0
+# appends the project and platform to the snapshot name itself, which is what makes one captured
+# PNG per project per platform sufficient.
+
+name: Visual baselines
+
+on:
+  workflow_dispatch:
+
+# Least privilege: this workflow only reads the repository and writes an artifact.
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: capture linux visual baselines
+    # The same literal image as qa.yml, pinned rather than floating. A baseline captured on one
+    # image and asserted against on another would be a pixel difference mistaken for a
+    # regression. `ubuntu-latest` was observed resolving to ubuntu-24.04, image version
+    # 20260920.314.1 (recorded in ADR-0040); pinning states that fact instead of tracking a label.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    env:
+      # Asserts the `ci` execution host, which is what enables the firefox and webkit projects —
+      # the whole point of this job. GitHub Actions already exports CI=true; it is stated here so
+      # the host selection is a visible property of the job, exactly as in qa.yml.
+      CI: 'true'
+      # Optional real target, same variables as qa.yml. Unset ⇒ the QA Lab's own placeholder
+      # server on 127.0.0.1:4173, so a capture needs no Cohabit URL, no credentials and no
+      # secrets. An empty value is treated as unset by configuration/env.ts.
+      TEST_ENVIRONMENT: ${{ vars.TEST_ENVIRONMENT }}
+      COHABIT_BASE_URL: ${{ vars.COHABIT_BASE_URL }}
+      COHABIT_ALLOWED_HOSTS: ${{ vars.COHABIT_ALLOWED_HOSTS }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      # `npm ci` (not install) so the lockfile is authoritative and reproducible.
+      - name: Install dependencies
+        run: npm ci
+
+      # No browser cache step here, unlike qa.yml: this job is an operator-triggered capture, not
+      # a per-commit pipeline, so the download is paid once per invocation rather than avoided.
+      - name: Install browsers and system dependencies
+        run: npx playwright install --with-deps
+
+      # `ci:static` (typecheck + catalog verification + dependency audit) is deliberately not
+      # repeated: this job changes no source, and qa.yml runs those gates on the same commit.
+
+      # Records launch verdicts for every browser and fails if one cannot start, exactly as in
+      # qa.yml. Without it a capture that silently skipped an engine would look identical to a
+      # complete one, and the missing baselines would be discovered only as a later red run.
+      - name: Record browser launch verdicts
+        run: npm run probe:browsers
+
+      - name: Policy gate
+        run: npm run preflight
+
+      - name: Capture visual baselines
+        run: npm run visual:update
+
+      # The capture's own receipt: exactly which files this run produced or changed, uncommitted.
+      # The uploaded artifact contains the whole `*-snapshots/` tree, including the baselines
+      # already committed, so this listing is how a reviewer tells the new ones apart.
+      - name: Show captured files
+        run: git status --short
+
+      - name: Upload captured baselines
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-baselines
+          path: tests/smoke/*-snapshots/**
+          retention-days: 14
+          if-no-files-found: warn

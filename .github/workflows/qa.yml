@@ -58,7 +58,12 @@ permissions:
 jobs:
   qa:
     name: verify and run the suite
-    runs-on: ubuntu-latest
+    # Pinned, not floating. `ubuntu-latest` is a moving label, so the image behind a green run
+    # could change between one run and the next without any change to this repository. Pinning
+    # to the image a real run was observed on — ubuntu-24.04, image version 20260920.314.1,
+    # recorded in ADR-0040 — makes the runner a fixed fact the verification record can name.
+    # Behaviour is otherwise unchanged: same triggers, same steps, same artifacts.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     env:

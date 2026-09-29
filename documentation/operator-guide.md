@@ -115,6 +115,14 @@ without breaking functional assertions. Operator-reviewed snapshots are committe
 mismatch PNGs stay gitignored as A1 evidence. Use `npm run visual:update` to regenerate
 snapshots after intentional visual changes.
 
+`npm run visual:update` only covers the browsers **this machine** can start, which is chromium
+alone. The Firefox and WebKit reference images can only be produced on a Linux CI runner, so
+there is a separate **Visual baselines** workflow that you start by hand from the GitHub Actions
+tab. It never runs on its own, it produces the images and uploads them for you to download, and
+it commits nothing. Review each new image before copying it into `tests/smoke/`, because a bad
+image becomes the "correct" result for every later run. `documentation/ci.md` has the full
+step-by-step procedure.
+
 ## Honest reading of a result
 
 - **Green run** = every check that was *planned* passed, the run was complete, and coverage

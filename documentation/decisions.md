@@ -2089,3 +2089,48 @@ them; the two newest are the proof's). The two filenames this build produced are
 Both entries are gitignored evidence. They are **not** cleaned up automatically; removing them is
 an explicit operator `rm artifacts/history/<run-id>.manifest.json` and, only if the store held
 nothing else, an index repair via `npm run history:repair`.
+
+### Amendment · BUILD 4.1, Step 2 (2026-09-29)
+
+**The observed CI runner.** Step 0 measured the runner the QA pipeline actually executes on. That
+measurement, not a preference, is what the pin rests on:
+
+| Fact | Value |
+|---|---|
+| Runner image label | **`ubuntu-24.04`** |
+| Image version | **`20260920.314.1`** |
+| Host | GitHub-hosted Linux x64 runner |
+
+**The runner is pinned, not floating.** `runs-on: ubuntu-latest` in `.github/workflows/qa.yml`
+becomes the literal `ubuntu-24.04`. No behaviour changes: same triggers, same steps, same
+artifacts, same least-privilege `contents: read`. The reason is the gate this ADR already set —
+R2 requires a *recorded* green three-browser run to stand as the serial baseline Build 4 is
+compared against, and a baseline that names a moving label names nothing, because the label can
+point at a different image between two runs of an unchanged repository.
+
+**R1 gains an evidence path, not a workaround.** A new dispatch-only workflow,
+`.github/workflows/visual-baselines.yml`, captures the missing `*-linux` baselines on the same
+pinned image:
+
+| Property | Value | Why |
+|---|---|---|
+| Trigger | `workflow_dispatch` only | baselines are an operator decision (ADR-0033); no `push`, no `pull_request` |
+| `runs-on` | `ubuntu-24.04` (literal) | a baseline captured on one image cannot be asserted against on another |
+| `permissions` | `contents: read` | the job reads the repository and writes an artifact, nothing more |
+| Gates | `probe:browsers` then `preflight` | a capture that silently skipped an engine must not be indistinguishable from a complete one |
+| Capture | `visual:update` (`--update-snapshots --grep @visual`) | Playwright writes one PNG per project per platform |
+| Receipt | `git status --short` | separates newly produced PNGs from the ones already committed |
+| Output | artifact `visual-baselines`, `tests/smoke/*-snapshots/**`, 14-day retention | reviewable, never automatic |
+| Commit | **none** | the job cannot rewrite the committed reference set on its own |
+
+This is the path to R1; it is **not** R1 met. R1 is met when a human has reviewed and committed
+the Firefox and WebKit `*-linux` baselines, and R2 still requires a recorded green three-browser
+CI run. `ci:static` is deliberately not repeated in the capture job — the job changes no source,
+and `qa.yml` runs those gates on the same commit.
+
+**What this build deliberately does not do.** The worker count is untouched
+(`playwright.config.ts` unchanged, `workers: 1`); no visual spec is modified; no `snapshotSuffix`
+is introduced, because Playwright 1.63.0 does not support one and does not need one — the project
+name and platform are already part of the generated filename, as the ten committed `*-linux.png`
+reference PNGs demonstrate; no new catalog entry is created; and this build commits no generated
+PNG.

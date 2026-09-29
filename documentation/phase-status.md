@@ -1672,7 +1672,7 @@ All release-blocking issues identified during the Phase 13 audit have been resol
 
 ---
 
-## Phase 14 — Parallel-safety hardening · BUILD 3
+## Phase 14 — Parallel-safety hardening · BUILD 3 complete · BUILD 4.1 (capture path) recorded
 
 **Goal:** make the repository *safe* to run with more than one Playwright worker, and record the
 evidence — without changing the worker count. This is the documented release-blocking justification
@@ -1743,7 +1743,7 @@ it requires both of the following recorded first:
 
 | Gate | Status | Requirement |
 |---|---|---|
-| **R1** — visual baselines exist for every browser the CI host enables | **NOT MET** | Firefox and WebKit have **no committed `*-linux` baselines** for `VISUAL-002` / `RESP-002`; those two engines are chromium-only in `tests/**/*-snapshots/`. A parallel CI run would fail on baseline absence and teach nothing. Requires committed baselines (e.g. via `npm run visual:update` on a machine that can launch all three engines). |
+| **R1** — visual baselines exist for every browser the CI host enables | **NOT MET** | Firefox and WebKit have **no committed `*-linux` baselines** for `VISUAL-002` / `RESP-002`; those two engines are chromium-only in `tests/**/*-snapshots/`. A parallel CI run would fail on baseline absence and teach nothing. The capture path now exists (see Build 4.1 below); the gate is still unmet until the captured PNGs are reviewed and committed. |
 | **R2** — green three-browser CI run at `workers: 1` | **NOT MET** | Needs a recorded green `npm run ci` (chromium + Firefox + WebKit) at the current serial setting, to establish the parallel baseline that Build 4 is compared against. |
 | Parallel integrity at `workers: 2` | pending operator run | `npm run qa:parallel-check` green, with the two generated history filenames recorded in ADR-0040. |
 
@@ -1784,3 +1784,26 @@ a **repository defect, not a scope choice**, and is recorded as R1 rather than w
   ADR-0040 rather than papered over.
 - **No fixing of the Firefox/WebKit baseline gap** — that is R1, gated for Build 4.
 - No non-automated coverage added, no manual checklist, no retires, no re-scoped blocked entries.
+
+### Build 4.1 — pinned runner and the baseline capture path (Step 2)
+
+Build 4 itself (raise the worker count) is still gated. Step 2 supplies the two things it needs
+without touching the gate: a runner that can be named, and a way to obtain the missing baselines.
+
+| Fact | Value |
+|---|---|
+| Observed runner image (Step 0) | **`ubuntu-24.04`**, image version **`20260920.314.1`**, GitHub-hosted Linux x64 |
+| QA pipeline runner | `ubuntu-latest` → **`ubuntu-24.04`** (pin only; behaviour otherwise unchanged) |
+| New workflow | `.github/workflows/visual-baselines.yml`, **dispatch-only** — no `push`, no `pull_request` |
+| Capture job | `runs-on: ubuntu-24.04`, `permissions: contents: read`, same literal image |
+| Steps | `npm ci` → `npx playwright install --with-deps` → `probe:browsers` → `preflight` → `visual:update` → `git status --short` → upload `tests/smoke/*-snapshots/**` |
+| Commits | **none** — generated PNGs are uploaded for human review only (ADR-0033, ADR-0040) |
+| Unchanged | `playwright.config.ts` (`workers: 1`), every visual spec, the catalog, dependencies |
+
+Recorded because the two gates are now *actionable* rather than blocked by a missing tool: the
+capture workflow produces the Firefox and WebKit `*-linux` baselines that R1 needs, and the pinned
+image means the run recorded for R2 describes a fixed environment. **Neither gate is met by this
+step.** R1 is met when a human has reviewed and committed the captured PNGs; R2 still needs a
+recorded green three-browser run. The procedure is in `documentation/ci.md` ("Visual baseline
+capture"); the decision and the observed runner facts are in ADR-0040.
+
