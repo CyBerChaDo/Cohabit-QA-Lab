@@ -1773,26 +1773,33 @@ count changes in CI, and no environment variable or config field sets it.
 
 ### Deliberately not done (Build 3)
 
-- **The worker count is not raised** — not in CI, not locally, not anywhere. `workers: 1` stands.
+- **The worker count is locally unchanged** — `playwright.config.ts` still pins
+  `workers: 1` for local development. CI runs at `workers: 2` through the sanctioned
+  CLI override in `.github/workflows/qa.yml` (`npm run qa:all -- --workers=2`). No
+  environment variable or config field sets the count; the flag is the only mechanism
+  (ADR-0040 decision 5).
 - **No narrowed proof invocation:** the script takes **no arguments**. `--grep` or `--project`
   selects a subset, and `findRunCoverageDefect` correctly reports a coverage gap for a subset run,
   so such a flag could only ever produce a red result that reads as a finding. Debugging one test is
   `npm run qa:smoke`; the full local chromium-only matrix runs.
-- **No three-browser parallel proof**: `CI=true` enables Firefox and WebKit, which cannot launch
-  here and have no baselines (R1). The proof asserts chromium-only from the run itself rather than
-  assuming it.
+- **Local proof remains intentionally local-only.** `CI=true` selects the `ci` host,
+  which enables Firefox and WebKit — engines the authoring machine cannot launch. The local
+  proof refuses to run under `CI` and asserts chromium-only output from the run itself rather than
+  assuming it. Build 4.2 established the three-browser parallel execution on the pinned CI runner
+  instead (see the Build 4.2 record below and the verification subsection in
+  `documentation/ci.md`).
 - **No per-worker run-id claim**: the run id is generated per *process* and handed to the manifest
   by the reporter, which runs in the Playwright runner process, so per-worker uniqueness is not
   observable from outside. The meaningful properties are checked instead (distinct run ids, each
   indexed exactly once, each run genuinely using >1 worker) and the limitation is recorded in
   ADR-0040 rather than papered over.
-- **No fixing of the Firefox/WebKit baseline gap** — that is R1, gated for Build 4.
+- **Firefox/WebKit baseline gap resolved** — committed baselines exist at `43d441a`.
 - No non-automated coverage added, no manual checklist, no retires, no re-scoped blocked entries.
 
-### Build 4.1 — pinned runner and the baseline capture path (Step 2)
+### Build 4.1 — pinned runner and baseline capture path (Step 2) · COMPLETE
 
-Build 4 itself (raise the worker count) is still gated. Step 2 supplies the two things it needs
-without touching the gate: a runner that can be named, and a way to obtain the missing baselines.
+Build 4.1 supplied the two prerequisites Build 4 needed without touching the gate: a runner
+that can be named, and a way to obtain the missing baselines.
 
 | Fact | Value |
 |---|---|
@@ -1804,10 +1811,27 @@ without touching the gate: a runner that can be named, and a way to obtain the m
 | Commits | **none** — generated PNGs are uploaded for human review only (ADR-0033, ADR-0040) |
 | Unchanged | `playwright.config.ts` (`workers: 1`), every visual spec, the catalog, dependencies |
 
-Recorded because the two gates are now *actionable* rather than blocked by a missing tool: the
-capture workflow produces the Firefox and WebKit `*-linux` baselines that R1 needs, and the pinned
-image means the run recorded for R2 describes a fixed environment. **Neither gate is met by this
-step.** R1 is met when a human has reviewed and committed the captured PNGs; R2 still needs a
-recorded green three-browser run. The procedure is in `documentation/ci.md` ("Visual baseline
-capture"); the decision and the observed runner facts are in ADR-0040.
+**Build 4.1 prerequisites, now met.** The capture workflow produces the Firefox and WebKit
+`*-linux` baselines that R1 required (R1 met — baselines committed at `43d441a`), and the
+pinned image means the run recorded for R2 describes a fixed environment (R2 met — run
+`36380511181` on `43d441a`, green). Both gates are closed.
+
+### Build 4.2 — CI parallelism at `workers: 2` · COMPLETE
+
+Build 4.2 is the completed CI parallelism change.
+
+| Fact | Value |
+|---|---|
+| Change | `.github/workflows/qa.yml` suite step: `npm run qa:all` → `npm run qa:all -- --workers=2` |
+| `playwright.config.ts` | Unchanged — `workers: 1` stands locally |
+| Mechanism | CLI override only; no env var, no config field, no config change |
+| R1 | MET — Firefox/WebKit `*-linux` baselines committed at `43d441a` |
+| R2 serial baseline | MET — run `36380511181` on `43d441a`, green |
+| Parallel A | run `36384075174` on `0b9e1d6` — 687/687 passed, 0 failed, 0 timed out, 0 skipped, 0 interrupted, 0 flaky, workers 0–9, 0 policy violations, only `qa-run-metadata` artifact |
+| Parallel B | run `36384612149` on `0b9e1d6` — same results as A |
+| A vs B | Projections identical |
+| R2 vs A | Projections identical |
+
+See ADR-0040 for the full amendment and the comparison mechanism (`reporting/run-projection.ts`,
+`scripts/compare-run-manifests.ts`).
 

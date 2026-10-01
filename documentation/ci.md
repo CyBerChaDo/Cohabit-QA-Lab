@@ -168,6 +168,31 @@ What is and is not established:
   `ENABLED_PROJECT_NAMES_BY_HOST.ci` in `configuration/projects.ts`; the matrix, the banner and the
   guards update themselves. The failure message names the missing packages.
 
+### Verification record · Build 4.2 — CI parallelism at `workers: 2`
+
+The CI worker count was raised via the sanctioned CLI override. Two independent parallel
+runs on commit `0b9e1d6` and the serial baseline on `43d441a` establish that the override
+changes nothing observable.
+
+| Run | ID | Commit | Result |
+|---|---|---|---|
+| Serial baseline (R2) | `36380511181` | `43d441a` | green |
+| Parallel A | `36384075174` | `0b9e1d6` | 687/687 passed, 0 failed, 0 timed out, 0 skipped, 0 interrupted, 0 flaky |
+| Parallel B | `36384612149` | `0b9e1d6` | same as A |
+
+| Check | Result |
+|---|---|
+| Worker indices | Both runs used workers 0–9 (≥2 distinct indices — parallelism is real) |
+| Policy violations | 0 in both runs |
+| Artifacts uploaded | Exactly one `qa-run-metadata` per run; no `qa-failure-evidence` |
+| Projection comparison (A vs B) | **Identical**, including record order |
+| Projection comparison (R2 vs A) | **Identical** |
+| `qa:compare-manifests` | Both comparisons reported no defects |
+
+The serial baseline (`36380511181` on `43d441a`) and Parallel A have the same committed
+code except for the one-line workflow override, and the catalog and every spec are unchanged
+by this build, so `gitCommit` is outside `runProjection` and the comparison is sound.
+
 ## Browser download caching
 
 The Playwright browser payload (`~/.cache/ms-playwright`) is now cached on the
@@ -263,11 +288,10 @@ animations/transitions and hides the caret before each capture to ensure determi
 ## Visual baseline capture (dispatch-only)
 
 `.github/workflows/visual-baselines.yml` exists for one reason: the Firefox and WebKit
-`*-linux` reference snapshots do not exist, and they cannot be produced on the development
-tablet — ADR-0001 assigns both engines to a Linux runner (84 and 267 extra system packages
-locally), and Playwright names a snapshot by project **and** platform, so a local chromium
-capture is not a substitute. This workflow is the evidence path for gate **R1** in
-`documentation/phase-status.md`.
+`*-linux` reference snapshots are committed for `VISUAL-002` / `RESP-002` at commit
+`43d441a` (gate **R1**, `documentation/phase-status.md`), and Playwright names a snapshot
+by project **and** platform, so a local chromium capture is not a substitute. This workflow
+is the evidence path for R1.
 
 It runs on the same pinned `ubuntu-24.04` image as the QA pipeline, with
 `permissions: contents: read`, and its only trigger is `workflow_dispatch` — **not** `push`,
@@ -311,7 +335,7 @@ The workflow never commits and never pushes; the copy and the commit in steps 5 
 only points at which tracked repository content changes, and a human performs both. No
 `snapshotSuffix` is involved or needed: Playwright 1.63.0 does not support one, and it does not
 need one — the project name and the platform are already appended to the generated filename, as
-the ten committed `*-linux.png` reference PNGs show.
+the committed `*-linux.png` reference PNGs (now covering chromium, Firefox and WebKit) show.
 
 ## Parallel safety and the `--workers=2` proof
 
@@ -345,12 +369,13 @@ evidence.
   `playwright.config.ts` stays at `workers: 1` so a local run is unaffected. Build 3's
   local, chromium-only proof established that the code can take the change; Build 4.2
   adds the two independent CI runs (serial baseline run `36380511181` on commit `43d441a`,
-  plus two parallel runs on the candidate commit) that establish it holds at the CI matrix,
+  plus two parallel runs on commit `0b9e1d6`) that establish it holds at the CI matrix,
   including Firefox and WebKit. See the gate table in `documentation/phase-status.md`.
 - **The three-browser matrix.** `CI=true` selects the `ci` host, which enables Firefox and
-  WebKit. Those engines have no committed visual baselines yet and cannot launch on the
-  authoring machine, so the proof **refuses to run under `CI`** and asserts chromium-only output
-  from the run itself rather than assuming it.
+  WebKit. Those engines now have committed `*-linux` visual baselines (R1 met at commit
+  `43d441a`). The local proof still **refuses to run under `CI`** by design — it is a local
+  tool that cannot launch Firefox or WebKit on the authoring machine — so Build 4.2
+  established the three-browser parallel execution on the pinned CI runner instead.
 - **`--project`- or `--grep`-restricted runs.** The proof deliberately accepts **no arguments at
   all**: `findRunCoverageDefect` correctly reports a coverage gap for a restricted run, so a
   filtered proof would report a permanent, meaningless gap. Debugging one test is `npm run qa:smoke`;
