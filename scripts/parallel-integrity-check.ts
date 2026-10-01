@@ -82,7 +82,7 @@ import {
 import { HISTORY_STORE_DIR, historyStoreForMaintenance } from '../reporting/history-boundary.ts';
 import type { HistoryRepairReport } from '../reporting/history.ts';
 
-/** The worker count under proof. Build 4's CI value must equal this to inherit the evidence. */
+/** The worker count under proof. Build 4.2's CI value must equal this to inherit the evidence. */
 export const PROOF_WORKER_COUNT = 2;
 
 /** Two independent executions: one run cannot show that an order is not a race. */
@@ -136,8 +136,11 @@ export function assertLocalPlaceholderTarget(): string[] {
   const problems: string[] = [];
   if (qaConfig.isCi) {
     problems.push(
-      'CI is set, so this resolves to the `ci` execution host, which enables Firefox and WebKit. That matrix ' +
-        'has no committed visual baselines (ADR-0040 R1) and cannot launch here. Unset CI and run again.',
+      'CI is set, so this resolves to the `ci` execution host. The proof is a local-only tool ' +
+        'and cannot launch Firefox or WebKit on the authoring machine, so it refuses to run under CI. ' +
+        'The three-browser parallel execution at the CI matrix is already established by Phase 14 ' +
+        'Build 4.2 evidence (GitHub Actions runs 36384075174 and 36384612149 on commit 0b9e1d6). ' +
+        'Unset CI and run again.',
     );
   }
   if (qaConfig.environmentName !== 'local') {

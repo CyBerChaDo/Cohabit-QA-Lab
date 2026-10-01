@@ -1835,3 +1835,29 @@ Build 4.2 is the completed CI parallelism change.
 See ADR-0040 for the full amendment and the comparison mechanism (`reporting/run-projection.ts`,
 `scripts/compare-run-manifests.ts`).
 
+### Phase 14 · FROZEN
+
+Phase 14 is complete and frozen. Final audit found no blockers.
+
+| Criterion | Status |
+|---|---|
+| R1 — Firefox/WebKit `*-linux` baselines | MET at `43d441a` |
+| R2 — serial three-browser CI run at `workers: 1` | MET — run `36380511181` on `43d441a` |
+| Parallel A (commit `0b9e1d6`) | MET — run `36384075174`, 687/687 passed, workers 0–9, 0 policy violations, only `qa-run-metadata` artifact |
+| Parallel B (commit `0b9e1d6`) | MET — run `36384612149`, same results as A |
+| Projection comparison A vs B | Identical (including record order) |
+| Projection comparison R2 vs A | Identical |
+| CI worker count | `workers: 2` via sanctioned CLI override |
+| Local `playwright.config.ts` | `workers: 1` preserved |
+| Production-safety guarantees | No regressions |
+| New dependencies / config / test changes | None |
+| Baseline changes | None |
+| Stale proof-script runtime message | Corrected in `scripts/parallel-integrity-check.ts` |
+| Projection unit-test pin | Intentionally deferred (follow-up) |
+
+**Verification available:** `npm run typecheck` PASS; `git diff --check` PASS. `npm run qa:parallel-check` was not rerun locally because the local environment cannot reproduce the three-browser CI matrix — this does not invalidate the already recorded CI evidence.
+
+**Firefox/WebKit remain CI-host-only per ADR-0001.** The local proof continues to refuse under `CI` by design.
+
+**Final state:** Phase 14 Build 4.2 is frozen. No further action required unless a new release blocker is identified.
+

@@ -2141,7 +2141,7 @@ name and platform are already part of the generated filename, as the committed `
 reference PNGs (now covering chromium, Firefox and WebKit) demonstrate; no new catalog entry is
 created; and this build commits no generated PNG.
 
-### Amendment · BUILD 4.2, Step 3 (2026-10-01)
+### Amendment · BUILD 4.2, Step 3 (2026-09-28)
 
 **The worker count rises in CI.** The one-line change is a CLI override in the CI
 workflow step: `npm run qa:all` → `npm run qa:all -- --workers=2` in
@@ -2180,3 +2180,30 @@ also reported the projections **identical**. Each parallel run showed at least t
 `workerIndex` values, `policyViolations: []`, reconciled coverage, full suite completion, and
 exactly one `qa-run-metadata` artifact. `gitCommit` is outside `runProjection`, and the catalog
 and every spec are unchanged by this build, so both comparisons are sound.
+
+### Phase 14 · FROZEN · 2026-09-28
+
+Phase 14 is complete and frozen. Final audit found no blockers.
+
+**Evidence record.**
+
+| Run | ID | Commit | Result |
+|---|---|---|---|
+| R2 serial baseline | `36380511181` | `43d441a` | green |
+| Parallel A | `36384075174` | `0b9e1d6` | 687/687 passed, 0 failed, 0 timed out, 0 skipped, 0 interrupted, 0 flaky, workers 0–9, 0 policy violations, only `qa-run-metadata` artifact |
+| Parallel B | `36384612149` | `0b9e1d6` | same as A |
+
+- Projection comparison (A vs B): identical (including record order)
+- Projection comparison (R2 vs A): identical
+- CI runs at `workers: 2` via the sanctioned CLI override in `.github/workflows/qa.yml`
+- Local `playwright.config.ts` remains at `workers: 1`
+- Firefox/WebKit remain CI-host-only per ADR-0001
+- Stale proof-script runtime message corrected in `scripts/parallel-integrity-check.ts`
+- Projection unit-test pin intentionally deferred (follow-up, not a blocker)
+- No production-safety regressions, new dependencies, config changes, test changes, or baseline changes
+
+**Verification available:** `npm run typecheck` PASS; `git diff --check` PASS. `npm run qa:parallel-check` was not rerun locally because the local environment cannot reproduce the three-browser CI matrix — this does not invalidate the already recorded CI evidence.
+
+**Final state:** Phase 14 Build 4.2 is frozen. No further action required unless a new release blocker is identified.
+
+**Intentional limitations preserved.** The local proof remains local-only (refuses under `CI` by design). The projection unit-test pin is deferred — the extracted functions are exercised by the passing proof on every invocation.
