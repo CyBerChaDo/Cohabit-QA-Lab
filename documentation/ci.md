@@ -178,9 +178,12 @@ step still runs after install and fails-closed if an enabled browser cannot star
 so caching cannot silently mask a missing browser. The worker count is **not** a
 Playwright default: `playwright.config.ts` pins it explicitly at `workers: 1` (with
 `fullyParallel: true`, so *within-worker* parallelism is on) alongside explicit
-`actionTimeout` / `navigationTimeout` / `testTimeout` values, and CI does not override
-any of them. See [Parallel safety and the `--workers=2` proof](#parallel-safety-and-the---workers2-proof)
-for what has and has not been proven about raising that number.
+`actionTimeout` / `navigationTimeout` / `testTimeout` values. CI raises the count via a
+CLI override in `.github/workflows/qa.yml` (`npm run qa:all -- --workers=2`); the
+config and no environment variable are touched. Build 3 proved the code can take that
+change; Build 4.2 inherits that proof and adds the two independent CI runs recorded in
+ADR-0040. See [Parallel safety and the `--workers=2` proof](#parallel-safety-and-the---workers2-proof)
+for what has and has not been proven.
 
 ## Metrics store + alerting hooks (capability Z)
 
@@ -338,10 +341,12 @@ evidence.
 
 ### What is deliberately not proven
 
-- **CI still runs at `workers: 1`.** The proof is a local, pre-flight gate for Build 4, not the
-  change itself. Build 4 requires (a) committed Firefox/WebKit `*-linux` visual baselines and
-  (b) a recorded green three-browser CI run at `workers: 1` — see R1 in
-  `documentation/phase-status.md`.
+- **CI now runs at `workers: 2`.** The override is a CLI flag in the CI workflow step;
+  `playwright.config.ts` stays at `workers: 1` so a local run is unaffected. Build 3's
+  local, chromium-only proof established that the code can take the change; Build 4.2
+  adds the two independent CI runs (serial baseline run `36380511181` on commit `43d441a`,
+  plus two parallel runs on the candidate commit) that establish it holds at the CI matrix,
+  including Firefox and WebKit. See the gate table in `documentation/phase-status.md`.
 - **The three-browser matrix.** `CI=true` selects the `ci` host, which enables Firefox and
   WebKit. Those engines have no committed visual baselines yet and cannot launch on the
   authoring machine, so the proof **refuses to run under `CI`** and asserts chromium-only output

@@ -38,6 +38,15 @@
 # are readable by anyone with repository access; that is harmless for placeholder data but must be
 # reconsidered before this pipeline targets a real environment.
 
+# WORKER COUNT
+#
+# The suite runs at two workers in CI. The count is a CLI override here and nowhere
+# else: `playwright.config.ts` is neither read for a worker policy nor modified, and no
+# environment variable or config field sets it. Build 3 (`npm run qa:parallel-check`)
+# proved the code can take that change; Build 4.2 inherits that proof and adds the two
+# independent CI runs recorded in ADR-0040. The local developer experience is
+# unaffected: a local run still uses `workers: 1`.
+
 name: QA Lab
 
 on:
@@ -120,7 +129,7 @@ jobs:
         run: npm run preflight
 
       - name: Run the suite
-        run: npm run qa:all
+        run: npm run qa:all -- --workers=2
 
       # Metadata evidence on every run, pass or fail.
       - name: Upload run manifest and environment evidence

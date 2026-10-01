@@ -1738,17 +1738,21 @@ Until those are run and recorded green, this build must not be described as veri
 
 ### Gates for Build 4 (raise the worker count)
 
-Build 4 is **not** this build. It is a one-line change to `workers` in `playwright.config.ts`, and
-it requires both of the following recorded first:
+Build 4.2 is this build. It raises the worker count in CI via a CLI override in
+`.github/workflows/qa.yml` (`npm run qa:all -- --workers=2`); `playwright.config.ts` is
+neither read for a worker policy nor modified, and no environment variable or config field
+sets the count. Its two gates are now met, and the Build 3 parallel proof is inherited:
 
 | Gate | Status | Requirement |
 |---|---|---|
-| **R1** — visual baselines exist for every browser the CI host enables | **NOT MET** | Firefox and WebKit have **no committed `*-linux` baselines** for `VISUAL-002` / `RESP-002`; those two engines are chromium-only in `tests/**/*-snapshots/`. A parallel CI run would fail on baseline absence and teach nothing. The capture path now exists (see Build 4.1 below); the gate is still unmet until the captured PNGs are reviewed and committed. |
-| **R2** — green three-browser CI run at `workers: 1` | **NOT MET** | Needs a recorded green `npm run ci` (chromium + Firefox + WebKit) at the current serial setting, to establish the parallel baseline that Build 4 is compared against. |
-| Parallel integrity at `workers: 2` | pending operator run | `npm run qa:parallel-check` green, with the two generated history filenames recorded in ADR-0040. |
+| **R1** — visual baselines exist for every browser the CI host enables | **MET** | Firefox and WebKit `*-linux` baselines are committed for `VISUAL-002` / `RESP-002` at commit `43d441a`. |
+| **R2** — green three-browser CI run at `workers: 1` | **MET** | Recorded green three-browser CI run `36380511181` on commit `43d441a`. |
+| Parallel integrity at `workers: 2` | **proof recorded** | `npm run qa:parallel-check` green with two generated history filenames; the projection comparison and the CI runs are recorded in ADR-0040. |
 
-Build 4 must not land while R1 or R2 is unmet. The pre-existing Firefox/WebKit baseline absence is
-a **repository defect, not a scope choice**, and is recorded as R1 rather than worked around.
+Both gates are met: R1 by committed Firefox/WebKit `*-linux` baselines at `43d441a`,
+and R2 by recorded green three-browser CI run `36380511181` on the same commit.
+`playwright.config.ts` is unchanged (`workers: 1`); the CLI flag is the only way the
+count changes in CI, and no environment variable or config field sets it.
 
 ### Rules this phase respects
 

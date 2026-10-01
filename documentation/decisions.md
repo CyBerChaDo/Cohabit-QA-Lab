@@ -2134,3 +2134,74 @@ is introduced, because Playwright 1.63.0 does not support one and does not need 
 name and platform are already part of the generated filename, as the ten committed `*-linux.png`
 reference PNGs demonstrate; no new catalog entry is created; and this build commits no generated
 PNG.
+
+### Amendment · BUILD 4.2, Step 3 (2026-10-01)
+
+**The worker count rises in CI.** The one-line change is a CLI override in the CI
+workflow step: `npm run qa:all` → `npm run qa:all -- --workers=2` in
+`.github/workflows/qa.yml`. `playwright.config.ts` is unchanged (`workers: 1`); no
+environment variable and no config field sets the count. The flag is the mechanism on
+purpose — config and env var are alternatives, and an alternative mechanism is an
+alternative claim.
+
+**The gates are met.**
+
+| Gate | Status | Evidence |
+|---|---|---|
+| R1 | MET | Firefox and WebKit `*-linux` visual baselines committed at `43d441a`. |
+| R2 | MET | Recorded green three-browser CI run `36380511181` on commit `43d441a`. |
+
+**The comparison mechanism.** `runProjection` and `compareRunProjections` were
+extracted from `scripts/parallel-integrity-check.ts` into `reporting/run-projection.ts`,
+keeping them as exactly one definition. A new read-only CLI, `scripts/compare-run-manifests.ts`
+(`npm run qa:compare-manifests`), takes two downloaded `run-manifest.json` files and prints
+the projection defect list, exiting 1 if the stable projections differ and 0 if byte-identical.
+It reads only the two named files, constructs no store, writes nothing, and is not wired into
+`npm run ci`.
+
+**The evidence the CI runs must produce.** Two independent runs on the same candidate commit
+(series A and series B). Both must be green. `qa:compare-manifests` on A and B must report
+the stable projections byte-identical **including record order**. Each run must show at least
+two distinct `workerIndex` values, `policyViolations: []`, reconciled coverage, full suite
+completion, and exactly one `qa-run-metadata` artifact. The serial baseline (run `36380511181`
+on `43d441a`) is compared against each parallel run so the override can be shown to change
+nothing observable: `gitCommit` is outside `runProjection`, and the catalog and every spec are
+unchanged by this build, so the comparison is sound. If the implementation ever touches a spec
+or catalog entry, that comparison becomes invalid and only the A-vs-B comparison applies — that
+case is reported, not silently compared.
+
+**What this build deliberately does not do.** `playwright.config.ts` is unchanged; `workers: 1`
+stands for local development. No new dependencies; no lockfile change; no browser-policy,
+visual-baseline, or catalog change. `qa:compare-manifests` is local and operator-run, not in
+`npm run ci`. The extracted functions gain no new automated pin in isolation — they are
+exercised by the passing proof on every invocation — and that omission is recorded here rather
+than papered over.
+
+### Verification · BUILD 3 (2026-09-28)
+
+The authoring session's shell was wedged (see `phase-status.md`), so the following are
+**operator-pending** and are the exact commands to run:
+
+```
+npm run typecheck
+npm run verify
+npm run qa:smoke -- --grep "@INFRA-018"
+npm run qa:all
+npm run qa:parallel-check
+npm run audit:deps
+git diff --check
+```
+
+**The two generated history filenames.** The proof appends exactly two entries under
+`artifacts/history/`, and prints both paths on success. To record them, run
+`ls -t artifacts/history/*.manifest.json | head -2` immediately after the proof (it also prints
+them; the two newest are the proof's). The two filenames this build produced are:
+
+| Pass | Generated history file | Manifest copy |
+|---|---|---|
+| 1 | *(pending: recorded by the operator on first successful run)* | `artifacts/parallel-integrity/run-1.manifest.json` |
+| 2 | *(pending: recorded by the operator on first successful run)* | `artifacts/parallel-integrity/run-2.manifest.json` |
+
+Both entries are gitignored evidence. They are **not** cleaned up automatically; removing them is
+an explicit operator `rm artifacts/history/<run-id>.manifest.json` and, only if the store held
+nothing else, an index repair via `npm run history:repair`.
