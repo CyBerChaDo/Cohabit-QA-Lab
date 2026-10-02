@@ -108,6 +108,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # TEMPORARY CI DIAGNOSTIC (remove after triage): read-only identity,
+      # workspace, and git-history probes for the verify-catalog failure.
+      - name: Temporary diagnostic probe
+        run: |
+          whoami
+          id
+          pwd
+          git --version
+          git status --short
+          git rev-parse --show-toplevel
+          git ls-files | head
+          git rev-list --all | head
+          git config --show-origin --get-all safe.directory || true
+
       - name: Typecheck and verify the catalog
         run: npm run ci:static
 
