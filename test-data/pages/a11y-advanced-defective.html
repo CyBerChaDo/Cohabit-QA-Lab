@@ -35,8 +35,12 @@
      - two overlapping buttons (`#overlap-a` + `#overlap-b`) -> overlapping targets (A11Y-016)
      - a button with pointer-events:none                 -> pointer-events hazard (A11Y-017)
      - an enabled button covered by a div               -> covered control (A11Y-018)
-     - disabled/aria-disabled/inert buttons covered by divs
-                                                          -> must stay silent (A11Y-018 positive controls)
+      - disabled/aria-disabled/inert buttons covered by divs
+                                                           -> must stay silent (A11Y-018 positive controls)
+      - `aria-invalid="true"` inputs with missing, dangling, or empty
+        `aria-describedby`, plus a wired positive control and a
+        required-but-valid negative control                -> error association (A11Y-019)
+      - an untitled iframe plus a titled positive control  -> frame naming (A11Y-020)
 
   Everything else is deliberately clean (default dark text on white, all other controls named and
   visible) so the collector's findings on this page are exactly the planted ones.
@@ -171,6 +175,26 @@
       <button type="button" id="inert-covered" inert style="position: absolute; left: 0; top: 180px; width: 100px; height: 50px;">Inert</button>
       <div style="position: absolute; left: 0; top: 180px; width: 200px; height: 50px; background-color: #ccc; z-index: 5;">Cover</div>
     </div>
+
+    <h2>Form error association defects (A11Y-019)</h2>
+    <div>
+      <label for="error-missing-desc">Name (invalid, no description)</label>
+      <input id="error-missing-desc" type="text" aria-label="Name" aria-invalid="true" />
+      <label for="error-dangling-desc">Email (invalid, dangling description)</label>
+      <input id="error-dangling-desc" type="text" aria-label="Email" aria-invalid="true" aria-describedby="no-such-error" />
+      <label for="error-empty-desc">Phone (invalid, empty description)</label>
+      <input id="error-empty-desc" type="text" aria-label="Phone" aria-invalid="true" aria-describedby="empty-error-text" />
+      <p id="empty-error-text"></p>
+      <label for="error-wired">Address (invalid, wired description)</label>
+      <input id="error-wired" type="text" aria-label="Address" aria-invalid="true" aria-describedby="address-error-text" />
+      <p id="address-error-text">Enter a valid address.</p>
+      <label for="plain-required">Nickname (required, no error state)</label>
+      <input id="plain-required" type="text" aria-label="Nickname" required />
+    </div>
+
+    <h2>Frame naming defects (A11Y-020)</h2>
+    <iframe id="untitled-frame" srcdoc="" width="200" height="100"></iframe>
+    <iframe id="titled-frame" title="Example content" srcdoc="" width="200" height="100"></iframe>
 
     <footer id="empty-footer"></footer>
 

@@ -2,7 +2,7 @@
  * Advanced accessibility-semantics detection (Phase 12).
  *
  * A11Y-001 (helpers/a11y-detect.ts) proved a dependency-free baseline sharp in both directions for
- * three kinds. This module keeps that byte-identical and expands the baseline with twelve
+ * three kinds. This module keeps that byte-identical and expands the baseline with fourteen
  * deterministic kinds that Playwright and the DOM can express without any dependency:
  *
  *   widget-without-accessible-name          — interactive widgets and links with no accessible name
@@ -17,6 +17,8 @@
  *   aria-hidden-contains-focusable          — [aria-hidden="true"] with a focusable descendant
  *   expanded-state-inconsistent             — aria-expanded disagrees with the aria-controls target
  *   dialog-semantics-incomplete             — a [role="dialog"] with no accessible name or no modality
+ *   input-without-error-association         — aria-invalid="true" without a resolvable non-empty description
+ *   frame-without-accessible-name           — an iframe with no title, aria-label, or resolving aria-labelledby
  *
  * The thirteenth kind, `dialog-focus-contract-inconsistent` (A11Y-015), is deliberately NOT in that
  * list and NOT gathered by collectA11yAdvancedFindings: a focus contract is a behaviour over real
@@ -54,7 +56,9 @@ export type A11yAdvancedKind =
   | 'duplicate-id'
   | 'aria-hidden-contains-focusable'
   | 'expanded-state-inconsistent'
-  | 'dialog-semantics-incomplete';
+  | 'dialog-semantics-incomplete'
+  | 'input-without-error-association'
+  | 'frame-without-accessible-name';
 
 export interface A11yAdvancedFinding {
   kind: A11yAdvancedKind;
@@ -76,6 +80,8 @@ export const A11Y_ADVANCED_CHECKED_KINDS: readonly A11yAdvancedKind[] = [
    'aria-hidden-contains-focusable',
    'expanded-state-inconsistent',
    'dialog-semantics-incomplete',
+   'input-without-error-association',
+   'frame-without-accessible-name',
  ];
 
 /** WCAG 1.4.3 normal-text contrast target. */
@@ -868,10 +874,12 @@ export async function checkDialogFocusContract(
    statusWithoutLive: string[];
    contrastSamples: TextContrastSample[];
    duplicateIds: string[];
-   ariaHiddenWithFocusable: string[];
-   expandedStateInconsistent: string[];
-   dialogSemantics: DialogSemantics[];
- }
+    ariaHiddenWithFocusable: string[];
+    expandedStateInconsistent: string[];
+    dialogSemantics: DialogSemantics[];
+    inputsWithoutErrorAssociation: string[];
+    framesWithoutAccessibleName: string[];
+  }
 
 /**
  * Runs the Phase 12 checks against the current page and returns the findings.
@@ -895,6 +903,8 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       ariaHiddenWithFocusable: [],
       expandedStateInconsistent: [],
       dialogSemantics: [],
+      inputsWithoutErrorAssociation: [],
+      framesWithoutAccessibleName: [],
     };
 
     const isVisible = (el: Element): boolean => {
@@ -1036,6 +1046,53 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       }
     }
 
+    // A11Y-019: only aria-invalid="true" declares the error state. Native
+    // constraint invalidity alone is not an accessibility error — the error may
+    // not have been presented yet — so validity.valid is deliberately not read.
+    for (const el of Array.from(
+      document.querySelectorAll('input:not([type="hidden"]), select, textarea'),
+    )) {
+      const htmlEl = el as HTMLElement;
+      if (htmlEl.hasAttribute('disabled')) continue;
+      if (!isVisible(el)) continue;
+      if (el.getAttribute('aria-invalid') !== 'true') continue;
+      const describedBy = (el.getAttribute('aria-describedby') ?? '').trim();
+      if (describedBy === '') {
+        findings.inputsWithoutErrorAssociation.push(`#${htmlEl.id || el.tagName.toLowerCase()}`);
+        continue;
+      }
+      const refs = describedBy.split(/\s+/).filter((ref) => ref !== '');
+      const resolved = refs.every((ref) => {
+        const target = document.getElementById(ref);
+        return target !== null && (target.textContent ?? '').trim() !== '';
+      });
+      if (!resolved) {
+        findings.inputsWithoutErrorAssociation.push(`#${htmlEl.id || el.tagName.toLowerCase()}`);
+      }
+    }
+
+    // A11Y-020: every iframe needs title, aria-label, or resolving aria-labelledby.
+    // Referenced label elements are a naming mechanism, not rendered content, so
+    // their own visibility is not required. aria-hidden never suppresses this.
+    for (const el of Array.from(document.querySelectorAll('iframe'))) {
+      const htmlEl = el as HTMLElement;
+      if ((el.getAttribute('title') ?? '').trim() !== '') continue;
+      if ((el.getAttribute('aria-label') ?? '').trim() !== '') continue;
+      const labelledBy = (el.getAttribute('aria-labelledby') ?? '').trim();
+      if (labelledBy === '') {
+        findings.framesWithoutAccessibleName.push(`#${htmlEl.id || el.tagName.toLowerCase()}`);
+        continue;
+      }
+      const refs = labelledBy.split(/\s+/).filter((ref) => ref !== '');
+      const name = refs
+        .map((ref) => document.getElementById(ref)?.textContent?.trim() ?? '')
+        .filter((ref) => ref !== '')
+        .join(' ');
+      if (name === '') {
+        findings.framesWithoutAccessibleName.push(`#${htmlEl.id || el.tagName.toLowerCase()}`);
+      }
+    }
+
     const resolveBackground = (el: Element): string => {
       let current: Element | null = el;
       while (current !== null) {
@@ -1100,6 +1157,8 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
   for (const context of collected.duplicateIds) allFindings.push({ kind: 'duplicate-id', context });
   for (const context of collected.ariaHiddenWithFocusable) allFindings.push({ kind: 'aria-hidden-contains-focusable', context });
   for (const context of collected.expandedStateInconsistent) allFindings.push({ kind: 'expanded-state-inconsistent', context });
+  for (const context of collected.inputsWithoutErrorAssociation) allFindings.push({ kind: 'input-without-error-association', context });
+  for (const context of collected.framesWithoutAccessibleName) allFindings.push({ kind: 'frame-without-accessible-name', context });
   for (const dialog of collected.dialogSemantics) {
     if (missingDialogSemanticsRules(dialog).length > 0) {
       allFindings.push({ kind: 'dialog-semantics-incomplete', context: dialog.key });
