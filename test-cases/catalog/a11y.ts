@@ -796,4 +796,37 @@ export const a11yCases: readonly TestCaseDefinition[] = [
       notes:
         'Disagreement-only: lone disabled (native mapping) and lone aria-disabled="true" (ARIA authoring, including the focusable-disabled pattern on enabled controls) are both valid and stay silent. Operability of enabled aria-disabled controls is never judged. A11Y-018 covered-control exclusions are unchanged.',
     },
+    {
+      id: 'A11Y-026',
+      title: 'Autocomplete tokens are syntactically valid',
+      feature: 'A11Y',
+      category: 'accessibility',
+      priority: 'P2',
+      severity: 'LOW',
+      roles: [],
+      environments: ['local'],
+      preconditions: ['The QA Lab placeholder server is running.'],
+      dataRequirements: ['None. Both pages are repository-owned harness furniture.'],
+      steps: [
+        'Navigate to the healthy placeholder page.',
+        'Run the autocomplete-token detector across inputs, selects and textareas carrying the attribute.',
+        'Assert the healthy page produces zero autocomplete-token-invalid findings.',
+        'Navigate to the defective furniture page with misspelled and empty autocomplete values.',
+        'Assert the detector surfaces every planted finding and stays silent on valid and sectioned-token controls.',
+        'Pin the WHATWG token grammar in memory without a page.',
+      ],
+      expected:
+        'Present autocomplete values always follow the WHATWG token grammar, so password managers and browser autofill can rely on them; the detector proves it in both directions without ever requiring the attribute.',
+      tags: ['accessibility', 'read-only'],
+      status: 'automated',
+      regression: 'active',
+      riskClass: 'read-only',
+      productionSafe: false,
+      expectedSideEffects: 'none',
+      specPath: 'tests/smoke/A11Y-026.spec.ts',
+      blockedReason: null,
+      retiredReason: null,
+      notes:
+        'Invalid-present-only: missing autocomplete is legal HTML and stays silent, and whether a token suits the specific field is never judged. "on"/"off" are valid standalone; otherwise an optional section-* prefix, an optional shipping/billing token, exactly one field-name token, and credential-scoped trailing webauthn. No events, navigation, or state mutation in this build.',
+    },
   ];

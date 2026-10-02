@@ -2,7 +2,7 @@
  * Advanced accessibility-semantics detection (Phase 12).
  *
  * A11Y-001 (helpers/a11y-detect.ts) proved a dependency-free baseline sharp in both directions for
- * three kinds. This module keeps that byte-identical and expands the baseline with eighteen
+ * three kinds. This module keeps that byte-identical and expands the baseline with nineteen
  * deterministic kinds that Playwright and the DOM can express without any dependency:
  *
  *   widget-without-accessible-name          — interactive widgets and links with no accessible name
@@ -23,6 +23,7 @@
  *   current-item-inconsistent               — invalid aria-current token or more than one current item per set
  *   required-state-mismatch                 — native required contradicted by aria-required other than "true"
  *   disabled-state-mismatch                 — native disabled contradicted by aria-disabled other than "true"
+ *   autocomplete-token-invalid              — present autocomplete value outside the WHATWG token grammar
  *
  * The thirteenth kind, `dialog-focus-contract-inconsistent` (A11Y-015), is deliberately NOT in that
  * list and NOT gathered by collectA11yAdvancedFindings: a focus contract is a behaviour over real
@@ -66,7 +67,8 @@ export type A11yAdvancedKind =
   | 'input-without-error-message'
   | 'current-item-inconsistent'
   | 'required-state-mismatch'
-  | 'disabled-state-mismatch';
+  | 'disabled-state-mismatch'
+  | 'autocomplete-token-invalid';
 
 export interface A11yAdvancedFinding {
   kind: A11yAdvancedKind;
@@ -94,6 +96,7 @@ export const A11Y_ADVANCED_CHECKED_KINDS: readonly A11yAdvancedKind[] = [
    'current-item-inconsistent',
    'required-state-mismatch',
    'disabled-state-mismatch',
+   'autocomplete-token-invalid',
  ];
 
 /** WCAG 1.4.3 normal-text contrast target. */
@@ -947,6 +950,109 @@ export async function checkDialogFocusContract(
   };
 }
 
+/**
+ * WHATWG autocomplete field-name tokens (the `on`/`off` keywords and the
+ * `webauthn` credential token are handled positionally, never as field names).
+ */
+const AUTOCOMPLETE_FIELD_TOKENS: ReadonlySet<string> = new Set([
+  'name',
+  'honorific-prefix',
+  'given-name',
+  'additional-name',
+  'family-name',
+  'honorific-suffix',
+  'nickname',
+  'username',
+  'new-password',
+  'current-password',
+  'one-time-code',
+  'organization-title',
+  'organization',
+  'street-address',
+  'address-line1',
+  'address-line2',
+  'address-line3',
+  'address-level4',
+  'address-level3',
+  'address-level2',
+  'address-level1',
+  'country',
+  'country-name',
+  'postal-code',
+  'cc-name',
+  'cc-given-name',
+  'cc-additional-name',
+  'cc-family-name',
+  'cc-number',
+  'cc-exp',
+  'cc-exp-month',
+  'cc-exp-year',
+  'cc-csc',
+  'cc-type',
+  'transaction-currency',
+  'transaction-amount',
+  'language',
+  'bday',
+  'bday-day',
+  'bday-month',
+  'bday-year',
+  'sex',
+  'tel',
+  'tel-country-code',
+  'tel-national',
+  'tel-area-code',
+  'tel-local',
+  'tel-local-prefix',
+  'tel-local-suffix',
+  'tel-extension',
+  'email',
+  'impp',
+  'url',
+  'photo',
+]);
+
+/** Field names the WHATWG grammar permits before a trailing `webauthn` token. */
+const AUTOCOMPLETE_WEBAUTHN_FIELDS: ReadonlySet<string> = new Set([
+  'username',
+  'new-password',
+  'current-password',
+]);
+
+/**
+ * Validates an autocomplete attribute value against the WHATWG grammar,
+ * deterministically and without a page: ASCII-whitespace tokenization,
+ * case-insensitive comparison. `"on"`/`"off"` are valid standalone; otherwise
+ * an optional `section-*` prefix, an optional `shipping`/`billing` token, then
+ * exactly one field-name token with an optional trailing `webauthn` limited to
+ * credential fields. Empty is invalid; presence is never required (callers
+ * skip controls without the attribute). Whether a token suits the specific
+ * field is deliberately not judged.
+ */
+export function isValidAutocompleteTokenList(value: string): boolean {
+  const tokens = value
+    .split(/[\t\n\f\r ]+/)
+    .filter((token) => token !== '')
+    .map((token) => token.toLowerCase());
+  if (tokens.length === 0) return false;
+  if (tokens.length === 1 && (tokens[0] === 'on' || tokens[0] === 'off')) return true;
+  let rest = tokens;
+  const first = rest[0] ?? '';
+  if (first.startsWith('section-')) {
+    if (first.length <= 'section-'.length) return false;
+    rest = rest.slice(1);
+  }
+  if (rest[0] === 'shipping' || rest[0] === 'billing') {
+    rest = rest.slice(1);
+  }
+  if (rest.length === 1) {
+    return AUTOCOMPLETE_FIELD_TOKENS.has(rest[0] ?? '');
+  }
+  if (rest.length === 2 && rest[1] === 'webauthn') {
+    return AUTOCOMPLETE_WEBAUTHN_FIELDS.has(rest[0] ?? '');
+  }
+  return false;
+}
+
  interface CollectedA11yAdvanced {
    widgetsWithoutNames: string[];
    labelsWithoutControl: string[];
@@ -966,6 +1072,7 @@ export async function checkDialogFocusContract(
     currentItemInconsistent: string[];
     requiredStateMismatch: string[];
     disabledStateMismatch: string[];
+    autocompleteTokens: { key: string; value: string }[];
   }
 
 /**
@@ -996,6 +1103,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       currentItemInconsistent: [],
       requiredStateMismatch: [],
       disabledStateMismatch: [],
+      autocompleteTokens: [],
     };
 
     const isVisible = (el: Element): boolean => {
@@ -1250,6 +1358,23 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       }
     }
 
+    // A11Y-026: gather present autocomplete values; the WHATWG grammar is
+    // applied in Node (isValidAutocompleteTokenList), like contrast ratios, so
+    // the rule is pinnable without a page. Presence is never required.
+    for (const el of Array.from(
+      document.querySelectorAll('input:not([type="hidden"]), select, textarea'),
+    )) {
+      const htmlEl = el as HTMLElement;
+      if (htmlEl.hasAttribute('disabled')) continue;
+      if (!isVisible(el)) continue;
+      const autocomplete = el.getAttribute('autocomplete');
+      if (autocomplete === null) continue;
+      findings.autocompleteTokens.push({
+        key: `#${htmlEl.id || el.tagName.toLowerCase()}`,
+        value: autocomplete,
+      });
+    }
+
     // A11Y-020: every iframe needs title, aria-label, or resolving aria-labelledby.
     // Referenced label elements are a naming mechanism, not rendered content, so
     // their own visibility is not required. aria-hidden never suppresses this.
@@ -1342,6 +1467,11 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
   for (const context of collected.currentItemInconsistent) allFindings.push({ kind: 'current-item-inconsistent', context });
   for (const context of collected.requiredStateMismatch) allFindings.push({ kind: 'required-state-mismatch', context });
   for (const context of collected.disabledStateMismatch) allFindings.push({ kind: 'disabled-state-mismatch', context });
+  for (const sample of collected.autocompleteTokens) {
+    if (!isValidAutocompleteTokenList(sample.value)) {
+      allFindings.push({ kind: 'autocomplete-token-invalid', context: sample.key });
+    }
+  }
   for (const dialog of collected.dialogSemantics) {
     if (missingDialogSemanticsRules(dialog).length > 0) {
       allFindings.push({ kind: 'dialog-semantics-incomplete', context: dialog.key });

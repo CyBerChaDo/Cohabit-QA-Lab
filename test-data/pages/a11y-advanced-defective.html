@@ -56,6 +56,9 @@
       - a required input contradicted by `aria-required="false"`,
         plus agreed, aria-only, and native-only controls that
         must stay silent                            -> required state (A11Y-024)
+      - inputs with misspelled and empty `autocomplete` values,
+        plus valid and sectioned-token controls that
+        must stay silent                            -> autocomplete tokens (A11Y-026)
 
   Everything else is deliberately clean (default dark text on white, all other controls named and
   visible) so the collector's findings on this page are exactly the planted ones.
@@ -264,6 +267,18 @@
       <button type="button" id="disabled-conflict" disabled aria-disabled="false">Conflicting</button>
       <button type="button" id="disabled-agree" disabled aria-disabled="true">Agreed</button>
       <button type="button" id="aria-disabled-only" aria-disabled="true">Aria only</button>
+    </div>
+
+    <h2>Autocomplete token defects (A11Y-026)</h2>
+    <div>
+      <label for="ac-invalid">Email (misspelled token)</label>
+      <input id="ac-invalid" type="text" aria-label="Email" autocomplete="emial" />
+      <label for="ac-empty">Name (empty token)</label>
+      <input id="ac-empty" type="text" aria-label="Name" autocomplete="" />
+      <label for="ac-valid">Email (valid token)</label>
+      <input id="ac-valid" type="text" aria-label="Email" autocomplete="email" />
+      <label for="ac-complex">Street (sectioned token)</label>
+      <input id="ac-complex" type="text" aria-label="Street" autocomplete="section-billing shipping street-address" />
     </div>
 
     <footer id="empty-footer"></footer>

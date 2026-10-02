@@ -536,6 +536,47 @@ under ADR-0001. Local placeholder remains `http://127.0.0.1:4173`.
 A11Y-025 is local-only, read-only, `productionSafe: false`,
 `expectedSideEffects: none`.
 
+### Verification record · Build 15.9 — Autocomplete Token Validity
+
+Build 15.9 adds one deterministic collector kind
+(`autocomplete-token-invalid`) to `helpers/a11y-advanced.ts` with planted
+furniture on `a11y-advanced-defective.html` and one automated catalog entry
+(`A11Y-026`). The WHATWG grammar is a pure validator applied in Node to
+browser-gathered values: `on`/`off` standalone; otherwise optional
+`section-*`, optional `shipping`/`billing`, exactly one field token, and
+credential-scoped trailing `webauthn`. Presence is never required and
+purpose-correctness is never judged.
+
+| Check | Result |
+|---|---|
+| Catalog | 84 total / 73 automated / 11 non-automated; 73 spec files |
+| New spec files | 1 (`A11Y-026.spec.ts`, page test plus in-memory grammar pins) |
+| Furniture | Misspelled and empty `autocomplete` plants, valid and sectioned-token silent controls |
+| Dependencies | None added |
+| Implementation / tests / fixtures / snapshots / `package.json` / Playwright config / CI workflows | No additional implementation/config/CI changes were introduced by this documentation closeout; Phase 15.9 implementation changes are recorded above |
+| API-001 and all other manual/blocked entries | Unchanged |
+
+Verification record (executed locally, Phase 15.9 closeout):
+
+| Check | Result |
+|---|---|
+| A11Y-026 targeted test | 2 passed |
+| A11Y-019/022/024/025 regression targeted tests | 4 passed |
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS — 84 entries, 73 automated, 11 not automated, 73 spec files |
+| `npm run preflight` | PASS |
+| `npm run audit:deps` | PASS — 0 vulnerabilities |
+| `git diff --check` | PASS |
+| Full `npm run qa:all` | 257 passed, 4 failed, 0 timed out, 0 skipped, 0 flaky, 0 policy violations, failure evidence 4/4 |
+
+The 4 failures are the pre-existing local-vs-CI Linux visual baseline
+divergences (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715
+pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002
+echo-submitted` — 13,342 pixels); snapshots were not changed.
+Firefox/WebKit remain CI-only under ADR-0001. A11Y-026 is local-only,
+read-only, `productionSafe: false`, `expectedSideEffects: none`, with no
+events/navigation/state/auth/dependencies.
+
 ## Browser download caching
 
 The Playwright browser payload (`~/.cache/ms-playwright`) is now cached on the

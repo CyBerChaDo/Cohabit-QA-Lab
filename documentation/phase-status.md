@@ -2003,6 +2003,22 @@ Build 15.8 adds one deterministic collector kind to `helpers/a11y-advanced.ts`: 
 
 **Final state:** Phase 15 Build 15.8 complete and verified.
 
+### Phase 15 · Build 15.9 · Touch & API Surface QA — Autocomplete Token Validity
+
+Build 15.9 adds one deterministic collector kind to `helpers/a11y-advanced.ts`: a present `autocomplete` value outside the WHATWG token grammar is a finding (`autocomplete-token-invalid`). Validated only when the attribute is present; empty present values are invalid; `on`/`off` are valid standalone; otherwise an optional `section-*` prefix, an optional `shipping`/`billing` token, exactly one recognized field-name token, and credential-scoped trailing `webauthn`. ASCII-whitespace tokenization, case-insensitive matching; purpose-correctness is never evaluated and presence is never required. The grammar is a deterministic pure validator applied in Node, like contrast ratios.
+
+| Criterion | Status |
+|---|---|
+| A11Y-026 — autocomplete tokens are syntactically valid | MET — spec at `tests/smoke/A11Y-026.spec.ts` plus in-memory grammar pins; valid and sectioned-token controls stay silent |
+| Catalog | 84 total / 73 automated / 11 non-automated; 73 spec files |
+| API-001 and all other manual/blocked entries | Unchanged |
+
+**Verification (executed locally, Phase 15.9 closeout):** A11Y-026 targeted test 2 passed; A11Y-019/022/024/025 regression targeted tests 4 passed; `npm run typecheck` PASS; `npm run verify` PASS (84 entries, 73 automated, 11 not automated, 73 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 257 passed, 4 failed, 0 timed out, 0 skipped, 0 flaky, 0 policy violations, failure evidence 4/4. The 4 failures are the pre-existing local-vs-CI Linux visual baseline divergences (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels); snapshots were not changed. Firefox/WebKit remain CI-only under ADR-0001. A11Y-026 is local-only, read-only, `productionSafe: false`, `expectedSideEffects: none`, with no events/navigation/state/auth/dependencies.
+
+**Deliberate scope limits:** invalid-present-only token grammar; no requiring autocomplete, no purpose-correctness, no `inputmode`, no fieldset/legend, no button type, no message text/live timing/`aria-live`, no keyboard/focus behavior, no native dialog, no `touch-action`, no API/auth, no axe-core, no Cohabit-blocked contracts.
+
+**Final state:** Phase 15 Build 15.9 complete and verified.
+
 ## Phase 16 — Planned
 
 Build 15.2 (API Surface QA) is complete and verified — see Phase 15 Build 15.2 above.
@@ -2012,5 +2028,6 @@ Build 15.5 (Error-Message Association) is complete and verified — see Phase 15
 Build 15.6 (Current-Item Consistency) is complete and verified — see Phase 15 Build 15.6 above.
 Build 15.7 (Required-State Agreement) is complete and verified — see Phase 15 Build 15.7 above.
 Build 15.8 (Disabled-State Agreement) is complete and verified — see Phase 15 Build 15.8 above.
+Build 15.9 (Autocomplete Token Validity) is complete and verified — see Phase 15 Build 15.9 above.
 Build 15.5 (Error-Message Association) is complete and verified — see Phase 15 Build 15.5 above.
 

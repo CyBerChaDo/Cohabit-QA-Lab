@@ -2351,3 +2351,21 @@ Build 15.8 adds one deterministic disabled-state collector kind and one automate
 - **Deliberate scope limits:** disabled/`aria-disabled` disagreement only; operability of enabled `aria-disabled` controls is never judged; no `aria-hidden` self-focusable, sliders, `aria-pressed`, native dialog, `touch-action`, autocomplete/fieldset/button-type, message-text, live timing, `aria-live`, keyboard/focus behavior, axe-core, API auth/pagination, or Cohabit-blocked coverage.
 
 **Verification (closeout, executed locally):** A11Y-025 targeted test 1 passed; A11Y-018 regression targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (83 entries, 72 automated, 11 not automated, 72 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 260 tests, 256 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. No new A11Y-025-related failures. The 4 failures are the existing known Chromium visual-baseline divergences only (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — established baseline/environment divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.8 regressions. No snapshots updated. Firefox/WebKit remain CI-only under ADR-0001. Local placeholder remains `http://127.0.0.1:4173`.
+
+### ADR-0040-amend-10 · Phase 15 Build 15.9 — Autocomplete Token Validity · 2026-09-29
+
+Build 15.9 adds one deterministic autocomplete collector kind and one automated catalog entry to the QA Lab.
+
+| Change | File | Description |
+|---|---|---|
+| Add `isValidAutocompleteTokenList` + `autocomplete-token-invalid` | `helpers/a11y-advanced.ts` | WHATWG token grammar as a pure validator; browser gather plus Node-side mapping |
+| Add furniture | `test-data/pages/a11y-advanced-defective.html` | Misspelled and empty `autocomplete` plants, valid and sectioned-token silent controls |
+| Add A11Y-026 | `test-cases/catalog/a11y.ts` | One new automated catalog entry; all manual/blocked entries unchanged |
+| Add spec | `tests/smoke/A11Y-026.spec.ts` | One catalog ID tag plus `@accessibility` and `@read-only`; two-direction pattern plus in-memory grammar pins |
+
+- **Exact rule:** `autocomplete` is validated only when the attribute is present; empty present values are invalid; `on`/`off` are valid standalone; otherwise an optional `section-*` prefix, an optional `shipping`/`billing` token, exactly one recognized field-name token, and credential-scoped trailing `webauthn`. ASCII-whitespace tokenization, case-insensitive matching; purpose-correctness is never evaluated and presence is never required; disabled controls are skipped.
+- **Coverage:** Catalog becomes 84 total / 73 automated / 11 non-automated with 73 spec files. No existing catalog entry changed.
+- **Safety:** deterministic pure validator plus browser collector with Node-side mapping; local-only read-only DOM inspection, `productionSafe: false`, `expectedSideEffects: none`, no events/navigation/state/auth/dependencies.
+- **Deliberate scope limits:** invalid-present-only token grammar; no requiring autocomplete, no purpose-correctness, no `inputmode`, no fieldset/legend, no button type, no message text/live timing/`aria-live`, no keyboard/focus behavior, no native dialog, no `touch-action`, no API/auth, no axe-core, no Cohabit-blocked contracts.
+
+**Verification (closeout, executed locally):** A11Y-026 targeted test 2 passed; A11Y-019/022/024/025 regression targeted tests 4 passed; `npm run typecheck` PASS; `npm run verify` PASS (84 entries, 73 automated, 11 not automated, 73 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 257 passed, 4 failed, 0 timed out, 0 skipped, 0 flaky, 0 policy violations, failure evidence 4/4. The 4 failures are the pre-existing local-vs-CI Linux visual baseline divergences (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels); snapshots were not changed. Firefox/WebKit remain CI-only under ADR-0001.
