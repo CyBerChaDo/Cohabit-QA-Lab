@@ -1955,10 +1955,28 @@ Build 15.5 adds one deterministic collector kind to `helpers/a11y-advanced.ts`: 
 
 **Final state:** Phase 15 Build 15.5 complete and verified.
 
+### Phase 15 · Build 15.6 · Touch & API Surface QA — Current-Item Consistency
+
+Build 15.6 adds one deterministic collector kind to `helpers/a11y-advanced.ts`: every `aria-current` value must be exactly one valid token (`page`/`step`/`location`/`date`/`time`/`true`/`false`), and each `nav`, `ol`, or `role="navigation"` set holds at most one truthy current item (`current-item-inconsistent`). Elements outside those containers receive token validation only.
+
+| Criterion | Status |
+|---|---|
+| A11Y-023 — current-item markers (aria-current) are valid and unique per set | MET — spec at `tests/smoke/A11Y-023.spec.ts`; correct nav and false-valued link stay silent |
+| Catalog | 81 total / 70 automated / 11 non-automated; 70 spec files |
+| API-001 and all other manual/blocked entries | Unchanged |
+
+**Verification (executed locally, Phase 15.6 closeout):** A11Y-023 targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (81 entries, 70 automated, 11 not automated, 70 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 258 tests, 254 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. No new failures attributable to A11Y-023. The 4 failures are exactly the known visual-baseline divergences (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — pre-existing divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.6 regressions. No snapshots updated. No dependencies or services added. Firefox/WebKit remain CI-only under ADR-0001. Local target remains placeholder `http://127.0.0.1:4173`. A11Y-023 is local-only, read-only, `productionSafe: false`, `expectedSideEffects: none`.
+
+**Deliberate scope limits:** `aria-current` token validity plus per-set uniqueness only; no `aria-pressed`, listbox/menu/`activedescendant`, native dialog, `touch-action`, message-text assertions, live timing, `aria-live`, keyboard/focus behavior, axe-core, API auth/pagination, or Cohabit-blocked coverage.
+
+**Final state:** Phase 15 Build 15.6 complete and verified.
+
 ## Phase 16 — Planned
 
 Build 15.2 (API Surface QA) is complete and verified — see Phase 15 Build 15.2 above.
 Build 15.3 (Form Error Association + Frame Naming) is complete and verified — see Phase 15 Build 15.3 above.
 Build 15.4 (Selection-State Consistency) is complete and verified — see Phase 15 Build 15.4 above.
+Build 15.5 (Error-Message Association) is complete and verified — see Phase 15 Build 15.5 above.
+Build 15.6 (Current-Item Consistency) is complete and verified — see Phase 15 Build 15.6 above.
 Build 15.5 (Error-Message Association) is complete and verified — see Phase 15 Build 15.5 above.
 

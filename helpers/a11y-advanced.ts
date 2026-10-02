@@ -2,7 +2,7 @@
  * Advanced accessibility-semantics detection (Phase 12).
  *
  * A11Y-001 (helpers/a11y-detect.ts) proved a dependency-free baseline sharp in both directions for
- * three kinds. This module keeps that byte-identical and expands the baseline with fifteen
+ * three kinds. This module keeps that byte-identical and expands the baseline with sixteen
  * deterministic kinds that Playwright and the DOM can express without any dependency:
  *
  *   widget-without-accessible-name          — interactive widgets and links with no accessible name
@@ -20,6 +20,7 @@
  *   input-without-error-association         — aria-invalid="true" without a resolvable non-empty description
  *   frame-without-accessible-name           — an iframe with no title, aria-label, or resolving aria-labelledby
  *   input-without-error-message             — aria-invalid="true" with an unresolvable or empty aria-errormessage
+ *   current-item-inconsistent               — invalid aria-current token or more than one current item per set
  *
  * The thirteenth kind, `dialog-focus-contract-inconsistent` (A11Y-015), is deliberately NOT in that
  * list and NOT gathered by collectA11yAdvancedFindings: a focus contract is a behaviour over real
@@ -60,7 +61,8 @@ export type A11yAdvancedKind =
   | 'dialog-semantics-incomplete'
   | 'input-without-error-association'
   | 'frame-without-accessible-name'
-  | 'input-without-error-message';
+  | 'input-without-error-message'
+  | 'current-item-inconsistent';
 
 export interface A11yAdvancedFinding {
   kind: A11yAdvancedKind;
@@ -85,6 +87,7 @@ export const A11Y_ADVANCED_CHECKED_KINDS: readonly A11yAdvancedKind[] = [
    'input-without-error-association',
    'frame-without-accessible-name',
    'input-without-error-message',
+   'current-item-inconsistent',
  ];
 
 /** WCAG 1.4.3 normal-text contrast target. */
@@ -954,6 +957,7 @@ export async function checkDialogFocusContract(
     inputsWithoutErrorAssociation: string[];
     framesWithoutAccessibleName: string[];
     inputsWithoutErrorMessage: string[];
+    currentItemInconsistent: string[];
   }
 
 /**
@@ -981,6 +985,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       inputsWithoutErrorAssociation: [],
       framesWithoutAccessibleName: [],
       inputsWithoutErrorMessage: [],
+      currentItemInconsistent: [],
     };
 
     const isVisible = (el: Element): boolean => {
@@ -1169,6 +1174,34 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       }
     }
 
+    // A11Y-023: every aria-current value must be exactly one valid token, and
+    // each nav/ol/navigation set holds at most one truthy current item.
+    for (const el of Array.from(document.querySelectorAll('[aria-current]'))) {
+      const htmlEl = el as HTMLElement;
+      const value = el.getAttribute('aria-current') ?? '';
+      if (
+        value !== 'page' &&
+        value !== 'step' &&
+        value !== 'location' &&
+        value !== 'date' &&
+        value !== 'time' &&
+        value !== 'true' &&
+        value !== 'false'
+      ) {
+        findings.currentItemInconsistent.push(`#${htmlEl.id || el.tagName.toLowerCase()}`);
+      }
+    }
+
+    for (const set of Array.from(document.querySelectorAll('nav, ol, [role="navigation"]'))) {
+      const current = Array.from(set.querySelectorAll('[aria-current]')).filter(
+        (el) => (el.getAttribute('aria-current') ?? '') !== 'false',
+      );
+      if (current.length > 1) {
+        const htmlSet = set as HTMLElement;
+        findings.currentItemInconsistent.push(`#${htmlSet.id || set.tagName.toLowerCase()}`);
+      }
+    }
+
     // A11Y-020: every iframe needs title, aria-label, or resolving aria-labelledby.
     // Referenced label elements are a naming mechanism, not rendered content, so
     // their own visibility is not required. aria-hidden never suppresses this.
@@ -1258,6 +1291,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
   for (const context of collected.inputsWithoutErrorAssociation) allFindings.push({ kind: 'input-without-error-association', context });
   for (const context of collected.framesWithoutAccessibleName) allFindings.push({ kind: 'frame-without-accessible-name', context });
   for (const context of collected.inputsWithoutErrorMessage) allFindings.push({ kind: 'input-without-error-message', context });
+  for (const context of collected.currentItemInconsistent) allFindings.push({ kind: 'current-item-inconsistent', context });
   for (const dialog of collected.dialogSemantics) {
     if (missingDialogSemanticsRules(dialog).length > 0) {
       allFindings.push({ kind: 'dialog-semantics-incomplete', context: dialog.key });

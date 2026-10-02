@@ -2298,3 +2298,20 @@ Build 15.5 adds one deterministic error-message collector kind and one automated
 - **Deliberate scope limits:** no message-text assertions, live timing, `aria-live`, keyboard/focus behavior, dialog, axe-core, touch-action, API auth/pagination, or Cohabit-blocked coverage.
 
 **Verification (closeout, executed locally):** A11Y-022 targeted test 1 passed; A11Y-019 regression targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (80 entries, 69 automated, 11 non-automated, 69 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 257 tests, 253 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. The 4 failures are the existing known Chromium visual-baseline divergences only (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — known divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.5 regressions. No snapshots were updated. Firefox/WebKit remain CI-only per ADR-0001.
+
+### ADR-0040-amend-7 · Phase 15 Build 15.6 — Current-Item Consistency · 2026-09-29
+
+Build 15.6 adds one deterministic current-item collector kind and one automated catalog entry to the QA Lab.
+
+| Change | File | Description |
+|---|---|---|
+| Add `current-item-inconsistent` | `helpers/a11y-advanced.ts` | `aria-current` token validity plus at-most-one truthy item per `nav`/`ol`/`navigation` set |
+| Add furniture | `test-data/pages/a11y-advanced-defective.html` | Doubly-marked breadcrumb, invalid token plant, correct nav and false-valued silent controls |
+| Add A11Y-023 | `test-cases/catalog/a11y.ts` | One new automated catalog entry; all manual/blocked entries unchanged |
+| Add spec | `tests/smoke/A11Y-023.spec.ts` | One catalog ID tag plus `@accessibility` and `@read-only`; two-direction pattern |
+
+- **Coverage:** Catalog becomes 81 total / 70 automated / 11 non-automated with 70 spec files. No existing catalog entry changed.
+- **Safety:** local-only read-only DOM inspection, `productionSafe: false`, `expectedSideEffects: none`, no navigation/state mutation/events, no auth, no dependencies/services/config/CI changes.
+- **Deliberate scope limits:** `aria-current` token validity plus per-set uniqueness only; no `aria-pressed`, listbox/menu/`activedescendant`, native dialog, `touch-action`, message-text assertions, live timing, `aria-live`, keyboard/focus behavior, axe-core, API auth/pagination, or Cohabit-blocked coverage.
+
+**Verification (closeout, executed locally):** A11Y-023 targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (81 entries, 70 automated, 11 not automated, 70 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 258 tests, 254 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. No new failures attributable to A11Y-023. The 4 failures are exactly the known visual-baseline divergences (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — pre-existing divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.6 regressions. No snapshots updated. No dependencies or services added. Firefox/WebKit remain CI-only under ADR-0001. Local target remains placeholder `http://127.0.0.1:4173`.

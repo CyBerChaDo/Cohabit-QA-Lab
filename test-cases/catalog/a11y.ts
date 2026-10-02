@@ -700,4 +700,36 @@ export const a11yCases: readonly TestCaseDefinition[] = [
       notes:
         'Only controls carrying aria-errormessage are inspected; controls without it are A11Y-019 territory, so the two kinds never double-report. A11Y-019 logic and semantics are unchanged. No message-text assertions, live timing, aria-live, submission, or events in this build.',
     },
+    {
+      id: 'A11Y-023',
+      title: 'Current-item markers (aria-current) are valid and unique per set',
+      feature: 'A11Y',
+      category: 'accessibility',
+      priority: 'P2',
+      severity: 'LOW',
+      roles: [],
+      environments: ['local'],
+      preconditions: ['The QA Lab placeholder server is running.'],
+      dataRequirements: ['None. Both pages are repository-owned harness furniture.'],
+      steps: [
+        'Navigate to the healthy placeholder page.',
+        'Run the current-item detector across every aria-current element.',
+        'Assert the healthy page produces zero current-item-inconsistent findings.',
+        'Navigate to the defective furniture page with a doubly-marked breadcrumb and an invalid token.',
+        'Assert the detector surfaces every planted finding and stays silent on the correct nav and the false-valued link.',
+      ],
+      expected:
+        'Every aria-current value is a valid token and each nav, ol, or navigation set marks at most one current item, so assistive technology announces exactly where the user is; the detector proves it in both directions.',
+      tags: ['accessibility', 'read-only'],
+      status: 'automated',
+      regression: 'active',
+      riskClass: 'read-only',
+      productionSafe: false,
+      expectedSideEffects: 'none',
+      specPath: 'tests/smoke/A11Y-023.spec.ts',
+      blockedReason: null,
+      retiredReason: null,
+      notes:
+        'Token validation is case-sensitive per ARIA; "false" counts as non-current. Uniqueness is enforced per nav, ol, or navigation container only. No aria-pressed, listbox, menu, keyboard, or focus coverage in this build.',
+    },
   ];

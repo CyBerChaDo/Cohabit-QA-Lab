@@ -44,6 +44,9 @@
       - selected tabs with hidden/dangling panels, a conflicting native
         checkbox, and a mixed switch, plus correct positive controls
                                                            -> selection state (A11Y-021)
+      - a breadcrumb nav marking two links current plus an invalid
+        aria-current token, with a correct nav and a false-valued
+        link that must stay silent                       -> current item (A11Y-023)
       - `aria-invalid="true"` inputs with dangling or empty
         `aria-errormessage`, plus wired and absent-attribute controls
         that must stay silent                       -> error message (A11Y-022)
@@ -228,6 +231,21 @@
       <div role="switch" id="alerts-switch" aria-checked="mixed">Alerts</div>
       <div role="switch" id="sound-switch" aria-checked="true">Sound</div>
     </div>
+
+    <h2>Current-item defects (A11Y-023)</h2>
+    <nav aria-label="Broken breadcrumb" id="crumb-broken">
+      <a id="crumb-broken-home" href="#home">Home</a>
+      <a id="crumb-broken-first" href="#first" aria-current="page">First</a>
+      <a id="crumb-broken-second" href="#second" aria-current="page">Second</a>
+    </nav>
+    <p>
+      <a id="link-bad-token" href="#nowhere" aria-current="pag">Bad token</a>
+      <a id="link-false-current" href="#elsewhere" aria-current="false">Not current</a>
+    </p>
+    <nav aria-label="Good breadcrumb" id="crumb-good">
+      <a id="crumb-good-home" href="#home">Home</a>
+      <a id="crumb-good-here" href="#here" aria-current="page">Here</a>
+    </nav>
 
     <footer id="empty-footer"></footer>
 
