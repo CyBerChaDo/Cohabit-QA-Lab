@@ -112,3 +112,54 @@ test(
     expect(contrastFindings.length).toBe(1);
   },
 );
+
+test(
+  'native-disabled text is excluded from contrast while aria-disabled text is still reported',
+  { tag: ['@A11Y-008', '@accessibility', '@read-only', '@phase12'] },
+  async ({ page }) => {
+    await page.goto('/');
+
+    // Native-disabled text with a 1:1 colour pair must be excluded: WCAG 1.4.3
+    // exempts inactive UI, and Firefox renders native-disabled controls with
+    // browser-native styling that legitimately falls below the ordinary bar.
+    await page.evaluate(() => {
+      const disabled = document.createElement('button');
+      disabled.type = 'button';
+      disabled.id = 'contrast-native-disabled';
+      disabled.disabled = true;
+      disabled.style.color = '#777777';
+      disabled.style.backgroundColor = '#777777';
+      disabled.textContent = 'Native-disabled low-contrast text.';
+      document.body.appendChild(disabled);
+    });
+    const nativeOnly = (await collectA11yAdvancedFindings(page)).filter(
+      (finding) => finding.kind === 'text-contrast-below-threshold',
+    );
+    expect(nativeOnly, `native-disabled text must be excluded, got: ${JSON.stringify(nativeOnly)}`).toEqual([]);
+
+    // The same 1:1 pair behind aria-disabled="true" must still be reported:
+    // it is the focusable-disabled authoring pattern, not native inactivity.
+    await page.evaluate(() => {
+      const ariaDisabled = document.createElement('button');
+      ariaDisabled.type = 'button';
+      ariaDisabled.id = 'contrast-aria-disabled';
+      ariaDisabled.setAttribute('aria-disabled', 'true');
+      ariaDisabled.style.color = '#777777';
+      ariaDisabled.style.backgroundColor = '#777777';
+      ariaDisabled.textContent = 'Aria-disabled low-contrast text.';
+      document.body.appendChild(ariaDisabled);
+    });
+    const withAria = (await collectA11yAdvancedFindings(page)).filter(
+      (finding) => finding.kind === 'text-contrast-below-threshold',
+    );
+    expect(withAria.length).toBe(1);
+
+    // The intentional #777/#777 defect still reports exactly once, even though
+    // the defective furniture also contains natively-disabled controls.
+    await page.goto('/a11y-advanced-defective.html');
+    const defective = (await collectA11yAdvancedFindings(page)).filter(
+      (finding) => finding.kind === 'text-contrast-below-threshold',
+    );
+    expect(defective.length).toBe(1);
+  },
+);

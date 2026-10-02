@@ -1416,6 +1416,11 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       if (text === '') continue;
       const el = node.parentElement;
       if (el === null || !isVisible(el)) continue;
+      // WCAG 1.4.3 exempts inactive UI: browser-native disabled styling can
+      // legitimately fall below the ordinary text-contrast threshold (seen on
+      // Firefox CI). aria-disabled="true" stays sampled — it is the
+      // focusable-disabled authoring pattern, not native inactivity.
+      if (el.closest('[disabled]') !== null) continue;
       const style = getComputedStyle(el as HTMLElement);
       findings.contrastSamples.push({
         textLength: text.length,
