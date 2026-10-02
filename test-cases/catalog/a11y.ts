@@ -635,4 +635,37 @@ export const a11yCases: readonly TestCaseDefinition[] = [
       notes:
         'Labelledby references are a naming mechanism, so their own visibility is not required. aria-hidden never suppresses this check. The planted frames are harmless blank srcdoc documents sized with real dimensions.',
     },
+    {
+      id: 'A11Y-021',
+      title: 'Selection states for tabs and checkboxes are consistent',
+      feature: 'A11Y',
+      category: 'accessibility',
+      priority: 'P2',
+      severity: 'LOW',
+      roles: [],
+      environments: ['local'],
+      preconditions: ['The QA Lab placeholder server is running.'],
+      dataRequirements: ['None. Both pages are repository-owned harness furniture.'],
+      steps: [
+        'Navigate to the healthy placeholder page.',
+        'Run the selection-state detector across tabs, checkboxes and switches.',
+        'Assert the healthy page produces zero selection-state findings.',
+        'Navigate to the defective furniture page with planted inconsistent selection states.',
+        'Assert the detector surfaces every planted finding.',
+        'Assert correctly wired tabs, checkboxes and switches stay silent.',
+      ],
+      expected:
+        'Selected tabs control resolving visible tabpanels with exactly one selection per tablist, and aria-checked uses role-permitted tokens agreeing with native state; the detector proves it in both directions.',
+      tags: ['accessibility', 'read-only'],
+      status: 'automated',
+      regression: 'active',
+      riskClass: 'read-only',
+      productionSafe: false,
+      expectedSideEffects: 'none',
+      specPath: 'tests/smoke/A11Y-021.spec.ts',
+      blockedReason: null,
+      retiredReason: null,
+      notes:
+        'Fail-closed like A11Y-013, which is untouched. Mixed is valid for checkbox but invalid for switch. No keyboard, focus-management, aria-pressed, aria-current, listbox, menu, or activedescendant coverage in this build.',
+    },
   ];

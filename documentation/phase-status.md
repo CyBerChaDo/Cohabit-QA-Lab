@@ -1923,8 +1923,25 @@ Build 15.3 adds two deterministic collector kinds to `helpers/a11y-advanced.ts`:
 
 **Final state:** Phase 15 Build 15.3 complete and verified.
 
+### Phase 15 · Build 15.4 · Touch & API Surface QA — Selection-State Consistency
+
+Build 15.4 adds a deterministic selection-state check (`checkSelectionStateConsistency`) to `helpers/a11y-advanced.ts`: a selected tab must control a resolving, visible `tabpanel` with exactly one selection per `tablist`; `aria-checked` uses role-permitted tokens (mixed valid for checkbox, invalid for switch) and agrees with native `checked` state. A11Y-013 is untouched.
+
+| Criterion | Status |
+|---|---|
+| A11Y-021 — selection states for tabs and checkboxes are consistent | MET — spec at `tests/smoke/A11Y-021.spec.ts`; correct tab, checkbox and switch positive controls stay silent |
+| Catalog | 79 total / 68 automated / 11 non-automated; 68 spec files |
+| API-001 and all other manual/blocked entries | Unchanged |
+
+**Verification (executed locally, Phase 15.4 closeout):** A11Y-021 PASS; targeted run 1 passed, 0 failed, 0 timed out, 0 skipped, 0 flaky, 0 policy violations; `npm run typecheck` PASS; `npm run verify` PASS (79 entries, 68 automated, 11 not automated, 68 spec files); `npm run preflight` PASS (68 planned tests, 79 non-retired catalog entries, 68 read-only, 0 mutating, 0 destructive); `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS with no output; full `npm run qa:all`: Playwright runner 252 passed, 4 failed; run manifest 251 passed, 4 failed, 0 timed out, 0 skipped, 0 flaky; setup tasks 1/1; policy violations 0; failure evidence 4/4 (both counts recorded as observed). Findings: `#tab-hidden-panel`, `#tab-dangling`, `#settings-tablist`, `#notify-box`, `#alerts-switch`; silent: `#tab-profile`, `#terms-box`, `#sound-switch`, healthy placeholder `/`. The 4 failures in both counts are exactly the already-known Chromium visual-baseline divergences (`RESP-002` canonical placeholder visual snapshot, `VISUAL-002 default`, `VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) — environment/baseline divergence against the CI-generated `*-linux` baselines committed at `43d441a`, not Phase 15.4 regressions. Snapshots were not updated and visual tests were not modified to hide these failures. Firefox/WebKit remain CI-only per ADR-0001.
+
+**Deliberate scope limits:** local-only read-only DOM inspection, `productionSafe: false`, no navigation/state mutation/events/form submission, no dependencies/services/config/CI changes, no keyboard/focus behavior, no `aria-pressed`/`aria-current`/listbox/menu/activedescendant, no `aria-live`, dialog, axe-core, touch-action, API auth/pagination, or Cohabit-blocked coverage.
+
+**Final state:** Phase 15 Build 15.4 complete and verified.
+
 ## Phase 16 — Planned
 
 Build 15.2 (API Surface QA) is complete and verified — see Phase 15 Build 15.2 above.
 Build 15.3 (Form Error Association + Frame Naming) is complete and verified — see Phase 15 Build 15.3 above.
+Build 15.4 (Selection-State Consistency) is complete and verified — see Phase 15 Build 15.4 above.
 

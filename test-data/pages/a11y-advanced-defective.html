@@ -41,6 +41,9 @@
         `aria-describedby`, plus a wired positive control and a
         required-but-valid negative control                -> error association (A11Y-019)
       - an untitled iframe plus a titled positive control  -> frame naming (A11Y-020)
+      - selected tabs with hidden/dangling panels, a conflicting native
+        checkbox, and a mixed switch, plus correct positive controls
+                                                           -> selection state (A11Y-021)
 
   Everything else is deliberately clean (default dark text on white, all other controls named and
   visible) so the collector's findings on this page are exactly the planted ones.
@@ -195,6 +198,23 @@
     <h2>Frame naming defects (A11Y-020)</h2>
     <iframe id="untitled-frame" srcdoc="" width="200" height="100"></iframe>
     <iframe id="titled-frame" title="Example content" srcdoc="" width="200" height="100"></iframe>
+
+    <h2>Selection-state defects (A11Y-021)</h2>
+    <div role="tablist" aria-label="Settings" id="settings-tablist">
+      <div role="tab" id="tab-profile" aria-selected="true" aria-controls="panel-profile">Profile</div>
+      <div role="tab" id="tab-hidden-panel" aria-selected="true" aria-controls="panel-hidden">Hidden</div>
+      <div role="tab" id="tab-dangling" aria-selected="true" aria-controls="no-such-panel">Dangling</div>
+    </div>
+    <div role="tabpanel" id="panel-profile" aria-labelledby="tab-profile">Profile panel.</div>
+    <div role="tabpanel" id="panel-hidden" aria-labelledby="tab-hidden-panel" hidden>Hidden panel.</div>
+    <div>
+      <label for="notify-box">Notifications (checked, wrong state)</label>
+      <input id="notify-box" type="checkbox" checked aria-checked="false" aria-label="Notifications" />
+      <label for="terms-box">Terms (checked, correct state)</label>
+      <input id="terms-box" type="checkbox" checked aria-checked="true" aria-label="Terms" />
+      <div role="switch" id="alerts-switch" aria-checked="mixed">Alerts</div>
+      <div role="switch" id="sound-switch" aria-checked="true">Sound</div>
+    </div>
 
     <footer id="empty-footer"></footer>
 

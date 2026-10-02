@@ -612,6 +612,77 @@ export function checkExpandedStateConsistency(page: Page): Promise<string[]> {
 }
 
 /**
+ * Checks `aria-selected` (tabs) + `aria-checked` (checkboxes/switches) consistency.
+ * Fail-closed like checkExpandedStateConsistency, which is left untouched.
+ * Only `aria-selected` and `aria-checked` are validated here; `aria-pressed`,
+ * `aria-current`, listboxes, menus and activedescendant are out of scope.
+ */
+export function checkSelectionStateConsistency(page: Page): Promise<string[]> {
+  return page.evaluate<string[]>(() => {
+    const results: string[] = [];
+    const keyFor = (el: Element): string => {
+      const id = (el as HTMLElement).id;
+      return id !== '' ? `#${id}` : el.tagName.toLowerCase();
+    };
+    const isPanelHidden = (panel: Element): boolean =>
+      panel.hasAttribute('hidden') || getComputedStyle(panel as HTMLElement).display === 'none';
+
+    for (const el of Array.from(document.querySelectorAll('[role="tab"]'))) {
+      const selected = el.getAttribute('aria-selected');
+      if (selected === null) continue;
+      if (selected !== 'true' && selected !== 'false') {
+        results.push(keyFor(el));
+        continue;
+      }
+      if (selected !== 'true') continue;
+      const controlsId = el.getAttribute('aria-controls');
+      if (controlsId === null || controlsId.trim() === '') {
+        results.push(keyFor(el));
+        continue;
+      }
+      const target = document.getElementById(controlsId);
+      if (target === null || target.getAttribute('role') !== 'tabpanel' || isPanelHidden(target)) {
+        results.push(keyFor(el));
+      }
+    }
+
+    for (const list of Array.from(document.querySelectorAll('[role="tablist"]'))) {
+      const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+      if (tabs.length === 0) continue;
+      const selectedCount = tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true').length;
+      if (selectedCount !== 1) {
+        results.push(keyFor(list));
+      }
+    }
+
+    for (const el of Array.from(document.querySelectorAll('[aria-checked]'))) {
+      const value = el.getAttribute('aria-checked') ?? '';
+      if (el instanceof HTMLInputElement && el.getAttribute('type') === 'checkbox') {
+        if (value === 'true' && el.checked) continue;
+        if (value === 'false' && !el.checked) continue;
+        results.push(keyFor(el));
+        continue;
+      }
+      const role = el.getAttribute('role');
+      if (role === 'switch') {
+        if (value !== 'true' && value !== 'false') {
+          results.push(keyFor(el));
+        }
+        continue;
+      }
+      if (role === 'checkbox') {
+        if (value !== 'true' && value !== 'false' && value !== 'mixed') {
+          results.push(keyFor(el));
+        }
+        continue;
+      }
+    }
+
+    return results;
+  });
+}
+
+/**
  * The two semantics a modal dialog must declare for a screen reader to describe it correctly.
  * Both are pure attribute contracts, so the rule logic is a plain function (pinned in memory) and
  * the DOM layer only has to gather the raw declarations.
