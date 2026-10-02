@@ -277,6 +277,52 @@ Deliberate scope limits: no auth/authz contract, no state-changing API tests
 (GET-only, read-only, side-effect-free), and no OpenAPI, pagination,
 rate-limit, fuzzing, or load testing.
 
+### Verification record · Build 15.3 — Form Error Association + Frame Naming
+
+Build 15.3 adds two deterministic collector kinds to `helpers/a11y-advanced.ts`
+(`input-without-error-association`, `frame-without-accessible-name`) with
+planted furniture on `a11y-advanced-defective.html` and two automated catalog
+entries (`A11Y-019`, `A11Y-020`).
+
+| Check | Result |
+|---|---|
+| Catalog | 78 total / 67 automated / 11 non-automated |
+| New spec files | 2 (`A11Y-019.spec.ts`, `A11Y-020.spec.ts`) |
+| Furniture | Missing/dangling/empty-description plants, wired positive control, required-but-valid negative control; untitled iframe plus titled positive control |
+| Dependencies | None added |
+| Implementation / tests / fixtures / snapshots / `package.json` / Playwright config / CI workflows | Unchanged by this record |
+| API-001 and all other manual/blocked entries | Unchanged |
+
+Verification record (executed locally, Phase 15.3 closeout):
+
+| Check | Result |
+|---|---|
+| A11Y-019 | PASS |
+| A11Y-020 | PASS |
+| Targeted run (`--grep '@A11Y-019\|@A11Y-020'`) | 2 passed |
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS |
+| `npm run preflight` | PASS |
+| `npm run audit:deps` | PASS — 0 vulnerabilities |
+| `git diff --check` | PASS |
+| Full `npm run qa:all` (Playwright runner) | 251 passed, 4 failed |
+| Full `npm run qa:all` (run manifest) | 250 passed, 4 failed |
+| Setup task | 1 passed |
+
+The runner tally and the manifest summary differ by one passed test; both
+counts are recorded as observed rather than reconciled silently. The 4
+failures in both counts are exactly the already-known Chromium
+visual-baseline divergences (`RESP-002`, `VISUAL-002 default`,
+`VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) —
+environment/baseline divergence against the CI-generated `*-linux` baselines
+committed at `43d441a`, not Phase 15.3 regressions. Snapshots were not
+updated and visual tests were not modified to hide these failures.
+Firefox/WebKit remain CI-only per ADR-0001.
+
+Deliberate scope limits: error association structure only, no
+validation-message text assertions, no live validation timing, no `aria-live`
+announcement testing, no axe-core, and iframe naming only.
+
 ## Browser download caching
 
 The Playwright browser payload (`~/.cache/ms-playwright`) is now cached on the

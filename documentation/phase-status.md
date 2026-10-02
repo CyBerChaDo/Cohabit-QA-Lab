@@ -1906,7 +1906,25 @@ Build 15.2 adds a deterministic read-only JSON API surface to the local placehol
 
 **Final state:** Phase 15 Build 15.2 complete and verified.
 
+### Phase 15 · Build 15.3 · Touch & API Surface QA — Form Error Association + Frame Naming
+
+Build 15.3 adds two deterministic collector kinds to `helpers/a11y-advanced.ts`: `aria-invalid="true"` controls must reference a resolvable non-empty description (`input-without-error-association`), and every iframe must carry a title, `aria-label`, or resolving `aria-labelledby` (`frame-without-accessible-name`). Only `aria-invalid="true"` declares the error state; native constraint invalidity alone is not treated as an error.
+
+| Criterion | Status |
+|---|---|
+| A11Y-019 — invalid controls expose their error association | MET — spec at `tests/smoke/A11Y-019.spec.ts`; wired positive and required-but-valid negative controls stay silent |
+| A11Y-020 — frames carry accessible names | MET — spec at `tests/smoke/A11Y-020.spec.ts`; titled positive control stays silent |
+| Catalog | 78 total / 67 automated / 11 non-automated |
+| API-001 and all other manual/blocked entries | Unchanged |
+
+**Verification (executed locally, Phase 15.3 closeout):** A11Y-019 PASS; A11Y-020 PASS; targeted run 2 passed; `npm run typecheck` PASS; `npm run verify` PASS; `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: Playwright runner 251 passed, 4 failed; run manifest 250 passed, 4 failed (both counts recorded as observed); 1 setup task passed. The 4 failures in both counts are exactly the already-known Chromium visual-baseline divergences (`RESP-002`, `VISUAL-002 default`, `VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) — environment/baseline divergence against the CI-generated `*-linux` baselines committed at `43d441a`, not Phase 15.3 regressions. Snapshots were not updated and visual tests were not modified to hide these failures. Firefox/WebKit remain CI-only per ADR-0001.
+
+**Deliberate scope limits:** error association structure only, no validation-message text assertions, no live validation timing, no `aria-live` announcement testing, no axe-core, and iframe naming only.
+
+**Final state:** Phase 15 Build 15.3 complete and verified.
+
 ## Phase 16 — Planned
 
 Build 15.2 (API Surface QA) is complete and verified — see Phase 15 Build 15.2 above.
+Build 15.3 (Form Error Association + Frame Naming) is complete and verified — see Phase 15 Build 15.3 above.
 

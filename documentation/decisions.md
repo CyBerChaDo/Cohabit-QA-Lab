@@ -2246,3 +2246,20 @@ Build 15.2 adds a deterministic read-only JSON API surface and two automated cat
 - **Deliberate scope limits:** no auth/authz contract, no state-changing API tests (GET-only, read-only, side-effect-free), and no OpenAPI, pagination, rate-limit, fuzzing, or load testing.
 
 **Verification (closeout, executed locally):** API-002 PASS; API-003 PASS; targeted API run 2 passed; `npm run typecheck` PASS; `npm run verify` PASS; `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: Playwright runner 249 passed, 4 failed; manifest summary 248 passed, 4 failed (both counts recorded as observed). The 4 failures in both counts are the already-known Chromium visual-baseline mismatches (`RESP-002`, `VISUAL-002 default`, `VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) — environment/baseline divergence versus the CI-generated `*-linux` baselines committed at `43d441a`, not Phase 15.2 regressions. Visual snapshots were not updated and visual tests were not changed. Firefox/WebKit remain CI-only per ADR-0001.
+
+### ADR-0040-amend-4 · Phase 15 Build 15.3 — Form Error Association + Frame Naming · 2026-09-29
+
+Build 15.3 adds two deterministic accessibility collector kinds and two automated catalog entries to the QA Lab.
+
+| Change | File | Description |
+|---|---|---|
+| Add `input-without-error-association` | `helpers/a11y-advanced.ts` | `aria-invalid="true"` controls must reference a resolvable non-empty description; native invalidity alone is not an error |
+| Add `frame-without-accessible-name` | `helpers/a11y-advanced.ts` | Every iframe needs a title, `aria-label`, or resolving `aria-labelledby` |
+| Add furniture | `test-data/pages/a11y-advanced-defective.html` | Missing/dangling/empty-description plants, wired and required-but-valid controls, untitled plus titled iframes |
+| Add A11Y-019/A11Y-020 | `test-cases/catalog/a11y.ts` | Two new automated catalog entries; all manual/blocked entries unchanged |
+| Add specs | `tests/smoke/A11Y-019.spec.ts`, `tests/smoke/A11Y-020.spec.ts` | One catalog ID tag per spec plus `@accessibility` and `@read-only`; two-direction pattern |
+
+- **Coverage:** Catalog becomes 78 total / 67 automated / 11 non-automated. Two new spec files added. No new dependencies. No changes to implementation beyond the collector, and no changes to fixtures, snapshots, `package.json`, Playwright config, or CI workflows.
+- **Deliberate scope limits:** error association structure only, no validation-message text assertions, no live validation timing, no `aria-live` announcement testing, no axe-core, and iframe naming only.
+
+**Verification (closeout, executed locally):** A11Y-019 PASS; A11Y-020 PASS; targeted run 2 passed; `npm run typecheck` PASS; `npm run verify` PASS; `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: Playwright runner 251 passed, 4 failed; run manifest 250 passed, 4 failed (both counts recorded as observed); 1 setup task passed. The 4 failures in both counts are exactly the already-known Chromium visual-baseline divergences (`RESP-002`, `VISUAL-002 default`, `VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) — environment/baseline divergence versus the CI-generated `*-linux` baselines committed at `43d441a`, not Phase 15.3 regressions. Snapshots were not updated and visual tests were not modified to hide these failures. Firefox/WebKit remain CI-only per ADR-0001.
