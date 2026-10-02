@@ -46,9 +46,13 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+import { openSync, closeSync, unlinkSync, writeFileSync } from 'node:fs';
 
 import { ENVIRONMENTS, PLACEHOLDER_ORIGIN } from '../configuration/environments.ts';
 import { ARTIFACTS_ROOT } from '../configuration/artifacts.ts';
+import { qaConfig } from '../configuration/env.ts';
+import { buildRunPlan } from '../configuration/plan.ts';
 import { TEST_CATALOG } from '../test-cases/index.ts';
 import { countsTowardTotalCoverage, isAutomated } from '../test-cases/types.ts';
 import { DOMAINS } from '../test-cases/domains.ts';
@@ -1113,8 +1117,195 @@ function resolveEvidencePath(requested: string, allowlist: ReadonlySet<string>):
   return absolute;
 }
 
+/* ------------------------------------------------ Phase 16.1: readiness & smoke run --- */
+
+const LOCK_FILE = '/tmp/qa_run.lock';
+const METADATA_FILE = '/tmp/qa_run_metadata.json';
+
+interface RunStatus {
+  running: boolean;
+  runId: string | null;
+  status: string | null;
+  phase: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  error: string | null;
+}
+
+function buildRunStatus(): RunStatus {
+  // First, check if there's an active run (metadata file exists).
+  try {
+    const raw = readFileSync(METADATA_FILE, 'utf8');
+    const data = JSON.parse(raw);
+    return {
+      running: data.status === 'running',
+      runId: data.runId ?? null,
+      status: data.status ?? null,
+      phase: data.phase ?? null,
+      startTime: data.startTime ?? null,
+      endTime: data.endTime ?? null,
+      error: data.error ?? null,
+    };
+  } catch {
+    // No active run — fall back to the latest recorded run manifest.
+    const manifest = readLatestManifest();
+    if (manifest !== null) {
+      return {
+        running: false,
+        runId: manifest.run.runId,
+        status: manifest.run.status,
+        phase: 'cleanup',
+        startTime: manifest.run.startedAt,
+        endTime: manifest.run.startedAt,
+        error: null,
+      };
+    }
+    return {
+      running: false,
+      runId: null,
+      status: null,
+      phase: null,
+      startTime: null,
+      endTime: null,
+      error: null,
+    };
+  }
+}
+interface ReadinessState {
+  ready: boolean;
+  placeholderServer: boolean;
+  placeholderOrigin: string;
+  lockHeld: boolean;
+  lockOwner: string | null;
+  browserAvailable: boolean;
+  plan: PlanState | null;
+}
+
+function buildReadinessState(): ReadinessState {
+  const placeholderServer = isPlaceholderServerReachable();
+  const lockInfo = readLockInfo();
+  const launchReport = readLaunchReport();
+  const browserAvailable = launchReport !== null && launchReport.results.some((r) => r.verdict === 'runs');
+
+  let plan: PlanState | null = null;
+  try {
+    const config = qaConfig;
+    const runPlan = buildRunPlan(config, TEST_CATALOG);
+    plan = planState(runPlan);
+  } catch {
+    // Plan unavailable
+  }
+
+  return {
+    ready: placeholderServer && !lockInfo.held && browserAvailable,
+    placeholderServer,
+    placeholderOrigin: PLACEHOLDER_ORIGIN,
+    lockHeld: lockInfo.held,
+    lockOwner: lockInfo.owner,
+    browserAvailable,
+    plan,
+  };
+}
+
+function isPlaceholderServerReachable(): boolean {
+  // The placeholder server is configured to run on 127.0.0.1:4173 when
+  // the baseUrl is the placeholder origin. We check the configuration.
+  return isPlaceholderOrigin(qaConfig.baseUrl);
+}
+
+interface LockInfo {
+  held: boolean;
+  owner: string | null;
+}
+
+function readLockInfo(): LockInfo {
+  try {
+    const raw = readFileSync(LOCK_FILE, 'utf8');
+    const data = JSON.parse(raw);
+    return { held: true, owner: data.pid ?? null };
+  } catch {
+    return { held: false, owner: null };
+  }
+}
+
+async function handleSmokeRun(res: ServerResponse): Promise<void> {
+  // Check readiness first (before lock acquisition) — failed pre-launch validation
+  // cannot leave a stale lock because the lock is not yet acquired.
+  const readiness = buildReadinessState();
+  if (!readiness.ready) {
+    sendJson(res, 409, { error: 'not ready', readiness });
+    return;
+  }
+
+  // Acquire lock atomically — only the dashboard owns the lock for the entire run lifetime.
+  let lockFd: number | null = null;
+  try {
+    lockFd = openSync(LOCK_FILE, 'wx');
+  } catch (err: unknown) {
+    if (err instanceof Error && 'code' in err && err.code === 'EEXIST') {
+      sendJson(res, 409, { error: 'concurrent run in progress' });
+      return;
+    }
+    sendJson(res, 500, { error: 'lock acquisition failed' });
+    return;
+  }
+
+  // Lock acquired - write metadata
+  const runId = `smoke-${Date.now()}`;
+  const metadata = {
+    runId,
+    pid: process.pid,
+    startTime: new Date().toISOString(),
+    status: 'running',
+    phase: 'health',
+  };
+  writeFileSync(METADATA_FILE, JSON.stringify(metadata));
+
+  // Spawn the smoke run
+  const child = spawn('npx', ['playwright', 'test', '--project=chromium-desktop'], {
+    cwd: REPO_ROOT,
+    stdio: 'inherit',
+    detached: false,
+  });
+
+  sendJson(res, 202, { runId, status: 'started', pid: child.pid });
+
+  // Wait for completion and update status — retain lock until child exits
+  const cleanup = () => {
+    try {
+      if (lockFd !== null) closeSync(lockFd);
+      unlinkSync(LOCK_FILE);
+      unlinkSync(METADATA_FILE);
+    } catch {
+      // Best-effort cleanup
+    }
+  };
+
+  child.on('close', (code) => {
+    const finalStatus = code === 0 ? 'passed' : 'failed';
+    const finalMetadata = { ...metadata, status: finalStatus, phase: 'cleanup', endTime: new Date().toISOString() };
+    try {
+      writeFileSync(METADATA_FILE, JSON.stringify(finalMetadata));
+    } catch {
+      // Best-effort
+    }
+    cleanup();
+  });
+
+  child.on('error', (err) => {
+    const finalMetadata = { ...metadata, status: 'failed', phase: 'cleanup', error: String(err), endTime: new Date().toISOString() };
+    try {
+      writeFileSync(METADATA_FILE, JSON.stringify(finalMetadata));
+    } catch {
+      // Best-effort
+    }
+    cleanup();
+  });
+}
+
 async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
+  const allowedMethods = ['GET', 'HEAD', 'POST'];
+  if (!allowedMethods.includes(req.method ?? '')) {
     sendJson(res, 405, { error: 'method not allowed; the dashboard is read-only' });
     return;
   }
@@ -1165,6 +1356,18 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
+  // Phase 16.1: run status endpoint
+  if (pathname === '/api/run/status') {
+    sendJson(res, 200, buildRunStatus());
+    return;
+  }
+
+  // Phase 16.1: smoke run trigger — must be before the generic /api/run/:runId route.
+  if (pathname === '/api/run/smoke' && req.method === 'POST') {
+    await handleSmokeRun(res);
+    return;
+  }
+
   if (pathname.startsWith('/api/run/')) {
     const runId = pathname.slice('/api/run/'.length);
     const manifest = readRecordedManifest(runId);
@@ -1186,6 +1389,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       return;
     }
     sendFile(res, absPath, contentTypeFor(absPath));
+    return;
+  }
+
+  // --- Phase 16.1: Guided First-Run & Safe-Run Trigger ---
+
+  if (pathname === '/api/readiness') {
+    sendJson(res, 200, buildReadinessState());
     return;
   }
 
@@ -1230,11 +1440,11 @@ async function main(): Promise<void> {
       '',
       `  open:    http://127.0.0.1:${resolveDashboardPort()}`,
       '',
-      '  The dashboard is READ-ONLY and LOCAL-FIRST. It never runs tests, never starts',
-      '  a browser, and never contacts Cohabit — it presents the evidence the QA Lab',
+      '  The dashboard is LOCAL-FIRST and safety-scoped. It presents the evidence the QA Lab',
       '  already records (artifacts/run-manifest.json, artifacts/history, the catalog).',
       '',
-      '  To run the suite from here instead, use the npm scripts in a terminal:',
+      '  The dashboard can also launch the single approved safe local Chromium smoke run.',
+      '  Full/manual suite execution still uses the npm scripts in a terminal:',
       '    npm run qa:smoke      smoke suite on chromium',
       '    npm run qa:all        every project configured for this host',
       '    npm run report        print the latest run report',

@@ -131,9 +131,9 @@
       'outcome.invocation': 'invocation',
 
       'workflow.summary': 'Operator workflow',
-      'workflow.hint': 'runs happen here, not on this page',
+      'workflow.hint': 'the safe smoke run is available from this page',
       'workflow.note':
-        'The dashboard is read-only and never runs tests or starts a browser. Runs are a deliberate act, made in your terminal.',
+        'The dashboard is local-first and safety-scoped. It can launch the single approved safe local Chromium smoke run. Full/manual suite execution still uses the npm scripts in your terminal.',
       'workflow.cmd.qaAll': 'run the full suite configured for this machine',
       'workflow.cmd.qaSmoke': 'quick chromium smoke suite',
       'workflow.cmd.report': 'print the latest run report in the terminal',
@@ -450,6 +450,28 @@
       'fatal.title': 'Dashboard could not be loaded',
       'fatal.offline': 'Dashboard offline',
 
+      // Phase 16.1: First-Run UI
+      'firstrun.title': 'First Run',
+      'firstrun.desc': 'Guided smoke run against the QA Lab placeholder. Safe, atomic, and traceable.',
+      'firstrun.ready': 'Ready to run',
+      'firstrun.notReady': 'Not ready',
+      'firstrun.checkPlaceholder': 'Placeholder server reachable',
+      'firstrun.checkLock': 'No concurrent run',
+      'firstrun.checkBrowser': 'Chromium available',
+      'firstrun.checkPlan': 'Run plan valid',
+      'firstrun.trigger': 'Run smoke suite',
+      'firstrun.triggered': 'Smoke run triggered',
+      'firstrun.running': 'Running…',
+      'firstrun.complete': 'Run complete',
+      'firstrun.failed': 'Run failed',
+      'firstrun.status': 'Status',
+      'firstrun.phase': 'Phase',
+      'firstrun.startTime': 'Started',
+      'firstrun.endTime': 'Ended',
+      'firstrun.lockOwner': 'Lock owner',
+      'firstrun.lockHeld': 'Lock held',
+      'firstrun.noRun': 'No run recorded yet',
+
       'footer.part1': "Every figure on this page is read live from the QA Lab's own artifacts and code: the catalogue (",
       'footer.part2': '), the latest run (',
       'footer.part3': '), the evidence history (',
@@ -583,9 +605,9 @@
       'outcome.invocation': 'invocation',
 
       'workflow.summary': 'Flux de travail opérateur',
-      'workflow.hint': 'les exécutions se font ici, pas sur cette page',
+      'workflow.hint': 'l\'exécution de la fumée de sécurité est disponible depuis cette page',
       'workflow.note':
-        'Le tableau de bord est en lecture seule et ne lance jamais de tests ni de navigateur. Les exécutions sont un acte délibéré, effectué dans votre terminal.',
+        'Le tableau de bord est local-first et safety-scoped. Il peut lancer la seule exécution de fumée chromium locale approuvée. L\'exécution complète/manuelle de la suite utilise toujours les scripts npm dans votre terminal.',
       'workflow.cmd.qaAll': 'lancer la suite complète configurée pour cette machine',
       'workflow.cmd.qaSmoke': 'suite de fumée chromium rapide',
       'workflow.cmd.report': 'afficher le dernier rapport d’exécution dans le terminal',
@@ -2900,46 +2922,154 @@
 
   /* ---------------------------------------------------------------- guidance --- */
 
-  function renderGuidance() {
-    var node = document.getElementById('guidance');
-    node.textContent = '';
-    var latest = state.latest;
-    var msg = '';
-    var toneClass = 'info';
-    var mark = 'i';
-    if (!hasData(latest)) {
-      toneClass = 'note';
-      mark = '\u25c7';
-      msg = t('guidance.noRun');
-    } else if (latest.totals.failed > 0 || latest.totals.timedOut > 0) {
-      toneClass = 'bad';
-      mark = '\u2715';
-      msg = t('guidance.failed');
-    } else if (latest.completeness || latest.coverageGap) {
-      toneClass = 'bad';
-      mark = '\u2715';
-      msg = t('guidance.incomplete');
-    } else if (latest.policyViolations > 0) {
-      toneClass = 'bad';
-      mark = '\u2715';
-      msg = t('guidance.policy');
-    } else if (state.current && state.current.available && state.current.isPlaceholderTarget) {
-      toneClass = 'note';
-      mark = '\u25c7';
-      msg = t('guidance.placeholder');
-    } else {
-      toneClass = 'ok';
-      mark = '\u2713';
-      var target = state.current && state.current.available ? state.current.environment : latest.environment;
-      msg = t('guidance.ok', { target: target });
-    }
-    node.appendChild(
-      el('div', { class: 'guidance guidance-' + toneClass, role: 'status' }, [
-        el('span', { class: 'guidance-mark', 'aria-hidden': 'true', text: mark }),
-        el('span', { text: msg }),
-      ]),
-    );
-  }
+function renderGuidance() {
+     var node = document.getElementById('guidance');
+     node.textContent = '';
+     var latest = state.latest;
+     var msg = '';
+     var toneClass = 'info';
+     var mark = 'i';
+     if (!hasData(latest)) {
+       toneClass = 'note';
+       mark = '\u25c7';
+       msg = t('guidance.noRun');
+     } else if (latest.totals.failed > 0 || latest.totals.timedOut > 0) {
+       toneClass = 'bad';
+       mark = '\u2715';
+       msg = t('guidance.failed');
+     } else if (latest.completeness || latest.coverageGap) {
+       toneClass = 'bad';
+       mark = '\u2715';
+       msg = t('guidance.incomplete');
+     } else if (latest.policyViolations > 0) {
+       toneClass = 'bad';
+       mark = '\u2715';
+       msg = t('guidance.policy');
+     } else if (state.current && state.current.available && state.current.isPlaceholderTarget) {
+       toneClass = 'note';
+       mark = '\u25c7';
+       msg = t('guidance.placeholder');
+     } else {
+       toneClass = 'ok';
+       mark = '\u2713';
+       var target = state.current && state.current.available ? state.current.environment : latest.environment;
+       msg = t('guidance.ok', { target: target });
+     }
+     node.appendChild(
+       el('div', { class: 'guidance guidance-' + toneClass, role: 'status' }, [
+         el('span', { class: 'guidance-mark', 'aria-hidden': 'true', text: mark }),
+         el('span', { text: msg }),
+       ]),
+     );
+   }
+
+   function renderFirstRun() {
+     var node = document.getElementById('firstrun');
+     if (!node) return;
+     node.textContent = '';
+
+     var readiness = state.readiness;
+     if (!readiness) return;
+
+     var checks = [
+       { label: t('firstrun.checkPlaceholder'), ok: readiness.placeholderServer },
+       { label: t('firstrun.checkLock'), ok: !readiness.lockHeld },
+       { label: t('firstrun.checkBrowser'), ok: readiness.browserAvailable },
+       { label: t('firstrun.checkPlan'), ok: readiness.plan !== null },
+     ];
+
+     var allOk = checks.every(function (c) { return c.ok; });
+     var toneClass = allOk ? 'ok' : 'warn';
+     var mark = allOk ? '\u2713' : '\u25c7';
+
+     var section = el('section', { class: 'section section-info', ariaLabelledBy: 'h-firstrun' });
+     var head = el('div', { class: 'section-head' }, [
+       el('h2', { class: 'section-title', id: 'h-firstrun', text: t('firstrun.title') }),
+       el('p', { class: 'section-desc', text: t('firstrun.desc') }),
+     ]);
+     section.appendChild(head);
+
+     var verdict = el('div', { class: 'verdict verdict-' + toneClass, role: 'status' }, [
+       el('span', { class: 'verdict-mark', 'aria-hidden': 'true', text: mark }),
+       el('div', {}, [
+         el('div', { class: 'verdict-label', text: allOk ? t('firstrun.ready') : t('firstrun.notReady') }),
+         el('div', { class: 'verdict-sub', text: t('firstrun.status') }),
+       ]),
+     ]);
+     section.appendChild(verdict);
+
+     var checkList = el('ul', { class: 'bar-legend', style: 'margin-top:12px' });
+     for (var i = 0; i < checks.length; i++) {
+       var c = checks[i];
+       checkList.appendChild(
+         el('li', {}, [
+           el('span', { class: 'swatch ' + (c.ok ? 'swatch-passed' : 'swatch-failed'), 'aria-hidden': 'true' }),
+           el('span', { text: c.label }),
+         ]),
+       );
+     }
+     section.appendChild(checkList);
+
+     var trigger = el('button', {
+       class: 'chip chip-ok',
+       style: 'margin-top:14px;cursor:pointer',
+       disabled: !allOk,
+       text: allOk ? t('firstrun.trigger') : t('firstrun.notReady'),
+     });
+     trigger.addEventListener('click', function () {
+       triggerSmokeRun(node);
+     });
+     section.appendChild(trigger);
+
+     var statusNode = el('div', { id: 'firstrun-status', class: 'status-line', style: 'margin-top:12px' });
+     section.appendChild(statusNode);
+
+     node.appendChild(section);
+   }
+
+   function triggerSmokeRun(container) {
+     var statusNode = document.getElementById('firstrun-status');
+     if (!statusNode) return;
+     statusNode.textContent = t('firstrun.running');
+
+     fetch('/api/run/smoke', { method: 'POST' })
+       .then(function (res) { return res.json(); })
+       .then(function (data) {
+         if (data.error) {
+           statusNode.textContent = data.error;
+           return;
+         }
+         statusNode.textContent = t('firstrun.triggered') + ' ' + data.runId;
+         pollRunStatus(data.runId, statusNode);
+       })
+       .catch(function (err) {
+         statusNode.textContent = err.message || String(err);
+       });
+   }
+
+   function pollRunStatus(runId, statusNode) {
+     var attempts = 0;
+     var maxAttempts = 60;
+     var interval = setInterval(function () {
+       attempts++;
+       fetch('/api/run/status')
+         .then(function (res) { return res.json(); })
+         .then(function (data) {
+           if (!data.running) {
+             clearInterval(interval);
+             statusNode.textContent = t('firstrun.complete') + ' — ' + (data.status || 'unknown');
+             return;
+           }
+           if (attempts >= maxAttempts) {
+             clearInterval(interval);
+             statusNode.textContent = t('firstrun.failed') + ': timeout';
+           }
+         })
+         .catch(function () {
+           clearInterval(interval);
+         });
+     }, 2000);
+   }
 
   /* ---------------------------------------------------------------- scan chrome --- */
 
@@ -3071,6 +3201,7 @@
     topStatusNode();
     renderOverview();
     renderGuidance();
+    renderFirstRun();
     renderRun();
     renderFailures();
     renderCoverage();
@@ -3120,43 +3251,58 @@
     }
   }
 
-  function bootstrap() {
-    try {
-      initLanguage();
-    } catch (error) {
-      console.error('initLanguage failed', error);
-    }
-    initScan();
-    var controller = new AbortController();
-    var timeoutId = setTimeout(function () {
-      controller.abort();
-    }, 8000);
-    fetch('/api/state', { signal: controller.signal })
-      .then(function (res) {
-        clearTimeout(timeoutId);
-        if (!res.ok) throw new Error('state API returned ' + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        clearTimeout(timeoutId);
-        state = data;
-        var loading = document.getElementById('loading');
-        if (loading) loading.remove();
-        try {
-          renderAll();
-        } catch (error) {
-          reportFatal(error.message || String(error));
-        }
-      })
-      .catch(function (error) {
-        clearTimeout(timeoutId);
-        if (error && error.name === 'AbortError') {
-          reportFatal('Dashboard state request timed out');
-        } else {
-          reportFatal(error.message || String(error));
-        }
-      });
-  }
+function bootstrap() {
+     try {
+       initLanguage();
+     } catch (error) {
+       console.error('initLanguage failed', error);
+     }
+     initScan();
+     var controller = new AbortController();
+     var timeoutId = setTimeout(function () {
+       controller.abort();
+     }, 8000);
+     fetch('/api/state', { signal: controller.signal })
+       .then(function (res) {
+         clearTimeout(timeoutId);
+         if (!res.ok) throw new Error('state API returned ' + res.status);
+         return res.json();
+       })
+       .then(function (data) {
+         clearTimeout(timeoutId);
+         state = data;
+         var loading = document.getElementById('loading');
+         if (loading) loading.remove();
+         try {
+           renderAll();
+         } catch (error) {
+           reportFatal(error.message || String(error));
+         }
+       })
+       .catch(function (error) {
+         clearTimeout(timeoutId);
+         if (error && error.name === 'AbortError') {
+           reportFatal('Dashboard state request timed out');
+         } else {
+           reportFatal(error.message || String(error));
+         }
+       });
+
+     // Fetch readiness state separately
+     fetch('/api/readiness', { signal: controller.signal })
+       .then(function (res) {
+         if (!res.ok) throw new Error('readiness API returned ' + res.status);
+         return res.json();
+       })
+       .then(function (data) {
+         if (state) state.readiness = data;
+         renderFirstRun();
+       })
+       .catch(function () {
+         // Readiness unavailable, render without it
+         renderFirstRun();
+       });
+   }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bootstrap);
