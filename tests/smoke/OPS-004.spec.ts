@@ -41,8 +41,17 @@ interface HttpResult {
   body: unknown;
 }
 
-async function request(path: string, init?: RequestInit): Promise<HttpResult> {
-  const res = await fetch(`${BASE}${path}`, init);
+async function request(path: string, init?: RequestInit, retries = 1): Promise<HttpResult> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, init);
+  } catch (err) {
+    // Transport failure only (e.g. a pooled keep-alive socket the server
+    // idle-closed between tests): retry exactly once. Any received HTTP
+    // response, whatever its status, is returned as-is and never retried.
+    if (retries > 0) return request(path, init, retries - 1);
+    throw err;
+  }
   const contentType = res.headers.get('content-type');
   let body: unknown = null;
   try {
