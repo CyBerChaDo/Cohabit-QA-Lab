@@ -38,8 +38,14 @@ const CONTENT_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+/** Deterministic read-only JSON API surface for Phase 15.2 (API-002/API-003). */
+const API_JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
+/** Upper bound for the /api/echo msg parameter: long enough for real input, short enough to stay deterministic. */
+const API_ECHO_MAX_MSG_LENGTH = 256;
+
 const server = createServer((request, response) => {
-  const requestedPath = new URL(request.url ?? '/', `http://${HOST}:${String(PORT)}`).pathname;
+  const requestUrl = new URL(request.url ?? '/', `http://${HOST}:${String(PORT)}`);
+  const requestedPath = requestUrl.pathname;
 
   // SEC-001 security-headers endpoint: return controlled security headers
   if (requestedPath === '/security-headers') {
@@ -48,6 +54,46 @@ const server = createServer((request, response) => {
       ...SECURITY_HEADERS,
     });
     response.end('<html><body>security headers</body></html>');
+    return;
+  }
+
+  // Phase 15.2 deterministic JSON API surface. Strictly /api/*-prefixed and
+  // stateless: nothing here reads or writes state, and non-API behavior below
+  // (static files, traversal handling, legacy 404) is unchanged.
+  if (requestedPath === '/api/health' || requestedPath === '/api/echo' || requestedPath.startsWith('/api/')) {
+    const sendJson = (status: number, body: Record<string, unknown>): void => {
+      const payload = JSON.stringify(body);
+      response.writeHead(status, {
+        'content-type': API_JSON_CONTENT_TYPE,
+        'content-length': String(Buffer.byteLength(payload)),
+        // Evidence must never come from a cached response.
+        'cache-control': 'no-store',
+      });
+      response.end(payload);
+    };
+
+    // Read-only API routes accept GET only; anything else is a contract violation.
+    if (request.method !== 'GET') {
+      sendJson(405, { error: 'method not allowed' });
+      return;
+    }
+
+    if (requestedPath === '/api/health') {
+      sendJson(200, { status: 'ok', version: 1 });
+      return;
+    }
+
+    if (requestedPath === '/api/echo') {
+      const msg = requestUrl.searchParams.get('msg');
+      if (msg === null || msg === '' || msg.length > API_ECHO_MAX_MSG_LENGTH) {
+        sendJson(400, { error: 'msg query parameter must be a non-empty string of at most 256 characters' });
+        return;
+      }
+      sendJson(200, { echo: msg });
+      return;
+    }
+
+    sendJson(404, { error: 'not found' });
     return;
   }
 

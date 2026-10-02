@@ -2229,3 +2229,20 @@ Build 15.1 adds three interactive-target detection checks to the QA Lab.
 **Verification (closeout, executed locally):** A11Y-016 PASS; A11Y-017 PASS; A11Y-018 PASS; RESP-003 PASS 7/7; `npm run typecheck` PASS; `npm run verify` PASS; `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 247 passed, 4 failed. The 4 failures are the known pre-existing Chromium visual-baseline mismatches (`RESP-002`, `VISUAL-002 default`, `VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) — environment/baseline divergence versus the CI-generated `*-linux` baselines committed at `43d441a`, not Phase 15.1 regressions. Visual snapshots were not updated and visual tests were not changed.
 
 **Intentional limitations preserved.** The local proof remains local-only (refuses under `CI` by design). The projection unit-test pin is deferred — the extracted functions are exercised by the passing proof on every invocation.
+
+### ADR-0040-amend-3 · Phase 15 Build 15.2 — API Surface QA · 2026-09-29
+
+Build 15.2 adds a deterministic read-only JSON API surface and two automated catalog entries to the QA Lab.
+
+| Change | File | Description |
+|---|---|---|
+| Add `/api/*` route block | `scripts/serve-local-placeholder.ts` | `GET /api/health`, `GET /api/echo?msg=...`, JSON 404 for unknown `/api/*`, JSON 405 for non-GET, JSON 400 for invalid `/api/echo` input; strictly `/api/*`-prefixed, stateless |
+| Add `helpers/api-contract.ts` | `helpers/api-contract.ts` | Dependency-free status, JSON content-type, shape/envelope assertions |
+| Add API-002/API-003 | `test-cases/catalog/cohabit.ts` | Two new automated catalog entries alongside the still-blocked API-001 |
+| Add specs | `tests/smoke/API-002.spec.ts`, `tests/smoke/API-003.spec.ts` | One catalog ID tag per spec plus `@read-only`; Playwright `request` fixture; no auth/storageState |
+
+- **API-001 stays blocked:** the real Cohabit API schema, versioning model, and authentication-token contract are still unavailable (ADR-0020). Build 15.2 proves the request-level mechanism against harness furniture; it asserts no posture for any real target.
+- **Coverage:** Catalog becomes 76 total / 65 automated / 11 non-automated. Two new spec files added. No new dependencies. No changes to `package.json`, `playwright.config.ts`, CI workflows, or snapshots.
+- **Deliberate scope limits:** no auth/authz contract, no state-changing API tests (GET-only, read-only, side-effect-free), and no OpenAPI, pagination, rate-limit, fuzzing, or load testing.
+
+**Verification (closeout, executed locally):** API-002 PASS; API-003 PASS; targeted API run 2 passed; `npm run typecheck` PASS; `npm run verify` PASS; `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: Playwright runner 249 passed, 4 failed; manifest summary 248 passed, 4 failed (both counts recorded as observed). The 4 failures in both counts are the already-known Chromium visual-baseline mismatches (`RESP-002`, `VISUAL-002 default`, `VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) — environment/baseline divergence versus the CI-generated `*-linux` baselines committed at `43d441a`, not Phase 15.2 regressions. Visual snapshots were not updated and visual tests were not changed. Firefox/WebKit remain CI-only per ADR-0001.

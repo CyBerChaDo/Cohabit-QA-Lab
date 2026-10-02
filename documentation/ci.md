@@ -233,6 +233,50 @@ the CI-generated `*-linux` baselines committed at `43d441a` (see "Visual
 baseline capture" below). Visual snapshots were deliberately not updated and
 visual tests were not changed to hide these failures.
 
+### Verification record · Build 15.2 — API Surface QA
+
+Build 15.2 adds a deterministic read-only JSON API surface to the local
+placeholder server and two automated catalog entries (`API-002`, `API-003`)
+exercising it with Playwright's built-in `request` fixture.
+
+| Check | Result |
+|---|---|
+| Catalog | 76 total / 65 automated / 11 non-automated |
+| New spec files | 2 (`API-002.spec.ts`, `API-003.spec.ts`) |
+| Server routes | `GET /api/health`, `GET /api/echo?msg=...`, JSON 404 for unknown `/api/*`, JSON 405 for non-GET, JSON 400 for invalid `/api/echo` input (`scripts/serve-local-placeholder.ts`, `/api/*`-prefixed only) |
+| New helper | `helpers/api-contract.ts` (dependency-free: status, JSON content-type, shape/envelope assertions) |
+| Dependencies | None added |
+| `package.json` / `playwright.config.ts` / CI workflows / snapshots | Unchanged |
+| API-001 | Remains blocked — the real Cohabit API schema/auth contract is still unavailable |
+
+Verification record (executed locally, Phase 15.2 closeout):
+
+| Check | Result |
+|---|---|
+| API-002 | PASS |
+| API-003 | PASS |
+| Targeted API run (`--grep '@API-002\|@API-003'`) | 2 passed |
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS |
+| `npm run preflight` | PASS |
+| `npm run audit:deps` | PASS — 0 vulnerabilities |
+| `git diff --check` | PASS |
+| Full `npm run qa:all` (Playwright runner) | 249 passed, 4 failed |
+| Full `npm run qa:all` (manifest summary) | 248 passed, 4 failed |
+
+The runner tally and the manifest summary differ by one passed test; both
+counts are recorded as observed rather than reconciled silently. The 4
+failures in both counts are the already-known Chromium visual-baseline
+mismatches (`RESP-002`, `VISUAL-002 default`, `VISUAL-002 details-expanded`,
+`VISUAL-002 echo-submitted`) — environment/baseline divergence against the
+CI-generated `*-linux` baselines committed at `43d441a`, not Phase 15.2
+regressions. Snapshots were not updated and visual tests were not modified.
+Firefox/WebKit remain CI-only per ADR-0001.
+
+Deliberate scope limits: no auth/authz contract, no state-changing API tests
+(GET-only, read-only, side-effect-free), and no OpenAPI, pagination,
+rate-limit, fuzzing, or load testing.
+
 ## Browser download caching
 
 The Playwright browser payload (`~/.cache/ms-playwright`) is now cached on the

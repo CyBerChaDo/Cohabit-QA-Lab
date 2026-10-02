@@ -1887,7 +1887,26 @@ Build 15.1 extends the accessibility detection infrastructure with three new int
 
 **Final state:** Phase 15 Build 15.1 complete and verified.
 
+### Phase 15 · Build 15.2 · Touch & API Surface QA — API Surface QA
+
+Build 15.2 adds a deterministic read-only JSON API surface to the local placeholder server (`GET /api/health`, `GET /api/echo?msg=...`, JSON 404/405/400 envelopes, strictly `/api/*`-prefixed and stateless) plus a dependency-free contract helper and two automated catalog entries exercised with Playwright's built-in `request` fixture.
+
+| Criterion | Status |
+|---|---|
+| API-002 — local JSON read contract | MET — `GET /api/health` returns 200, JSON content type, exact parsed shape `{ status: 'ok', version: 1 }`; spec at `tests/smoke/API-002.spec.ts` |
+| API-003 — local API error contract | MET — unknown `/api/*` → 404, non-GET → 405, invalid `/api/echo` input → 400, valid echo → 200, no 5xx on happy paths; spec at `tests/smoke/API-003.spec.ts` |
+| Catalog | 76 total / 65 automated / 11 non-automated |
+| New helper | `helpers/api-contract.ts` (dependency-free) |
+| Dependencies / `package.json` / `playwright.config.ts` / CI workflows / snapshots | Unchanged |
+| API-001 | Remains blocked — the real Cohabit API schema/auth contract is still unavailable |
+
+**Verification (executed locally, Phase 15.2 closeout):** API-002 PASS; API-003 PASS; targeted API run 2 passed; `npm run typecheck` PASS; `npm run verify` PASS; `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: Playwright runner 249 passed, 4 failed; manifest summary 248 passed, 4 failed (both counts recorded as observed). The 4 failures in both counts are the already-known Chromium visual-baseline mismatches (`RESP-002`, `VISUAL-002 default`, `VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) — environment/baseline divergence against the CI-generated `*-linux` baselines committed at `43d441a`, not Phase 15.2 regressions. Snapshots were not updated and visual tests were not modified. Firefox/WebKit remain CI-only per ADR-0001.
+
+**Deliberate scope limits:** no auth/authz contract, no state-changing API tests (GET-only, read-only, side-effect-free), and no OpenAPI, pagination, rate-limit, fuzzing, or load testing.
+
+**Final state:** Phase 15 Build 15.2 complete and verified.
+
 ## Phase 16 — Planned
 
-Build 15.2 (API Surface QA) is pending implementation.
+Build 15.2 (API Surface QA) is complete and verified — see Phase 15 Build 15.2 above.
 
