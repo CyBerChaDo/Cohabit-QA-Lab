@@ -44,6 +44,9 @@
       - selected tabs with hidden/dangling panels, a conflicting native
         checkbox, and a mixed switch, plus correct positive controls
                                                            -> selection state (A11Y-021)
+      - `aria-invalid="true"` inputs with dangling or empty
+        `aria-errormessage`, plus wired and absent-attribute controls
+        that must stay silent                       -> error message (A11Y-022)
 
   Everything else is deliberately clean (default dark text on white, all other controls named and
   visible) so the collector's findings on this page are exactly the planted ones.
@@ -193,6 +196,16 @@
       <p id="address-error-text">Enter a valid address.</p>
       <label for="plain-required">Nickname (required, no error state)</label>
       <input id="plain-required" type="text" aria-label="Nickname" required />
+      <label for="errmsg-dangling">City (invalid, dangling error message)</label>
+      <input id="errmsg-dangling" type="text" aria-label="City" aria-invalid="true" aria-describedby="address-error-text" aria-errormessage="no-such-err" />
+      <label for="errmsg-empty">Country (invalid, empty error message)</label>
+      <input id="errmsg-empty" type="text" aria-label="Country" aria-invalid="true" aria-describedby="address-error-text" aria-errormessage="empty-err-text" />
+      <p id="empty-err-text"></p>
+      <label for="errmsg-wired">Region (invalid, wired error message)</label>
+      <input id="errmsg-wired" type="text" aria-label="Region" aria-invalid="true" aria-describedby="address-error-text" aria-errormessage="wired-err-text" />
+      <p id="wired-err-text">Enter a valid region.</p>
+      <label for="errmsg-absent">Zone (invalid, no error message attribute)</label>
+      <input id="errmsg-absent" type="text" aria-label="Zone" aria-invalid="true" aria-describedby="address-error-text" />
     </div>
 
     <h2>Frame naming defects (A11Y-020)</h2>

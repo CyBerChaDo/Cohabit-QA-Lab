@@ -1939,9 +1939,26 @@ Build 15.4 adds a deterministic selection-state check (`checkSelectionStateConsi
 
 **Final state:** Phase 15 Build 15.4 complete and verified.
 
+### Phase 15 · Build 15.5 · Touch & API Surface QA — Error-Message Association
+
+Build 15.5 adds one deterministic collector kind to `helpers/a11y-advanced.ts`: invalid controls carrying `aria-errormessage` must reference resolvable non-empty error elements (`input-without-error-message`). Controls without the attribute are A11Y-019 territory and are skipped, so the two kinds never double-report; A11Y-019 logic and semantics are unchanged.
+
+| Criterion | Status |
+|---|---|
+| A11Y-022 — invalid controls using aria-errormessage expose a resolvable error element | MET — spec at `tests/smoke/A11Y-022.spec.ts`; wired and absent-attribute controls stay silent |
+| Catalog | 80 total / 69 automated / 11 non-automated; 69 spec files |
+| API-001 and all other manual/blocked entries | Unchanged |
+
+**Verification (executed locally, Phase 15.5 closeout):** A11Y-022 targeted test 1 passed; A11Y-019 regression targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (80 entries, 69 automated, 11 non-automated, 69 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 257 tests, 253 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. The 4 failures are the existing known Chromium visual-baseline divergences only (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — known divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.5 regressions. No snapshots were updated. Firefox/WebKit remain CI-only under ADR-0001. Local placeholder URL remains `127.0.0.1:4173`.
+
+**Deliberate scope limits:** local-only read-only DOM inspection, `productionSafe: false`, no submission/events/navigation/state mutation, no auth, no dependencies, no message-text assertions, live timing, `aria-live`, keyboard/focus behavior, dialog, axe-core, touch-action, API auth/pagination, or Cohabit-blocked coverage.
+
+**Final state:** Phase 15 Build 15.5 complete and verified.
+
 ## Phase 16 — Planned
 
 Build 15.2 (API Surface QA) is complete and verified — see Phase 15 Build 15.2 above.
 Build 15.3 (Form Error Association + Frame Naming) is complete and verified — see Phase 15 Build 15.3 above.
 Build 15.4 (Selection-State Consistency) is complete and verified — see Phase 15 Build 15.4 above.
+Build 15.5 (Error-Message Association) is complete and verified — see Phase 15 Build 15.5 above.
 

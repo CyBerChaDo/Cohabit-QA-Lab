@@ -668,4 +668,36 @@ export const a11yCases: readonly TestCaseDefinition[] = [
       notes:
         'Fail-closed like A11Y-013, which is untouched. Mixed is valid for checkbox but invalid for switch. No keyboard, focus-management, aria-pressed, aria-current, listbox, menu, or activedescendant coverage in this build.',
     },
+    {
+      id: 'A11Y-022',
+      title: 'Invalid controls using aria-errormessage expose a resolvable error element',
+      feature: 'A11Y',
+      category: 'accessibility',
+      priority: 'P2',
+      severity: 'LOW',
+      roles: [],
+      environments: ['local'],
+      preconditions: ['The QA Lab placeholder server is running.'],
+      dataRequirements: ['None. Both pages are repository-owned harness furniture.'],
+      steps: [
+        'Navigate to the healthy placeholder page.',
+        'Run the error-message detector across visible, non-disabled inputs, selects and textareas.',
+        'Assert the healthy page produces zero input-without-error-message findings.',
+        'Navigate to the defective furniture page with planted dangling and empty error-message references.',
+        'Assert the detector surfaces every planted finding and stays silent on wired and absent-attribute controls.',
+      ],
+      expected:
+        'Invalid controls that use aria-errormessage always reference resolvable non-empty error elements, so assistive technology can announce the dedicated error source; the detector proves it in both directions.',
+      tags: ['accessibility', 'read-only'],
+      status: 'automated',
+      regression: 'active',
+      riskClass: 'read-only',
+      productionSafe: false,
+      expectedSideEffects: 'none',
+      specPath: 'tests/smoke/A11Y-022.spec.ts',
+      blockedReason: null,
+      retiredReason: null,
+      notes:
+        'Only controls carrying aria-errormessage are inspected; controls without it are A11Y-019 territory, so the two kinds never double-report. A11Y-019 logic and semantics are unchanged. No message-text assertions, live timing, aria-live, submission, or events in this build.',
+    },
   ];

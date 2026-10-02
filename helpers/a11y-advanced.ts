@@ -2,7 +2,7 @@
  * Advanced accessibility-semantics detection (Phase 12).
  *
  * A11Y-001 (helpers/a11y-detect.ts) proved a dependency-free baseline sharp in both directions for
- * three kinds. This module keeps that byte-identical and expands the baseline with fourteen
+ * three kinds. This module keeps that byte-identical and expands the baseline with fifteen
  * deterministic kinds that Playwright and the DOM can express without any dependency:
  *
  *   widget-without-accessible-name          — interactive widgets and links with no accessible name
@@ -19,6 +19,7 @@
  *   dialog-semantics-incomplete             — a [role="dialog"] with no accessible name or no modality
  *   input-without-error-association         — aria-invalid="true" without a resolvable non-empty description
  *   frame-without-accessible-name           — an iframe with no title, aria-label, or resolving aria-labelledby
+ *   input-without-error-message             — aria-invalid="true" with an unresolvable or empty aria-errormessage
  *
  * The thirteenth kind, `dialog-focus-contract-inconsistent` (A11Y-015), is deliberately NOT in that
  * list and NOT gathered by collectA11yAdvancedFindings: a focus contract is a behaviour over real
@@ -58,7 +59,8 @@ export type A11yAdvancedKind =
   | 'expanded-state-inconsistent'
   | 'dialog-semantics-incomplete'
   | 'input-without-error-association'
-  | 'frame-without-accessible-name';
+  | 'frame-without-accessible-name'
+  | 'input-without-error-message';
 
 export interface A11yAdvancedFinding {
   kind: A11yAdvancedKind;
@@ -82,6 +84,7 @@ export const A11Y_ADVANCED_CHECKED_KINDS: readonly A11yAdvancedKind[] = [
    'dialog-semantics-incomplete',
    'input-without-error-association',
    'frame-without-accessible-name',
+   'input-without-error-message',
  ];
 
 /** WCAG 1.4.3 normal-text contrast target. */
@@ -950,6 +953,7 @@ export async function checkDialogFocusContract(
     dialogSemantics: DialogSemantics[];
     inputsWithoutErrorAssociation: string[];
     framesWithoutAccessibleName: string[];
+    inputsWithoutErrorMessage: string[];
   }
 
 /**
@@ -976,6 +980,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       dialogSemantics: [],
       inputsWithoutErrorAssociation: [],
       framesWithoutAccessibleName: [],
+      inputsWithoutErrorMessage: [],
     };
 
     const isVisible = (el: Element): boolean => {
@@ -1142,6 +1147,28 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       }
     }
 
+    // A11Y-022: only controls that carry aria-errormessage are inspected here.
+    // Controls without the attribute are A11Y-019 territory and are skipped, so
+    // the two kinds never double-report. A11Y-019 logic above is untouched.
+    for (const el of Array.from(
+      document.querySelectorAll('input:not([type="hidden"]), select, textarea'),
+    )) {
+      const htmlEl = el as HTMLElement;
+      if (htmlEl.hasAttribute('disabled')) continue;
+      if (!isVisible(el)) continue;
+      if (el.getAttribute('aria-invalid') !== 'true') continue;
+      const errorMessage = el.getAttribute('aria-errormessage');
+      if (errorMessage === null) continue;
+      const refs = errorMessage.trim().split(/\s+/).filter((ref) => ref !== '');
+      const resolved = refs.length > 0 && refs.every((ref) => {
+        const target = document.getElementById(ref);
+        return target !== null && (target.textContent ?? '').trim() !== '';
+      });
+      if (!resolved) {
+        findings.inputsWithoutErrorMessage.push(`#${htmlEl.id || el.tagName.toLowerCase()}`);
+      }
+    }
+
     // A11Y-020: every iframe needs title, aria-label, or resolving aria-labelledby.
     // Referenced label elements are a naming mechanism, not rendered content, so
     // their own visibility is not required. aria-hidden never suppresses this.
@@ -1230,6 +1257,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
   for (const context of collected.expandedStateInconsistent) allFindings.push({ kind: 'expanded-state-inconsistent', context });
   for (const context of collected.inputsWithoutErrorAssociation) allFindings.push({ kind: 'input-without-error-association', context });
   for (const context of collected.framesWithoutAccessibleName) allFindings.push({ kind: 'frame-without-accessible-name', context });
+  for (const context of collected.inputsWithoutErrorMessage) allFindings.push({ kind: 'input-without-error-message', context });
   for (const dialog of collected.dialogSemantics) {
     if (missingDialogSemanticsRules(dialog).length > 0) {
       allFindings.push({ kind: 'dialog-semantics-incomplete', context: dialog.key });

@@ -2281,3 +2281,20 @@ Build 15.4 adds one deterministic selection-state check and one automated catalo
 - **Deliberate scope limits:** no keyboard/focus behavior, no `aria-pressed`/`aria-current`/listbox/menu/activedescendant, no `aria-live`, dialog, axe-core, touch-action, API auth/pagination, or Cohabit-blocked coverage.
 
 **Verification (closeout, executed locally):** A11Y-021 PASS; targeted run 1 passed, 0 failed, 0 timed out, 0 skipped, 0 flaky, 0 policy violations; `npm run typecheck` PASS; `npm run verify` PASS (79 entries, 68 automated, 11 not automated, 68 spec files); `npm run preflight` PASS (68 planned tests, 79 non-retired catalog entries, 68 read-only, 0 mutating, 0 destructive); `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS with no output; full `npm run qa:all`: Playwright runner 252 passed, 4 failed; run manifest 251 passed, 4 failed, 0 timed out, 0 skipped, 0 flaky; setup tasks 1/1; policy violations 0; failure evidence 4/4 (both counts recorded as observed). Findings: `#tab-hidden-panel`, `#tab-dangling`, `#settings-tablist`, `#notify-box`, `#alerts-switch`; silent: `#tab-profile`, `#terms-box`, `#sound-switch`, healthy placeholder `/`. The 4 failures in both counts are exactly the already-known Chromium visual-baseline divergences (`RESP-002` canonical placeholder visual snapshot, `VISUAL-002 default`, `VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) — environment/baseline divergence versus the CI-generated `*-linux` baselines committed at `43d441a`, not Phase 15.4 regressions. Snapshots were intentionally not changed. Firefox/WebKit remain CI-only per ADR-0001.
+
+### ADR-0040-amend-6 · Phase 15 Build 15.5 — Error-Message Association · 2026-09-29
+
+Build 15.5 adds one deterministic error-message collector kind and one automated catalog entry to the QA Lab.
+
+| Change | File | Description |
+|---|---|---|
+| Add `input-without-error-message` | `helpers/a11y-advanced.ts` | Invalid controls carrying `aria-errormessage` must reference resolvable non-empty error elements; A11Y-019 untouched |
+| Add furniture | `test-data/pages/a11y-advanced-defective.html` | Dangling and empty `aria-errormessage` plants, wired and absent-attribute silent controls |
+| Add A11Y-022 | `test-cases/catalog/a11y.ts` | One new automated catalog entry; all manual/blocked entries unchanged |
+| Add spec | `tests/smoke/A11Y-022.spec.ts` | One catalog ID tag plus `@accessibility` and `@read-only`; two-direction pattern |
+
+- **Coverage:** Catalog becomes 80 total / 69 automated / 11 non-automated with 69 spec files. No existing catalog entry changed.
+- **Safety:** local-only read-only DOM inspection, `productionSafe: false`, no submission/events/navigation/state mutation, no auth, no dependencies.
+- **Deliberate scope limits:** no message-text assertions, live timing, `aria-live`, keyboard/focus behavior, dialog, axe-core, touch-action, API auth/pagination, or Cohabit-blocked coverage.
+
+**Verification (closeout, executed locally):** A11Y-022 targeted test 1 passed; A11Y-019 regression targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (80 entries, 69 automated, 11 non-automated, 69 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 257 tests, 253 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. The 4 failures are the existing known Chromium visual-baseline divergences only (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — known divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.5 regressions. No snapshots were updated. Firefox/WebKit remain CI-only per ADR-0001.
