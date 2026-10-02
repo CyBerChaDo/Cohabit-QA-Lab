@@ -732,4 +732,36 @@ export const a11yCases: readonly TestCaseDefinition[] = [
       notes:
         'Token validation is case-sensitive per ARIA; "false" counts as non-current. Uniqueness is enforced per nav, ol, or navigation container only. No aria-pressed, listbox, menu, keyboard, or focus coverage in this build.',
     },
+    {
+      id: 'A11Y-024',
+      title: 'Required controls do not contradict their required state',
+      feature: 'A11Y',
+      category: 'accessibility',
+      priority: 'P2',
+      severity: 'LOW',
+      roles: [],
+      environments: ['local'],
+      preconditions: ['The QA Lab placeholder server is running.'],
+      dataRequirements: ['None. Both pages are repository-owned harness furniture.'],
+      steps: [
+        'Navigate to the healthy placeholder page.',
+        'Run the required-state detector across visible, non-disabled inputs, selects and textareas.',
+        'Assert the healthy page produces zero required-state-mismatch findings.',
+        'Navigate to the defective furniture page with a required control contradicted by aria-required.',
+        'Assert the detector surfaces the planted finding and stays silent on agreed, aria-only, and native-only controls.',
+      ],
+      expected:
+        'A natively required control never carries a contradicting aria-required value, so assistive technology announces the same required state the browser enforces; the detector proves it in both directions.',
+      tags: ['accessibility', 'read-only'],
+      status: 'automated',
+      regression: 'active',
+      riskClass: 'read-only',
+      productionSafe: false,
+      expectedSideEffects: 'none',
+      specPath: 'tests/smoke/A11Y-024.spec.ts',
+      blockedReason: null,
+      retiredReason: null,
+      notes:
+        'Disagreement-only: lone required (native mapping) and lone aria-required="true" (ARIA authoring) are both valid and stay silent. No autocomplete, fieldset grouping, button-type, message-text, live timing, or submission coverage in this build.',
+    },
   ];

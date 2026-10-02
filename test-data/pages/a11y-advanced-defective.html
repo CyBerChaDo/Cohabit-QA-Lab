@@ -50,6 +50,9 @@
       - `aria-invalid="true"` inputs with dangling or empty
         `aria-errormessage`, plus wired and absent-attribute controls
         that must stay silent                       -> error message (A11Y-022)
+      - a required input contradicted by `aria-required="false"`,
+        plus agreed, aria-only, and native-only controls that
+        must stay silent                            -> required state (A11Y-024)
 
   Everything else is deliberately clean (default dark text on white, all other controls named and
   visible) so the collector's findings on this page are exactly the planted ones.
@@ -209,6 +212,12 @@
       <p id="wired-err-text">Enter a valid region.</p>
       <label for="errmsg-absent">Zone (invalid, no error message attribute)</label>
       <input id="errmsg-absent" type="text" aria-label="Zone" aria-invalid="true" aria-describedby="address-error-text" />
+      <label for="required-conflict">Callsign (required, contradicted state)</label>
+      <input id="required-conflict" type="text" aria-label="Callsign" required aria-required="false" />
+      <label for="required-agree">Handle (required, agreed state)</label>
+      <input id="required-agree" type="text" aria-label="Handle" required aria-required="true" />
+      <label for="aria-required-only">Codename (aria-required only)</label>
+      <input id="aria-required-only" type="text" aria-label="Codename" aria-required="true" />
     </div>
 
     <h2>Frame naming defects (A11Y-020)</h2>

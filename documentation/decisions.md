@@ -2315,3 +2315,21 @@ Build 15.6 adds one deterministic current-item collector kind and one automated 
 - **Deliberate scope limits:** `aria-current` token validity plus per-set uniqueness only; no `aria-pressed`, listbox/menu/`activedescendant`, native dialog, `touch-action`, message-text assertions, live timing, `aria-live`, keyboard/focus behavior, axe-core, API auth/pagination, or Cohabit-blocked coverage.
 
 **Verification (closeout, executed locally):** A11Y-023 targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (81 entries, 70 automated, 11 not automated, 70 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 258 tests, 254 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. No new failures attributable to A11Y-023. The 4 failures are exactly the known visual-baseline divergences (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — pre-existing divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.6 regressions. No snapshots updated. No dependencies or services added. Firefox/WebKit remain CI-only under ADR-0001. Local target remains placeholder `http://127.0.0.1:4173`.
+
+### ADR-0040-amend-8 · Phase 15 Build 15.7 — Required-State Agreement · 2026-09-29
+
+Build 15.7 adds one deterministic required-state collector kind and one automated catalog entry to the QA Lab.
+
+| Change | File | Description |
+|---|---|---|
+| Add `required-state-mismatch` | `helpers/a11y-advanced.ts` | Native `required` contradicted by `aria-required` other than exactly `"true"`; disagreement-only |
+| Add furniture | `test-data/pages/a11y-advanced-defective.html` | Contradicted required plant, agreed/aria-only/native-only silent controls |
+| Add A11Y-024 | `test-cases/catalog/a11y.ts` | One new automated catalog entry; all manual/blocked entries unchanged |
+| Add spec | `tests/smoke/A11Y-024.spec.ts` | One catalog ID tag plus `@accessibility` and `@read-only`; two-direction pattern |
+
+- **Exact rule:** only visible, non-disabled `input`/`select`/`textarea` with BOTH native `required` and `aria-required` present are compared; `aria-required` must equal exactly `"true"`. Lone `required`, lone `aria-required="true"`, and agreeing pairs remain silent.
+- **Coverage:** Catalog becomes 82 total / 71 automated / 11 non-automated with 71 spec files. No existing catalog entry changed.
+- **Safety:** local-only read-only DOM inspection, `productionSafe: false`, `expectedSideEffects: none`, no submission/events/navigation/state mutation, no auth, no dependencies/services/config/CI changes.
+- **Deliberate scope limits:** required/`aria-required` disagreement only; no `autocomplete`, fieldset grouping, button-type, message-text, live timing, `aria-live`, keyboard/focus behavior, dialog, axe-core, touch-action, API auth/pagination, or Cohabit-blocked coverage.
+
+**Verification (closeout, executed locally):** A11Y-024 targeted test 1 passed; A11Y-019 regression targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (82 entries, 71 automated, 11 not automated, 71 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 259 tests, 255 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. No new A11Y-024-related failures. The 4 failures are the existing known Chromium visual-baseline divergences only (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — known divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.7 regressions. No snapshots updated. Firefox/WebKit remain CI-only under ADR-0001. Local placeholder remains `http://127.0.0.1:4173`.

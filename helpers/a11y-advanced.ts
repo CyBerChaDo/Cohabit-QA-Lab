@@ -2,7 +2,7 @@
  * Advanced accessibility-semantics detection (Phase 12).
  *
  * A11Y-001 (helpers/a11y-detect.ts) proved a dependency-free baseline sharp in both directions for
- * three kinds. This module keeps that byte-identical and expands the baseline with sixteen
+ * three kinds. This module keeps that byte-identical and expands the baseline with seventeen
  * deterministic kinds that Playwright and the DOM can express without any dependency:
  *
  *   widget-without-accessible-name          — interactive widgets and links with no accessible name
@@ -21,6 +21,7 @@
  *   frame-without-accessible-name           — an iframe with no title, aria-label, or resolving aria-labelledby
  *   input-without-error-message             — aria-invalid="true" with an unresolvable or empty aria-errormessage
  *   current-item-inconsistent               — invalid aria-current token or more than one current item per set
+ *   required-state-mismatch                 — native required contradicted by aria-required other than "true"
  *
  * The thirteenth kind, `dialog-focus-contract-inconsistent` (A11Y-015), is deliberately NOT in that
  * list and NOT gathered by collectA11yAdvancedFindings: a focus contract is a behaviour over real
@@ -62,7 +63,8 @@ export type A11yAdvancedKind =
   | 'input-without-error-association'
   | 'frame-without-accessible-name'
   | 'input-without-error-message'
-  | 'current-item-inconsistent';
+  | 'current-item-inconsistent'
+  | 'required-state-mismatch';
 
 export interface A11yAdvancedFinding {
   kind: A11yAdvancedKind;
@@ -88,6 +90,7 @@ export const A11Y_ADVANCED_CHECKED_KINDS: readonly A11yAdvancedKind[] = [
    'frame-without-accessible-name',
    'input-without-error-message',
    'current-item-inconsistent',
+   'required-state-mismatch',
  ];
 
 /** WCAG 1.4.3 normal-text contrast target. */
@@ -958,6 +961,7 @@ export async function checkDialogFocusContract(
     framesWithoutAccessibleName: string[];
     inputsWithoutErrorMessage: string[];
     currentItemInconsistent: string[];
+    requiredStateMismatch: string[];
   }
 
 /**
@@ -986,6 +990,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       framesWithoutAccessibleName: [],
       inputsWithoutErrorMessage: [],
       currentItemInconsistent: [],
+      requiredStateMismatch: [],
     };
 
     const isVisible = (el: Element): boolean => {
@@ -1202,6 +1207,24 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       }
     }
 
+    // A11Y-024: native required contradicted by aria-required. Disagreement-only:
+    // lone required (native mapping) and lone aria-required="true" (ARIA
+    // authoring) are both valid and stay silent. A11Y-019/A11Y-022 logic above
+    // is untouched.
+    for (const el of Array.from(
+      document.querySelectorAll('input:not([type="hidden"]), select, textarea'),
+    )) {
+      const htmlEl = el as HTMLElement;
+      if (htmlEl.hasAttribute('disabled')) continue;
+      if (!isVisible(el)) continue;
+      if (!htmlEl.hasAttribute('required')) continue;
+      const ariaRequired = el.getAttribute('aria-required');
+      if (ariaRequired === null) continue;
+      if (ariaRequired !== 'true') {
+        findings.requiredStateMismatch.push(`#${htmlEl.id || el.tagName.toLowerCase()}`);
+      }
+    }
+
     // A11Y-020: every iframe needs title, aria-label, or resolving aria-labelledby.
     // Referenced label elements are a naming mechanism, not rendered content, so
     // their own visibility is not required. aria-hidden never suppresses this.
@@ -1292,6 +1315,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
   for (const context of collected.framesWithoutAccessibleName) allFindings.push({ kind: 'frame-without-accessible-name', context });
   for (const context of collected.inputsWithoutErrorMessage) allFindings.push({ kind: 'input-without-error-message', context });
   for (const context of collected.currentItemInconsistent) allFindings.push({ kind: 'current-item-inconsistent', context });
+  for (const context of collected.requiredStateMismatch) allFindings.push({ kind: 'required-state-mismatch', context });
   for (const dialog of collected.dialogSemantics) {
     if (missingDialogSemanticsRules(dialog).length > 0) {
       allFindings.push({ kind: 'dialog-semantics-incomplete', context: dialog.key });

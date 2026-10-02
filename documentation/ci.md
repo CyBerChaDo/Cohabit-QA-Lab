@@ -454,6 +454,46 @@ added. Firefox/WebKit remain CI-only under ADR-0001. Local target remains
 placeholder `http://127.0.0.1:4173`. A11Y-023 is local-only, read-only,
 `productionSafe: false`, `expectedSideEffects: none`.
 
+### Verification record · Build 15.7 — Required-State Agreement
+
+Build 15.7 adds one deterministic collector kind
+(`required-state-mismatch`) to `helpers/a11y-advanced.ts` with planted
+furniture on `a11y-advanced-defective.html` and one automated catalog entry
+(`A11Y-024`). Only controls with BOTH native `required` and `aria-required`
+present are compared; `aria-required` must equal exactly `"true"`.
+
+| Check | Result |
+|---|---|
+| Catalog | 82 total / 71 automated / 11 non-automated; 71 spec files |
+| New spec files | 1 (`A11Y-024.spec.ts`) |
+| Furniture | Contradicted required plant, agreed/aria-only/native-only silent controls |
+| Dependencies | None added |
+| Implementation / tests / fixtures / snapshots / `package.json` / Playwright config / CI workflows | Unchanged by this record |
+| API-001 and all other manual/blocked entries | Unchanged |
+
+Verification record (executed locally, Phase 15.7 closeout):
+
+| Check | Result |
+|---|---|
+| A11Y-024 targeted test | 1 passed |
+| A11Y-019 regression targeted test | 1 passed |
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS — 82 entries, 71 automated, 11 not automated, 71 spec files |
+| `npm run preflight` | PASS |
+| `npm run audit:deps` | PASS — 0 vulnerabilities |
+| `git diff --check` | PASS |
+| Full `npm run qa:all` | 259 tests, 255 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4 |
+
+No new A11Y-024-related failures. The 4 failures are the existing known
+Chromium visual-baseline divergences only (`RESP-002` — 12,715 pixels,
+`VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` —
+13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — known
+divergences against the CI/Linux baselines committed in `43d441a`, not
+Phase 15.7 regressions. No snapshots updated. No dependencies/services/
+config/CI changes. Firefox/WebKit remain CI-only under ADR-0001. Local
+placeholder remains `http://127.0.0.1:4173`. A11Y-024 is local-only,
+read-only, `productionSafe: false`, `expectedSideEffects: none`.
+
 ## Browser download caching
 
 The Playwright browser payload (`~/.cache/ms-playwright`) is now cached on the

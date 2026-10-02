@@ -1971,6 +1971,22 @@ Build 15.6 adds one deterministic collector kind to `helpers/a11y-advanced.ts`: 
 
 **Final state:** Phase 15 Build 15.6 complete and verified.
 
+### Phase 15 · Build 15.7 · Touch & API Surface QA — Required-State Agreement
+
+Build 15.7 adds one deterministic collector kind to `helpers/a11y-advanced.ts`: a natively `required` control carrying `aria-required` set to anything other than exactly `"true"` is a direct contradiction (`required-state-mismatch`). Disagreement-only: lone `required` (native mapping) and lone `aria-required="true"` (ARIA authoring) are both valid and stay silent.
+
+| Criterion | Status |
+|---|---|
+| A11Y-024 — required controls do not contradict their required state | MET — spec at `tests/smoke/A11Y-024.spec.ts`; agreed, aria-only, and native-only controls stay silent |
+| Catalog | 82 total / 71 automated / 11 non-automated; 71 spec files |
+| API-001 and all other manual/blocked entries | Unchanged |
+
+**Verification (executed locally, Phase 15.7 closeout):** A11Y-024 targeted test 1 passed; A11Y-019 regression targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (82 entries, 71 automated, 11 not automated, 71 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 259 tests, 255 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. No new A11Y-024-related failures. The 4 failures are the existing known Chromium visual-baseline divergences only (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — known divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.7 regressions. No snapshots updated. No dependencies/services/config/CI changes. Firefox/WebKit remain CI-only under ADR-0001. Local placeholder remains `http://127.0.0.1:4173`. A11Y-024 is local-only, read-only, `productionSafe: false`, `expectedSideEffects: none`.
+
+**Deliberate scope limits:** required/`aria-required` disagreement only; no `autocomplete`, fieldset grouping, button-type, message-text, live timing, `aria-live`, keyboard/focus behavior, dialog, axe-core, touch-action, API auth/pagination, or Cohabit-blocked coverage.
+
+**Final state:** Phase 15 Build 15.7 complete and verified.
+
 ## Phase 16 — Planned
 
 Build 15.2 (API Surface QA) is complete and verified — see Phase 15 Build 15.2 above.
@@ -1978,5 +1994,6 @@ Build 15.3 (Form Error Association + Frame Naming) is complete and verified — 
 Build 15.4 (Selection-State Consistency) is complete and verified — see Phase 15 Build 15.4 above.
 Build 15.5 (Error-Message Association) is complete and verified — see Phase 15 Build 15.5 above.
 Build 15.6 (Current-Item Consistency) is complete and verified — see Phase 15 Build 15.6 above.
+Build 15.7 (Required-State Agreement) is complete and verified — see Phase 15 Build 15.7 above.
 Build 15.5 (Error-Message Association) is complete and verified — see Phase 15 Build 15.5 above.
 
