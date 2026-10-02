@@ -2,7 +2,7 @@
  * Advanced accessibility-semantics detection (Phase 12).
  *
  * A11Y-001 (helpers/a11y-detect.ts) proved a dependency-free baseline sharp in both directions for
- * three kinds. This module keeps that byte-identical and expands the baseline with seventeen
+ * three kinds. This module keeps that byte-identical and expands the baseline with eighteen
  * deterministic kinds that Playwright and the DOM can express without any dependency:
  *
  *   widget-without-accessible-name          — interactive widgets and links with no accessible name
@@ -22,6 +22,7 @@
  *   input-without-error-message             — aria-invalid="true" with an unresolvable or empty aria-errormessage
  *   current-item-inconsistent               — invalid aria-current token or more than one current item per set
  *   required-state-mismatch                 — native required contradicted by aria-required other than "true"
+ *   disabled-state-mismatch                 — native disabled contradicted by aria-disabled other than "true"
  *
  * The thirteenth kind, `dialog-focus-contract-inconsistent` (A11Y-015), is deliberately NOT in that
  * list and NOT gathered by collectA11yAdvancedFindings: a focus contract is a behaviour over real
@@ -64,7 +65,8 @@ export type A11yAdvancedKind =
   | 'frame-without-accessible-name'
   | 'input-without-error-message'
   | 'current-item-inconsistent'
-  | 'required-state-mismatch';
+  | 'required-state-mismatch'
+  | 'disabled-state-mismatch';
 
 export interface A11yAdvancedFinding {
   kind: A11yAdvancedKind;
@@ -91,6 +93,7 @@ export const A11Y_ADVANCED_CHECKED_KINDS: readonly A11yAdvancedKind[] = [
    'input-without-error-message',
    'current-item-inconsistent',
    'required-state-mismatch',
+   'disabled-state-mismatch',
  ];
 
 /** WCAG 1.4.3 normal-text contrast target. */
@@ -962,6 +965,7 @@ export async function checkDialogFocusContract(
     inputsWithoutErrorMessage: string[];
     currentItemInconsistent: string[];
     requiredStateMismatch: string[];
+    disabledStateMismatch: string[];
   }
 
 /**
@@ -991,6 +995,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       inputsWithoutErrorMessage: [],
       currentItemInconsistent: [],
       requiredStateMismatch: [],
+      disabledStateMismatch: [],
     };
 
     const isVisible = (el: Element): boolean => {
@@ -1225,6 +1230,26 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
       }
     }
 
+    // A11Y-025: native disabled contradicted by aria-disabled. Disagreement-only:
+    // lone disabled and lone aria-disabled="true" are both valid and stay
+    // silent, and enabled controls carrying aria-disabled="true" (the
+    // focusable-disabled pattern) are never judged operable here. This loop
+    // reads the combination directly and never inherits the disabled
+    // exclusions used by the focus and covered-control helpers, so the
+    // A11Y-018 exclusions behave exactly as before.
+    for (const el of Array.from(
+      document.querySelectorAll('input:not([type="hidden"]), button, select, textarea'),
+    )) {
+      const htmlEl = el as HTMLElement;
+      if (!isVisible(el)) continue;
+      if (!htmlEl.hasAttribute('disabled')) continue;
+      const ariaDisabled = el.getAttribute('aria-disabled');
+      if (ariaDisabled === null) continue;
+      if (ariaDisabled !== 'true') {
+        findings.disabledStateMismatch.push(`#${htmlEl.id || el.tagName.toLowerCase()}`);
+      }
+    }
+
     // A11Y-020: every iframe needs title, aria-label, or resolving aria-labelledby.
     // Referenced label elements are a naming mechanism, not rendered content, so
     // their own visibility is not required. aria-hidden never suppresses this.
@@ -1316,6 +1341,7 @@ export async function collectA11yAdvancedFindings(page: Page): Promise<A11yAdvan
   for (const context of collected.inputsWithoutErrorMessage) allFindings.push({ kind: 'input-without-error-message', context });
   for (const context of collected.currentItemInconsistent) allFindings.push({ kind: 'current-item-inconsistent', context });
   for (const context of collected.requiredStateMismatch) allFindings.push({ kind: 'required-state-mismatch', context });
+  for (const context of collected.disabledStateMismatch) allFindings.push({ kind: 'disabled-state-mismatch', context });
   for (const dialog of collected.dialogSemantics) {
     if (missingDialogSemanticsRules(dialog).length > 0) {
       allFindings.push({ kind: 'dialog-semantics-incomplete', context: dialog.key });

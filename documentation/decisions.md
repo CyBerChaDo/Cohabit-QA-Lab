@@ -2333,3 +2333,21 @@ Build 15.7 adds one deterministic required-state collector kind and one automate
 - **Deliberate scope limits:** required/`aria-required` disagreement only; no `autocomplete`, fieldset grouping, button-type, message-text, live timing, `aria-live`, keyboard/focus behavior, dialog, axe-core, touch-action, API auth/pagination, or Cohabit-blocked coverage.
 
 **Verification (closeout, executed locally):** A11Y-024 targeted test 1 passed; A11Y-019 regression targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (82 entries, 71 automated, 11 not automated, 71 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 259 tests, 255 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. No new A11Y-024-related failures. The 4 failures are the existing known Chromium visual-baseline divergences only (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — known divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.7 regressions. No snapshots updated. Firefox/WebKit remain CI-only under ADR-0001. Local placeholder remains `http://127.0.0.1:4173`.
+
+### ADR-0040-amend-9 · Phase 15 Build 15.8 — Disabled-State Agreement · 2026-09-29
+
+Build 15.8 adds one deterministic disabled-state collector kind and one automated catalog entry to the QA Lab.
+
+| Change | File | Description |
+|---|---|---|
+| Add `disabled-state-mismatch` | `helpers/a11y-advanced.ts` | Native `disabled` contradicted by `aria-disabled` other than exactly `"true"`; disagreement-only |
+| Add furniture | `test-data/pages/a11y-advanced-defective.html` | Contradicted disabled plant, agreed/aria-only/natively-disabled silent controls |
+| Add A11Y-025 | `test-cases/catalog/a11y.ts` | One new automated catalog entry; all manual/blocked entries unchanged |
+| Add spec | `tests/smoke/A11Y-025.spec.ts` | One catalog ID tag plus `@accessibility` and `@read-only`; two-direction pattern |
+
+- **Exact rule:** only visible `input:not([type="hidden"])/button/select/textarea` with BOTH native `disabled` and `aria-disabled` present are compared; `aria-disabled` must equal exactly `"true"`. Lone native `disabled`, lone `aria-disabled="true"`, agreeing pairs, and enabled `aria-disabled="true"` controls remain silent. A11Y-018 covered-control exclusions are unchanged.
+- **Coverage:** Catalog becomes 83 total / 72 automated / 11 non-automated with 72 spec files. No existing catalog entry changed.
+- **Safety:** local-only read-only DOM inspection, `productionSafe: false`, `expectedSideEffects: none`, no navigation/state mutation/events, no auth, no dependencies/services/config/CI changes.
+- **Deliberate scope limits:** disabled/`aria-disabled` disagreement only; operability of enabled `aria-disabled` controls is never judged; no `aria-hidden` self-focusable, sliders, `aria-pressed`, native dialog, `touch-action`, autocomplete/fieldset/button-type, message-text, live timing, `aria-live`, keyboard/focus behavior, axe-core, API auth/pagination, or Cohabit-blocked coverage.
+
+**Verification (closeout, executed locally):** A11Y-025 targeted test 1 passed; A11Y-018 regression targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (83 entries, 72 automated, 11 not automated, 72 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 260 tests, 256 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. No new A11Y-025-related failures. The 4 failures are the existing known Chromium visual-baseline divergences only (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — established baseline/environment divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.8 regressions. No snapshots updated. Firefox/WebKit remain CI-only under ADR-0001. Local placeholder remains `http://127.0.0.1:4173`.

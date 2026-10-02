@@ -47,6 +47,9 @@
       - a breadcrumb nav marking two links current plus an invalid
         aria-current token, with a correct nav and a false-valued
         link that must stay silent                       -> current item (A11Y-023)
+      - a disabled button contradicted by `aria-disabled="false"`,
+        plus agreed, aria-only, and natively-disabled controls
+        that must stay silent                            -> disabled state (A11Y-025)
       - `aria-invalid="true"` inputs with dangling or empty
         `aria-errormessage`, plus wired and absent-attribute controls
         that must stay silent                       -> error message (A11Y-022)
@@ -255,6 +258,13 @@
       <a id="crumb-good-home" href="#home">Home</a>
       <a id="crumb-good-here" href="#here" aria-current="page">Here</a>
     </nav>
+
+    <h2>Disabled-state defects (A11Y-025)</h2>
+    <div>
+      <button type="button" id="disabled-conflict" disabled aria-disabled="false">Conflicting</button>
+      <button type="button" id="disabled-agree" disabled aria-disabled="true">Agreed</button>
+      <button type="button" id="aria-disabled-only" aria-disabled="true">Aria only</button>
+    </div>
 
     <footer id="empty-footer"></footer>
 

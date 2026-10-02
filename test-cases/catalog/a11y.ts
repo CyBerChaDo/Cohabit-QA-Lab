@@ -764,4 +764,36 @@ export const a11yCases: readonly TestCaseDefinition[] = [
       notes:
         'Disagreement-only: lone required (native mapping) and lone aria-required="true" (ARIA authoring) are both valid and stay silent. No autocomplete, fieldset grouping, button-type, message-text, live timing, or submission coverage in this build.',
     },
+    {
+      id: 'A11Y-025',
+      title: 'Disabled controls do not contradict their disabled state',
+      feature: 'A11Y',
+      category: 'accessibility',
+      priority: 'P2',
+      severity: 'LOW',
+      roles: [],
+      environments: ['local'],
+      preconditions: ['The QA Lab placeholder server is running.'],
+      dataRequirements: ['None. Both pages are repository-owned harness furniture.'],
+      steps: [
+        'Navigate to the healthy placeholder page.',
+        'Run the disabled-state detector across visible inputs, buttons, selects and textareas.',
+        'Assert the healthy page produces zero disabled-state-mismatch findings.',
+        'Navigate to the defective furniture page with a disabled control contradicted by aria-disabled.',
+        'Assert the detector surfaces the planted finding and stays silent on agreed, aria-only, and natively-disabled controls.',
+      ],
+      expected:
+        'A natively disabled control never carries a contradicting aria-disabled value, so assistive technology announces the same disabled state the browser enforces; the detector proves it in both directions.',
+      tags: ['accessibility', 'read-only'],
+      status: 'automated',
+      regression: 'active',
+      riskClass: 'read-only',
+      productionSafe: false,
+      expectedSideEffects: 'none',
+      specPath: 'tests/smoke/A11Y-025.spec.ts',
+      blockedReason: null,
+      retiredReason: null,
+      notes:
+        'Disagreement-only: lone disabled (native mapping) and lone aria-disabled="true" (ARIA authoring, including the focusable-disabled pattern on enabled controls) are both valid and stay silent. Operability of enabled aria-disabled controls is never judged. A11Y-018 covered-control exclusions are unchanged.',
+    },
   ];

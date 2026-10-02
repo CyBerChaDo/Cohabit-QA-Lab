@@ -1987,6 +1987,22 @@ Build 15.7 adds one deterministic collector kind to `helpers/a11y-advanced.ts`: 
 
 **Final state:** Phase 15 Build 15.7 complete and verified.
 
+### Phase 15 · Build 15.8 · Touch & API Surface QA — Disabled-State Agreement
+
+Build 15.8 adds one deterministic collector kind to `helpers/a11y-advanced.ts`: a natively `disabled` control carrying `aria-disabled` set to anything other than exactly `"true"` is a direct contradiction (`disabled-state-mismatch`). Disagreement-only: lone `disabled` (native mapping) and lone `aria-disabled="true"` (ARIA authoring, including the focusable-disabled pattern on enabled controls) are both valid and stay silent. A11Y-018 covered-control exclusions are unchanged.
+
+| Criterion | Status |
+|---|---|
+| A11Y-025 — disabled controls do not contradict their disabled state | MET — spec at `tests/smoke/A11Y-025.spec.ts`; agreed, aria-only, and natively-disabled controls stay silent |
+| Catalog | 83 total / 72 automated / 11 non-automated; 72 spec files |
+| API-001 and all other manual/blocked entries | Unchanged |
+
+**Verification (executed locally, Phase 15.8 closeout):** A11Y-025 targeted test 1 passed; A11Y-018 regression targeted test 1 passed; `npm run typecheck` PASS; `npm run verify` PASS (83 entries, 72 automated, 11 not automated, 72 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 260 tests, 256 passed, 4 failed, 0 timed out, 0 skipped, flaky 0, policy violations 0, failure evidence 4/4. No new A11Y-025-related failures. The 4 failures are the existing known Chromium visual-baseline divergences only (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels) — established baseline/environment divergences against the CI/Linux baselines committed in `43d441a`, not Phase 15.8 regressions. No snapshots updated. No dependencies/services/config/CI changes. Firefox/WebKit remain CI-only under ADR-0001. Local placeholder remains `http://127.0.0.1:4173`. A11Y-025 is local-only, read-only, `productionSafe: false`, `expectedSideEffects: none`.
+
+**Deliberate scope limits:** disabled/`aria-disabled` disagreement only; operability of enabled `aria-disabled` controls is never judged; no `aria-hidden` self-focusable, sliders, `aria-pressed`, native dialog, `touch-action`, autocomplete/fieldset/button-type, message-text, live timing, `aria-live`, keyboard/focus behavior, axe-core, API auth/pagination, or Cohabit-blocked coverage.
+
+**Final state:** Phase 15 Build 15.8 complete and verified.
+
 ## Phase 16 — Planned
 
 Build 15.2 (API Surface QA) is complete and verified — see Phase 15 Build 15.2 above.
@@ -1995,5 +2011,6 @@ Build 15.4 (Selection-State Consistency) is complete and verified — see Phase 
 Build 15.5 (Error-Message Association) is complete and verified — see Phase 15 Build 15.5 above.
 Build 15.6 (Current-Item Consistency) is complete and verified — see Phase 15 Build 15.6 above.
 Build 15.7 (Required-State Agreement) is complete and verified — see Phase 15 Build 15.7 above.
+Build 15.8 (Disabled-State Agreement) is complete and verified — see Phase 15 Build 15.8 above.
 Build 15.5 (Error-Message Association) is complete and verified — see Phase 15 Build 15.5 above.
 
