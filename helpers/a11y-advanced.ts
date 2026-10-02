@@ -389,6 +389,144 @@ export function touchTargetVerdicts(targets: readonly InteractiveTarget[], isMob
   }));
 }
 
+export interface OverlappingPair {
+  selectorA: string;
+  selectorB: string;
+}
+
+export interface PointerEventHazard {
+  selector: string;
+}
+
+export interface CoveredControl {
+  selector: string;
+  coverSelector: string;
+}
+
+/** Returns pairs of interactive targets whose bounding boxes overlap. Self-overlap and zero-area elements are excluded. */
+export function findOverlappingTargets(page: Page): Promise<OverlappingPair[]> {
+  return page.evaluate<OverlappingPair[]>(() => {
+    const results: OverlappingPair[] = [];
+    const selector = 'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"]';
+    const targets = Array.from(document.querySelectorAll(selector))
+      .map((el) => ({
+        el: el as HTMLElement,
+        rect: (el as HTMLElement).getBoundingClientRect(),
+      }))
+      .filter((item) => item.rect.width > 0 && item.rect.height > 0);
+
+    const selectorFor = (element: Element): string => {
+      const id = (element as HTMLElement).id;
+      return id !== '' ? '#' + id : element.tagName.toLowerCase();
+    };
+
+    for (let i = 0; i < targets.length; i++) {
+      const a = targets[i];
+      if (!a) continue;
+      for (let j = i + 1; j < targets.length; j++) {
+        const b = targets[j];
+        if (!b) continue;
+        if (a.rect.right > b.rect.left && b.rect.right > a.rect.left && a.rect.bottom > b.rect.top && b.rect.bottom > a.rect.top) {
+          results.push({
+            selectorA: selectorFor(a.el),
+            selectorB: selectorFor(b.el),
+          });
+        }
+      }
+    }
+    return results;
+  });
+}
+
+/** Returns interactive targets whose computed pointer-events is 'none'. Does not inspect touch-action. */
+export function inspectPointerEventsHazards(page: Page): Promise<PointerEventHazard[]> {
+  return page.evaluate<PointerEventHazard[]>(() => {
+    const results: PointerEventHazard[] = [];
+    const selector = 'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"]';
+    const targets = Array.from(document.querySelectorAll(selector));
+    for (const el of targets) {
+      const style = getComputedStyle(el as HTMLElement);
+      if (style.pointerEvents === 'none') {
+        results.push({
+          selector: el.id !== '' ? '#' + el.id : el.tagName.toLowerCase(),
+        });
+      }
+    }
+    return results;
+  });
+}
+
+/** Returns enabled interactive targets physically covered by a visible non-ancestor element. Excludes disabled, aria-disabled="true", and inert controls, and ignores covering elements whose computed pointer-events is "none" since they cannot intercept pointer input. */
+export function findCoveredControls(page: Page): Promise<CoveredControl[]> {
+  return page.evaluate<CoveredControl[]>(() => {
+    const results: CoveredControl[] = [];
+    const selector = 'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"]';
+    const targets = Array.from(document.querySelectorAll(selector))
+      .map((el) => ({
+        el: el as HTMLElement,
+        rect: (el as HTMLElement).getBoundingClientRect(),
+      }))
+      .filter((item) => item.rect.width > 0 && item.rect.height > 0);
+
+    for (const target of targets) {
+      if (target.el.hasAttribute('disabled')) continue;
+      if (target.el.getAttribute('aria-disabled') === 'true') continue;
+      if (target.el.hasAttribute('inert')) continue;
+
+      // A control that cannot receive pointer input itself cannot be meaningfully
+      // covered: #overlap-a/#overlap-b live inside a pointer-events:none wrapper.
+      const targetStyle = getComputedStyle(target.el);
+      if (targetStyle.pointerEvents === 'none') continue;
+
+      // Bring below-the-fold targets (e.g. #covered-button) into the viewport so
+      // elementFromPoint() can resolve the true hit-test result at their center.
+      target.el.scrollIntoView({ block: 'center', inline: 'center' });
+      const rect = target.el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+
+      if (centerX < 0 || centerX > window.innerWidth || centerY < 0 || centerY > window.innerHeight) continue;
+
+      const topElement = document.elementFromPoint(centerX, centerY);
+      if (!topElement) continue;
+
+      if (topElement === target.el) continue;
+      if (target.el.contains(topElement)) continue;
+      if (topElement.contains(target.el)) continue;
+
+      const topStyle = getComputedStyle(topElement as HTMLElement);
+      if (topStyle.display === 'none' || topStyle.visibility === 'hidden') continue;
+      // A covering element with computed pointer-events "none" cannot intercept
+      // pointer input. elementFromPoint() may still return such a descendant in
+      // some browsers, so it must not count as covering the target.
+      if (topStyle.pointerEvents === 'none') continue;
+      let ancestor: Element | null = (topElement as HTMLElement).parentElement;
+      let nonInterceptingAncestor = false;
+      while (ancestor !== null) {
+        if (getComputedStyle(ancestor as HTMLElement).pointerEvents === 'none') {
+          nonInterceptingAncestor = true;
+          break;
+        }
+        ancestor = ancestor.parentElement;
+      }
+      if (nonInterceptingAncestor && topStyle.pointerEvents !== 'auto') continue;
+
+      const selectorFor = (element: Element): string => {
+        const id = (element as HTMLElement).id;
+        return id !== '' ? '#' + id : element.tagName.toLowerCase();
+      };
+
+      results.push({
+        selector: selectorFor(target.el),
+        coverSelector: selectorFor(topElement),
+      });
+    }
+    return results;
+  });
+}
+
 const TABBABLE_SELECTOR =
   'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 

@@ -193,6 +193,46 @@ The serial baseline (`36380511181` on `43d441a`) and Parallel A have the same co
 code except for the one-line workflow override, and the catalog and every spec are unchanged
 by this build, so `gitCommit` is outside `runProjection` and the comparison is sound.
 
+### Verification record · Build 15.1 — Touch Target QA
+
+Build 15.1 adds three interactive-target detection checks (`A11Y-016`, `A11Y-017`, `A11Y-018`)
+and extends `RESP-003` with an overlap assertion.
+
+| Check | Result |
+|---|---|
+| Catalog | 74 total / 63 automated / 11 non-automated |
+| New spec files | 3 (`A11Y-016.spec.ts`, `A11Y-017.spec.ts`, `A11Y-018.spec.ts`) |
+| Defect plants | Added to `test-data/pages/a11y-advanced-defective.html` |
+| New helper functions | `findOverlappingTargets()`, `inspectPointerEventsHazards()`, `findCoveredControls()` |
+| RESP-003 extension | Overlap assertion on healthy and defective pages |
+| Dependencies | None added |
+| `playwright.config.ts` / worker count / CI | Unchanged |
+| `touch-action` | Deferred per design |
+
+Verification record (executed locally, Phase 15.1 closeout):
+
+| Check | Result |
+|---|---|
+| A11Y-016 | PASS |
+| A11Y-017 | PASS |
+| A11Y-018 | PASS |
+| RESP-003 | PASS 7/7 |
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS |
+| `npm run preflight` | PASS |
+| `npm run audit:deps` | PASS — 0 vulnerabilities |
+| `git diff --check` | PASS |
+| Full `npm run qa:all` | 247 passed, 4 failed |
+
+The 4 full-suite failures are the known pre-existing Chromium visual-baseline
+mismatches (`RESP-002`, `VISUAL-002 default`, `VISUAL-002 details-expanded`,
+`VISUAL-002 echo-submitted`). They are environment/baseline divergence, not
+Phase 15.1 regressions: the current local screenshot is byte-for-byte identical
+to the pre-`43d441a` baseline. Local Chromium captures are not a substitute for
+the CI-generated `*-linux` baselines committed at `43d441a` (see "Visual
+baseline capture" below). Visual snapshots were deliberately not updated and
+visual tests were not changed to hide these failures.
+
 ## Browser download caching
 
 The Playwright browser payload (`~/.cache/ms-playwright`) is now cached on the

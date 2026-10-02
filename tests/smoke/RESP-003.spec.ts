@@ -4,18 +4,20 @@
  *
  * The viewport matrix (7 profiles × chromium locally) is configuration, not test logic; this spec
  * runs wherever the config routes it (all profiles locally via RESP-*.spec.ts and the desktop
- * reference elsewhere) and proves three profile-agnostic facts:
+ * reference elsewhere) and proves four profile-agnostic facts:
  *
  *   - keyboard traversal order is DOM-deterministic on the healthy page at every viewport;
  *   - the planted 1500px-wide element overflows exactly the viewports below 1564px and nothing
  *     wider, so a fixed-width leak cannot silently appear on small screens;
  *   - the tiny control violates the 44px mobile floor and satisfies the 24px desktop floor, and
- *     that decision is pure — pinned in-memory without a page.
+ *     that decision is pure — pinned in-memory without a page;
+ *   - overlapping interactive targets are detected on the defective page and absent on the healthy page.
  */
 
 import { test, expect } from '../../fixtures/test.ts';
 import {
   collectInteractiveTargets,
+  findOverlappingTargets,
   getTabbableDescriptors,
   measureHorizontalOverflow,
   MIN_TOUCH_TARGET_DESKTOP,
@@ -40,13 +42,19 @@ test(
     const walked = await tabThroughOrder(page, expected.length);
     expect(walked, `walked ${walked.join(',')} vs expected ${expected.join(',')}`).toEqual(expected);
 
+    const healthyOverlaps = await findOverlappingTargets(page);
+    expect(
+      healthyOverlaps,
+      `healthy placeholder should have no overlapping targets, got: ${JSON.stringify(healthyOverlaps)}`,
+    ).toEqual([]);
+
     await page.goto('/a11y-advanced-defective.html');
     const overflow = await measureHorizontalOverflow(page);
-     if (profile.width < 1564) {
-       expect(overflow.scrollWidth, 'planted 1500px element must overflow the viewport').toBeGreaterThan(profile.width);
-     } else {
-       expect(overflow.scrollWidth, 'desktop viewports must fit the planted element').toBeLessThanOrEqual(profile.width);
-     }
+    if (profile.width < 1564) {
+      expect(overflow.scrollWidth, 'planted 1500px element must overflow the viewport').toBeGreaterThan(profile.width);
+    } else {
+      expect(overflow.scrollWidth, 'desktop viewports must fit the planted element').toBeLessThanOrEqual(profile.width);
+    }
 
     const targets = await collectInteractiveTargets(page);
     const verdicts = touchTargetVerdicts(targets, profile.isMobile);
@@ -66,5 +74,12 @@ test(
     expect(pinned[0]?.violates).toBe(true);
     const pinnedDesktop = touchTargetVerdicts([{ selector: '#probe', width: 24, height: 24 }], false);
     expect(pinnedDesktop[0]?.violates).toBe(false);
+
+    const defectiveOverlaps = await findOverlappingTargets(page);
+    const overlapIds = defectiveOverlaps.map((pair) => `${pair.selectorA}+${pair.selectorB}`);
+    expect(
+      overlapIds,
+      `defective page should report the planted overlap, got: ${JSON.stringify(overlapIds)}`,
+    ).toContain('#overlap-a+#overlap-b');
   },
 );

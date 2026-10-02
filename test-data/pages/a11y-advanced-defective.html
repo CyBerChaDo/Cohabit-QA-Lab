@@ -19,19 +19,24 @@
     - a data-qa="status-target" element NOT live       -> declared-status-without-live-region (#plain-status)
     - #good-status with role="status"                  -> must stay silent (positive control)
     - a 1:1 colour pair #777777 / #777777              -> text-contrast-below-threshold (#low-contrast)
-    - a 1500px-wide element                            -> horizontal overflow below 1564px (RESP-003)
-    - a fixed 24x24 control                            -> touch-target violation on touch profiles (RESP-003)
-    - a control with outline:none / box-shadow:none    -> no visible focus indicator (A11Y-004)
-    - an [aria-hidden="true"] widget holding a focusable
-      descendant (`#hidden-with-focusable`)             -> aria-hidden-contains-focusable (A11Y-012)
-    - an [aria-hidden="true"] widget with no focusable
-      descendants (`#hidden-clean`)                     -> must stay silent (A11Y-012 positive control)
-    - [aria-expanded] buttons whose aria-controls target
-      is missing, unresolvable, or disagrees with the
-      expanded state                                     -> expanded-state-inconsistent (A11Y-013)
-    - a button+target pair whose expanded state is
-      consistent (`#consistent-expand` + `#consistent-panel`)
-                                                         -> must stay silent (A11Y-013 positive control)
+     - a 1500px-wide element                            -> horizontal overflow below 1564px (RESP-003)
+     - a fixed 24x24 control                            -> touch-target violation on touch profiles (RESP-003)
+     - a control with outline:none / box-shadow:none    -> no visible focus indicator (A11Y-004)
+     - an [aria-hidden="true"] widget holding a focusable
+       descendant (`#hidden-with-focusable`)             -> aria-hidden-contains-focusable (A11Y-012)
+     - an [aria-hidden="true"] widget with no focusable
+       descendants (`#hidden-clean`)                     -> must stay silent (A11Y-012 positive control)
+     - [aria-expanded] buttons whose aria-controls target
+       is missing, unresolvable, or disagrees with the
+       expanded state                                     -> expanded-state-inconsistent (A11Y-013)
+     - a button+target pair whose expanded state is
+       consistent (`#consistent-expand` + `#consistent-panel`)
+                                                          -> must stay silent (A11Y-013 positive control)
+     - two overlapping buttons (`#overlap-a` + `#overlap-b`) -> overlapping targets (A11Y-016)
+     - a button with pointer-events:none                 -> pointer-events hazard (A11Y-017)
+     - an enabled button covered by a div               -> covered control (A11Y-018)
+     - disabled/aria-disabled/inert buttons covered by divs
+                                                          -> must stay silent (A11Y-018 positive controls)
 
   Everything else is deliberately clean (default dark text on white, all other controls named and
   visible) so the collector's findings on this page are exactly the planted ones.
@@ -139,6 +144,33 @@
         Expand and collapse
       </button>
     </main>
+
+    <h2>Touch target overlap defect (A11Y-016)</h2>
+    <div style="pointer-events: none;">
+      <button type="button" id="overlap-a" style="position: fixed; left: 10px; top: 10px; width: 100px; height: 50px; z-index: 100;">Overlap A</button>
+      <button type="button" id="overlap-b" style="position: fixed; left: 60px; top: 30px; width: 100px; height: 50px; z-index: 101;">Overlap B</button>
+    </div>
+
+    <h2>Pointer-events defect (A11Y-017)</h2>
+    <button type="button" id="pointer-events-none-btn" style="pointer-events: none; width: 100px; height: 50px;">Pointer-events none</button>
+
+    <h2>Covered control defects (A11Y-018)</h2>
+    <div style="position: relative; width: 200px; height: 50px;">
+      <button type="button" id="covered-button" style="position: absolute; left: 0; top: 0; width: 100px; height: 50px;">Covered</button>
+      <div style="position: absolute; left: 0; top: 0; width: 200px; height: 50px; background-color: #ccc; z-index: 5;">Cover</div>
+    </div>
+    <div style="position: relative; width: 200px; height: 50px;">
+      <button type="button" id="disabled-covered" disabled style="position: absolute; left: 0; top: 60px; width: 100px; height: 50px;">Disabled</button>
+      <div style="position: absolute; left: 0; top: 60px; width: 200px; height: 50px; background-color: #ccc; z-index: 5;">Cover</div>
+    </div>
+    <div style="position: relative; width: 200px; height: 50px;">
+      <button type="button" id="aria-disabled-covered" aria-disabled="true" style="position: absolute; left: 0; top: 120px; width: 100px; height: 50px;">Aria-disabled</button>
+      <div style="position: absolute; left: 0; top: 120px; width: 200px; height: 50px; background-color: #ccc; z-index: 5;">Cover</div>
+    </div>
+    <div style="position: relative; width: 200px; height: 50px;">
+      <button type="button" id="inert-covered" inert style="position: absolute; left: 0; top: 180px; width: 100px; height: 50px;">Inert</button>
+      <div style="position: absolute; left: 0; top: 180px; width: 200px; height: 50px; background-color: #ccc; z-index: 5;">Cover</div>
+    </div>
 
     <footer id="empty-footer"></footer>
 

@@ -2207,3 +2207,25 @@ Phase 14 is complete and frozen. Final audit found no blockers.
 **Final state:** Phase 14 Build 4.2 is frozen. No further action required unless a new release blocker is identified.
 
 **Intentional limitations preserved.** The local proof remains local-only (refuses under `CI` by design). The projection unit-test pin is deferred — the extracted functions are exercised by the passing proof on every invocation.
+
+### ADR-0040-amend-2 · Phase 15 Build 15.1 — Touch Target QA · 2026-09-29
+
+Build 15.1 adds three interactive-target detection checks to the QA Lab.
+
+| Change | File | Description |
+|---|---|---|
+| Add `findOverlappingTargets()` | `helpers/a11y-advanced.ts` | Detects overlapping interactive target bounding boxes |
+| Add `inspectPointerEventsHazards()` | `helpers/a11y-advanced.ts` | Detects `pointer-events: none` on interactive elements |
+| Add `findCoveredControls()` | `helpers/a11y-advanced.ts` | Detects enabled controls physically covered by visible elements |
+| Add defect plants | `test-data/pages/a11y-advanced-defective.html` | Overlapping buttons, `pointer-events:none` button, covered enabled/disabled controls |
+| Add A11Y-016/017/018 | `test-cases/catalog/a11y.ts` | Three new automated catalog entries |
+| Add specs | `tests/smoke/A11Y-016.spec.ts` etc. | Three new spec files with two-direction pattern |
+| Extend RESP-003 | `tests/smoke/RESP-003.spec.ts` | Added overlap assertion on healthy and defective pages |
+
+- **Covered controls guard:** Disabled, `aria-disabled="true"`, and inert controls are explicitly excluded from `findCoveredControls()` findings to avoid false positives on legitimate inaccessible controls.
+- **Coverage:** Catalog becomes 74 total / 63 automated / 11 non-automated. Three new spec files added. No new dependencies. No changes to `playwright.config.ts`, worker count, or CI workflows.
+- **`touch-action` deferred** — only `pointer-events: none` is inspected in this build.
+
+**Verification (closeout, executed locally):** A11Y-016 PASS; A11Y-017 PASS; A11Y-018 PASS; RESP-003 PASS 7/7; `npm run typecheck` PASS; `npm run verify` PASS; `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 247 passed, 4 failed. The 4 failures are the known pre-existing Chromium visual-baseline mismatches (`RESP-002`, `VISUAL-002 default`, `VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) — environment/baseline divergence versus the CI-generated `*-linux` baselines committed at `43d441a`, not Phase 15.1 regressions. Visual snapshots were not updated and visual tests were not changed.
+
+**Intentional limitations preserved.** The local proof remains local-only (refuses under `CI` by design). The projection unit-test pin is deferred — the extracted functions are exercised by the passing proof on every invocation.

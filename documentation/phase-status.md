@@ -1861,3 +1861,33 @@ Phase 14 is complete and frozen. Final audit found no blockers.
 
 **Final state:** Phase 14 Build 4.2 is frozen. No further action required unless a new release blocker is identified.
 
+### Phase 15 · Build 15.1 · Touch & API Surface QA — Touch Target QA
+
+Build 15.1 extends the accessibility detection infrastructure with three new interactive-target checks: overlapping targets, `pointer-events: none` hazards, and physically covered enabled controls.
+
+| Criterion | Status |
+|---|---|
+| A11Y-016 — overlapping touch targets | MET — `findOverlappingTargets()` added to `helpers/a11y-advanced.ts`; spec at `tests/smoke/A11Y-016.spec.ts` |
+| A11Y-017 — `pointer-events: none` hazards | MET — `inspectPointerEventsHazards()` added; `touch-action` deferred per design |
+| A11Y-018 — covered enabled controls | MET — `findCoveredControls()` added; disabled/aria-disabled/inert controls excluded |
+| RESP-003 overlap assertion | MET — extended with `findOverlappingTargets()` check on both healthy and defective pages |
+| Catalog | 74 total / 63 automated / 11 non-automated |
+| New spec files | 3 (`A11Y-016.spec.ts`, `A11Y-017.spec.ts`, `A11Y-018.spec.ts`) |
+| Defect plants | Added to `test-data/pages/a11y-advanced-defective.html` |
+| Dependencies | None added |
+| `playwright.config.ts` / worker count / CI | Unchanged |
+| `touch-action` | Deferred; not treated as automatic hazard |
+
+**Verification (executed locally, Phase 15.1 closeout):** A11Y-016 PASS; A11Y-017 PASS; A11Y-018 PASS; RESP-003 PASS 7/7; `npm run typecheck` PASS; `npm run verify` PASS; `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 247 passed, 4 failed. The 4 failures are the known pre-existing Chromium visual-baseline mismatches (`RESP-002`, `VISUAL-002 default`, `VISUAL-002 details-expanded`, `VISUAL-002 echo-submitted`) — environment/baseline divergence, not Phase 15.1 regressions (current local screenshot byte-for-byte identical to the pre-`43d441a` baseline). Visual snapshots were not updated and visual tests were not changed.
+
+**Key design decisions:**
+- `pointer-events: none` is flagged as a hazard because it definitively prevents pointer input. `touch-action: none` is deferred because it can be legitimate for intentional gesture behaviour and requires a fixture demonstrating a concrete machine-checkable interaction hazard.
+- `findCoveredControls()` uses `document.elementFromPoint()` at the center of each target for deterministic coverage detection. Parent and ancestor elements are excluded from the cover calculation.
+- Disabled, `aria-disabled="true"`, and inert controls are explicitly excluded from findings to avoid false positives on legitimate inaccessible controls.
+
+**Final state:** Phase 15 Build 15.1 complete and verified.
+
+## Phase 16 — Planned
+
+Build 15.2 (API Surface QA) is pending implementation.
+
