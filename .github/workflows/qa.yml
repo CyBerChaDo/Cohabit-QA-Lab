@@ -93,6 +93,10 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          # Full history: scripts/verify-catalog.ts runs `git rev-list` for its
+          # history secret scan, which a shallow checkout cannot certify.
+          fetch-depth: 0
 
       - name: Set up Node
         uses: actions/setup-node@v4
