@@ -1,6 +1,6 @@
 {
   "name": "cohabit-qa-lab",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Standalone QA Lab: a private QA/testing platform that verifies its own test machinery and can target any URL an operator allows.",
   "type": "module",

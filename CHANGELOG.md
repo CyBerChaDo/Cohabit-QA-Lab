@@ -1,0 +1,31 @@
+# Changelog — Cohabit QA Lab (standalone)
+
+## [1.0.0] — v1 freeze
+
+- **Test harness & safety model:** catalog with stable IDs and dual coverage reporting;
+  three-layer production-safety enforcement (plan exclusion, runtime guard, verifier);
+  fail-closed configuration, artifact policy, and an evidence history store with a
+  single-writer boundary.
+- **Guided First-Run:** dashboard First-Run section with readiness checklist and the single
+  approved local Chromium smoke trigger (`POST /api/run/smoke`), atomic lock with stale
+  recovery, operator cancel (`POST /api/run/smoke/cancel`), 300s server timeout, retained
+  terminal status, and endpoint contract pinned by `OPS-004`; the operator guide documents it.
+- **QA intelligence / analytics:** trend reporting, defect export, backup/restore, metrics
+  store + alerting, failure clustering, flake analytics, SLO/defect-density analytics,
+  trend-threshold policy, deterministic recommendations, risk/anomaly views, and failure
+  recurrence — all deterministic, local-first, read-only dashboard panels (EN/FR).
+- **Reliability, security, accessibility, performance, CI/CD, visual QA:** parallel-safety
+  hardening; git-history secret scanning; dependency audit in the static gate;
+  dependency-free accessibility collectors plus First-Run live-region fixes; synthetic,
+  real-data, and dashboard-route performance harnesses (advisory, on-demand); GitHub Actions
+  pipeline with pinned runner and A0/A1-only uploads; thresholded visual regression against
+  committed reference snapshots.
+- **Verification status:** PENDING — see the authoritative record in
+  `documentation/phase-status.md` (Phase 16 close-out). This release must not be described
+  as verified until that gate is recorded green.
+- **Known limitations:** four local-vs-CI visual divergences remain (`RESP-002`,
+  `VISUAL-002` default, `VISUAL-002` details-expanded, `VISUAL-002` echo-submitted —
+  environment divergence; snapshots intentionally unchanged); Firefox/WebKit execute in
+  CI/remote only, never locally; 11 catalog entries remain manual/blocked with
+  machine-checkable gates; real-world use on external projects is intentionally outside
+  this v1 freeze and may justify v2 only on genuinely proven gaps.
