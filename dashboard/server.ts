@@ -46,8 +46,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
-import { openSync, closeSync, unlinkSync, writeFileSync } from 'node:fs';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { openSync, closeSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 
 import { ENVIRONMENTS, PLACEHOLDER_ORIGIN } from '../configuration/environments.ts';
 import { ARTIFACTS_ROOT } from '../configuration/artifacts.ts';
@@ -1121,6 +1121,61 @@ function resolveEvidencePath(requested: string, allowlist: ReadonlySet<string>):
 
 const LOCK_FILE = '/tmp/qa_run.lock';
 const METADATA_FILE = '/tmp/qa_run_metadata.json';
+const SMOKE_RUN_TIMEOUT_MS = 300_000; // 5 minutes
+
+/** Active smoke-run child process, so the cancel endpoint can kill it. */
+let activeChild: ChildProcess | null = null;
+/** Lock fd held for the full active smoke-run lifetime; released only on run end. */
+let activeLockFd: number | null = null;
+/** Base metadata of the active run; terminal patches are merged onto it. */
+interface ActiveRunMetadata {
+  runId: string;
+  pid: number;
+  startTime: string;
+  status: string;
+  phase: string;
+}
+let activeRunMetadata: ActiveRunMetadata | null = null;
+/** True once a terminal status has been recorded for the active run; first write wins. */
+let activeRunSettled = false;
+
+/**
+ * Record the terminal status of the active run, retained until the next run
+ * overwrites it. The first terminal write wins (e.g. an operator cancel is not
+ * overwritten by the child's subsequent exit). Never deletes the metadata file.
+ */
+function writeTerminalMetadata(patch: Record<string, unknown>): boolean {
+  if (activeRunSettled) return false;
+  activeRunSettled = true;
+  if (activeRunMetadata === null) return false;
+  try {
+    writeFileSync(METADATA_FILE, JSON.stringify({ ...activeRunMetadata, ...patch }));
+  } catch {
+    // Best-effort: the status file is advisory, the lock release below is what matters.
+  }
+  return true;
+}
+
+/**
+ * Release the smoke-run lock without touching the metadata file, so the
+ * terminal status survives for buildRunStatus() until the next run. Idempotent.
+ */
+function releaseSmokeRunLock(): void {
+  activeChild = null;
+  if (activeLockFd !== null) {
+    try {
+      closeSync(activeLockFd);
+    } catch {
+      // Best-effort cleanup
+    }
+    activeLockFd = null;
+  }
+  try {
+    unlinkSync(LOCK_FILE);
+  } catch {
+    // Best-effort cleanup
+  }
+}
 
 interface RunStatus {
   running: boolean;
@@ -1177,6 +1232,7 @@ interface ReadinessState {
   placeholderOrigin: string;
   lockHeld: boolean;
   lockOwner: string | null;
+  lockStale: boolean;
   browserAvailable: boolean;
   plan: PlanState | null;
 }
@@ -1197,11 +1253,12 @@ function buildReadinessState(): ReadinessState {
   }
 
   return {
-    ready: placeholderServer && !lockInfo.held && browserAvailable,
+    ready: placeholderServer && (!lockInfo.held || lockInfo.stale) && browserAvailable,
     placeholderServer,
     placeholderOrigin: PLACEHOLDER_ORIGIN,
     lockHeld: lockInfo.held,
     lockOwner: lockInfo.owner,
+    lockStale: lockInfo.stale,
     browserAvailable,
     plan,
   };
@@ -1216,15 +1273,66 @@ function isPlaceholderServerReachable(): boolean {
 interface LockInfo {
   held: boolean;
   owner: string | null;
+  stale: boolean;
+}
+
+function isLockStale(lockInfo: LockInfo): boolean {
+  if (!lockInfo.held || lockInfo.owner === null) return false;
+  const ownerPid = Number(lockInfo.owner);
+  if (!Number.isInteger(ownerPid) || ownerPid <= 0) return false;
+  // The dashboard's own live lock is never stale.
+  if (ownerPid === process.pid) return false;
+  try {
+    // Signal 0 checks process existence without sending a signal.
+    process.kill(ownerPid, 0);
+    return false;
+  } catch (err: unknown) {
+    if (err instanceof Error && 'code' in err && (err as NodeJS.ErrnoException).code === 'ESRCH') {
+      return true;
+    }
+    // EPERM (and any other error): a process exists that we cannot signal — treat as alive.
+    return false;
+  }
 }
 
 function readLockInfo(): LockInfo {
+  let raw: string;
   try {
-    const raw = readFileSync(LOCK_FILE, 'utf8');
-    const data = JSON.parse(raw);
-    return { held: true, owner: data.pid ?? null };
+    raw = readFileSync(LOCK_FILE, 'utf8');
   } catch {
-    return { held: false, owner: null };
+    return { held: false, owner: null, stale: false };
+  }
+  // Valid contract: JSON containing a numeric pid.
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (isRecord(data) && typeof data.pid === 'number' && Number.isInteger(data.pid) && data.pid > 0) {
+      const info: LockInfo = { held: true, owner: String(data.pid), stale: false };
+      info.stale = isLockStale(info);
+      return info;
+    }
+    if (isRecord(data) && typeof data.pid === 'string' && data.pid.trim() !== '') {
+      const pidNum = Number(data.pid.trim());
+      if (Number.isInteger(pidNum) && pidNum > 0) {
+        const info: LockInfo = { held: true, owner: String(pidNum), stale: false };
+        info.stale = isLockStale(info);
+        return info;
+      }
+    }
+    // JSON but no usable pid — fail closed: held, unknown owner, never stale.
+    return { held: true, owner: null, stale: false };
+  } catch {
+    // Not JSON: accept empty/plain-legacy content (bare pid string).
+    const trimmed = raw.trim();
+    if (trimmed !== '') {
+      const pidNum = Number(trimmed);
+      if (Number.isInteger(pidNum) && pidNum > 0) {
+        const info: LockInfo = { held: true, owner: String(pidNum), stale: false };
+        info.stale = isLockStale(info);
+        return info;
+      }
+    }
+    // Empty or corrupt lock content — fail closed: held, unknown owner, never stale.
+    return { held: true, owner: null, stale: false };
   }
 }
 
@@ -1237,7 +1345,18 @@ async function handleSmokeRun(res: ServerResponse): Promise<void> {
     return;
   }
 
+  // Clean up stale lock if present — the owner process is dead.
+  // Only the lock file is removed; the retained terminal metadata stays until
+  // the new run below overwrites it.
+  const lockInfo = readLockInfo();
+  if (lockInfo.stale) {
+    try { unlinkSync(LOCK_FILE); } catch { /* best-effort */ }
+  }
+
   // Acquire lock atomically — only the dashboard owns the lock for the entire run lifetime.
+  // The lock file always contains valid JSON with the numeric owner pid, written
+  // immediately after the atomic O_CREAT|O_EXCL create. The fd stays open until
+  // the child exits so the lock lifetime matches the run lifetime.
   let lockFd: number | null = null;
   try {
     lockFd = openSync(LOCK_FILE, 'wx');
@@ -1249,58 +1368,99 @@ async function handleSmokeRun(res: ServerResponse): Promise<void> {
     sendJson(res, 500, { error: 'lock acquisition failed' });
     return;
   }
+  try {
+    writeSync(lockFd, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
+    activeLockFd = lockFd;
+  } catch {
+    try {
+      if (lockFd !== null) closeSync(lockFd);
+    } catch { /* best-effort */ }
+    try { unlinkSync(LOCK_FILE); } catch { /* best-effort */ }
+    sendJson(res, 500, { error: 'lock acquisition failed' });
+    return;
+  }
 
-  // Lock acquired - write metadata
+  // Lock acquired - write metadata (overwrites any retained terminal status).
   const runId = `smoke-${Date.now()}`;
-  const metadata = {
+  const metadata: ActiveRunMetadata = {
     runId,
     pid: process.pid,
     startTime: new Date().toISOString(),
     status: 'running',
     phase: 'health',
   };
+  activeRunMetadata = metadata;
+  activeRunSettled = false;
   writeFileSync(METADATA_FILE, JSON.stringify(metadata));
 
-  // Spawn the smoke run
-  const child = spawn('npx', ['playwright', 'test', '--project=chromium-desktop'], {
-    cwd: REPO_ROOT,
-    stdio: 'inherit',
-    detached: false,
-  });
+   // Spawn the smoke run
+   const child = spawn('npx', ['playwright', 'test', '--project=chromium-desktop'], {
+     cwd: REPO_ROOT,
+     stdio: 'inherit',
+     detached: false,
+   });
+
+   activeChild = child;
 
   sendJson(res, 202, { runId, status: 'started', pid: child.pid });
 
-  // Wait for completion and update status — retain lock until child exits
-  const cleanup = () => {
-    try {
-      if (lockFd !== null) closeSync(lockFd);
-      unlinkSync(LOCK_FILE);
-      unlinkSync(METADATA_FILE);
-    } catch {
-      // Best-effort cleanup
-    }
-  };
+  // Wait for completion and update status — the lock is retained until the
+  // child exits, and the terminal metadata is retained after that until the
+  // next run overwrites it. Lock release and metadata retention are separate.
+  const serverTimeout = setTimeout(() => {
+    try { child.kill('SIGTERM'); } catch { /* best-effort */ }
+    setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* best-effort */ } }, 5000);
+    writeTerminalMetadata({ status: 'failed', phase: 'cleanup', error: 'timeout', endTime: new Date().toISOString() });
+    releaseSmokeRunLock();
+  }, SMOKE_RUN_TIMEOUT_MS);
 
   child.on('close', (code) => {
+    clearTimeout(serverTimeout);
     const finalStatus = code === 0 ? 'passed' : 'failed';
-    const finalMetadata = { ...metadata, status: finalStatus, phase: 'cleanup', endTime: new Date().toISOString() };
-    try {
-      writeFileSync(METADATA_FILE, JSON.stringify(finalMetadata));
-    } catch {
-      // Best-effort
-    }
-    cleanup();
+    writeTerminalMetadata({ status: finalStatus, phase: 'cleanup', endTime: new Date().toISOString() });
+    releaseSmokeRunLock();
   });
 
   child.on('error', (err) => {
-    const finalMetadata = { ...metadata, status: 'failed', phase: 'cleanup', error: String(err), endTime: new Date().toISOString() };
-    try {
-      writeFileSync(METADATA_FILE, JSON.stringify(finalMetadata));
-    } catch {
-      // Best-effort
-    }
-    cleanup();
+    clearTimeout(serverTimeout);
+    writeTerminalMetadata({ status: 'failed', phase: 'cleanup', error: String(err), endTime: new Date().toISOString() });
+    releaseSmokeRunLock();
   });
+}
+
+async function handleSmokeRunCancel(res: ServerResponse): Promise<void> {
+  const lockInfo = readLockInfo();
+  if (!lockInfo.held || lockInfo.stale) {
+    sendJson(res, 404, { error: 'no active run to cancel' });
+    return;
+  }
+
+  if (activeChild === null) {
+    // Lock is held but no child process tracked — release the lock so a live
+    // owner outside this process is not blocked forever, but retain the
+    // metadata file so the last terminal status stays visible.
+    try { unlinkSync(LOCK_FILE); } catch { /* best-effort */ }
+    sendJson(res, 404, { error: 'no active run to cancel' });
+    return;
+  }
+
+  // Record the cancellation first so the child's subsequent exit cannot
+  // overwrite it, then kill with SIGTERM and a 5s SIGKILL fallback.
+  // The child's close handler releases the lock.
+  writeTerminalMetadata({ status: 'cancelled', phase: 'cleanup', error: 'cancelled by operator', endTime: new Date().toISOString() });
+  try { activeChild.kill('SIGTERM'); } catch { /* best-effort */ }
+  await new Promise<void>((resolve) => {
+    const timeout = setTimeout(() => {
+      try { activeChild?.kill('SIGKILL'); } catch { /* best-effort */ }
+      resolve();
+    }, 5000);
+    activeChild!.once('close', () => {
+      clearTimeout(timeout);
+      resolve();
+    });
+  });
+
+  sendJson(res, 200, { runId: 'cancelled', status: 'cancelled' });
 }
 
 async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -1362,13 +1522,19 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
-  // Phase 16.1: smoke run trigger — must be before the generic /api/run/:runId route.
-  if (pathname === '/api/run/smoke' && req.method === 'POST') {
-    await handleSmokeRun(res);
-    return;
-  }
+   // Phase 16.1: smoke run trigger — must be before the generic /api/run/:runId route.
+   if (pathname === '/api/run/smoke' && req.method === 'POST') {
+     await handleSmokeRun(res);
+     return;
+   }
 
-  if (pathname.startsWith('/api/run/')) {
+   // Phase 16.2: smoke run cancel
+   if (pathname === '/api/run/smoke/cancel' && req.method === 'POST') {
+     await handleSmokeRunCancel(res);
+     return;
+   }
+
+   if (pathname.startsWith('/api/run/')) {
     const runId = pathname.slice('/api/run/'.length);
     const manifest = readRecordedManifest(runId);
     if (manifest === null) {
