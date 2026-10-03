@@ -1449,11 +1449,16 @@ async function handleSmokeRunCancel(res: ServerResponse): Promise<void> {
   }
 
   if (activeChild === null) {
-    // Lock is held but no child process tracked — release the lock so a live
-    // owner outside this process is not blocked forever, but retain the
-    // metadata file so the last terminal status stays visible.
-    try { unlinkSync(LOCK_FILE); } catch { /* best-effort */ }
-    sendJson(res, 404, { error: 'no active run to cancel' });
+    // No tracked child: never touch a live foreign lock, or mutual exclusion
+    // breaks and two smoke runs could overlap. Only our own untracked lock
+    // may be released; anything else is reported as a conflict with the lock
+    // preserved byte-for-byte. Metadata is always retained.
+    if (lockInfo.owner !== null && lockInfo.owner === String(process.pid)) {
+      releaseSmokeRunLock();
+      sendJson(res, 404, { error: 'no active run to cancel' });
+      return;
+    }
+    sendJson(res, 409, { error: 'concurrent run in progress' });
     return;
   }
 

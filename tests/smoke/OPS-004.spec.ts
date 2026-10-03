@@ -187,6 +187,30 @@ test.describe('OPS-004 dashboard run-control endpoint contract', () => {
     }
   });
 
+  test('cancel with a live foreign lock: 409 and the lock preserved byte-for-byte', { tag: ['@OPS-004'] }, async () => {
+    // The staged lock is owned by this test process, which is alive but is
+    // not the dashboard child — a live foreign lock the dashboard must never
+    // remove. Cancellation must report a conflict, not clear the lock.
+    refuseIfStaged(LOCK_FILE);
+    writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
+    let created = true;
+    try {
+      const before = readFileSync(LOCK_FILE, 'utf8');
+      const { status, body } = await request('/api/run/smoke/cancel', { method: 'POST' });
+      expect(status).toBe(409);
+      expect(isRecord(body)).toBe(true);
+      if (isRecord(body)) {
+        expect(body.error).toBe('concurrent run in progress');
+      }
+      expect(readFileSync(LOCK_FILE, 'utf8')).toBe(before);
+    } finally {
+      if (created) {
+        unlinkSync(LOCK_FILE);
+        created = false;
+      }
+    }
+  });
+
   test('status retains staged terminal metadata with the full shape', { tag: ['@OPS-004'] }, async () => {
     refuseIfStaged(LOCK_FILE);
     refuseIfStaged(METADATA_FILE);
