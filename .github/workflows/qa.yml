@@ -83,6 +83,7 @@ jobs:
     env:
       # Asserts the `ci` execution host, which is what enables the Firefox and WebKit projects.
       CI: 'true'
+      HOME: /root
       # Optional real target. Unset ⇒ local placeholder, requiring no secrets at all. Set these as
       # repository *variables* (not secrets) for the URL, and a secret only if the URL itself is
       # sensitive. An empty value is treated as unset by configuration/env.ts.
