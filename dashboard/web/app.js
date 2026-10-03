@@ -3047,7 +3047,7 @@ function renderGuidance() {
      });
      section.appendChild(trigger);
 
-      var statusNode = el('div', { id: 'firstrun-status', class: 'status-line', role: 'status', style: 'margin-top:12px' });
+      var statusNode = el('div', { id: 'firstrun-status', class: 'status-line', role: 'status', tabindex: '-1', style: 'margin-top:12px' });
      section.appendChild(statusNode);
 
      node.appendChild(section);
@@ -3072,6 +3072,21 @@ function renderGuidance() {
         .catch(function (err) {
           statusNode.textContent = err.message || String(err);
         });
+    }
+
+    /**
+     * Remove the cancel button at a terminal state without stranding keyboard
+     * focus on the page body. Focus moves to the live status node only when it
+     * would otherwise be lost (the removed button held focus), and only after
+     * the caller has updated the status text — never yanked from elsewhere.
+     */
+    function removeCancelButton(statusNode) {
+      var button = document.getElementById('firstrun-cancel');
+      var hadFocus = button !== null && document.activeElement === button;
+      if (button) button.remove();
+      if (hadFocus && statusNode && typeof statusNode.focus === 'function') {
+        statusNode.focus();
+      }
     }
 
     function renderCancelButton(statusNode) {
@@ -3101,8 +3116,7 @@ function renderGuidance() {
         })
         .then(function () {
           statusNode.textContent = t('firstrun.cancelled');
-          var button = document.getElementById('firstrun-cancel');
-          if (button) button.remove();
+          removeCancelButton(statusNode);
         })
         .catch(function (error) {
           statusNode.textContent = t('firstrun.failed') + ': ' + (error.message || String(error));
@@ -3119,9 +3133,6 @@ function renderGuidance() {
           .then(function (data) {
             if (!data.running) {
               clearInterval(interval);
-              var button = document.getElementById('firstrun-cancel');
-              if (button) button.remove();
-
               var msg;
               if (data.status === 'cancelled') {
                 msg = t('firstrun.cancelled');
@@ -3137,19 +3148,18 @@ function renderGuidance() {
                 msg += ': ' + data.error;
               }
               statusNode.textContent = msg;
+              removeCancelButton(statusNode);
               return;
             }
             if (attempts >= maxAttempts) {
               clearInterval(interval);
-              var button2 = document.getElementById('firstrun-cancel');
-              if (button2) button2.remove();
               statusNode.textContent = t('firstrun.failed') + ': timeout';
+              removeCancelButton(statusNode);
             }
           })
           .catch(function () {
             clearInterval(interval);
-            var button3 = document.getElementById('firstrun-cancel');
-            if (button3) button3.remove();
+            removeCancelButton(statusNode);
           });
       }, 2000);
     }
