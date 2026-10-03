@@ -18,11 +18,20 @@
  * 127.0.0.1 on an isolated test port (never 4180), talks only to that port,
  * stages only synthetic /tmp fixtures it owns (refusing to clobber
  * pre-existing ones), launches no browser, and contacts no production URL.
+ *
+ * CI isolation: browser projects run this spec in separate worker processes
+ * that would otherwise share the real global /tmp/qa_run.lock and
+ * /tmp/qa_run_metadata.json paths. A dedicated coordination lock at
+ * /tmp/qa_ops_004.lock is therefore held for the whole beforeAll-to-afterAll
+ * lifecycle: acquired atomically (with bounded waiting and stale-owner
+ * recovery) before the dashboard child is spawned, and released only after
+ * the child is gone and only by its owner. The run lock and metadata paths
+ * stay global on purpose, because this spec pins their real safety contract.
  */
 
 import { test, expect } from '../../fixtures/test.ts';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TEST_CATALOG } from '../../test-cases/index.ts';
@@ -32,8 +41,25 @@ const TEST_PORT = '4191';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const LOCK_FILE = '/tmp/qa_run.lock';
 const METADATA_FILE = '/tmp/qa_run_metadata.json';
+/**
+ * Dedicated coordination lock serializing this spec across browser projects.
+ * CI runs one worker process per browser project, and every one of them
+ * executes this file against the same real global run-lock paths — so without
+ * serialization two processes would stage clashing fixtures and spawn rival
+ * dashboard children on the same port. The coordination lock is held for the
+ * entire beforeAll-to-afterAll lifecycle; the run lock and metadata paths it
+ * protects stay global because the spec pins their actual safety contract.
+ */
+const COORD_LOCK_FILE = '/tmp/qa_ops_004.lock';
+/** Bounded wait for a legitimately-held coordination lock before failing. */
+const COORD_LOCK_WAIT_MS = 120_000;
+const COORD_LOCK_POLL_MS = 250;
 
 let child: ChildProcess | null = null;
+/** Open fd of the held coordination lock; the file presence is the lock. */
+let coordLockFd: number | null = null;
+/** True only after this process atomically created the coordination lock. */
+let coordLockOwned = false;
 
 interface HttpResult {
   status: number;
@@ -92,7 +118,161 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-test.beforeAll(async () => {
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Owner pid recorded in the coordination lock. `present` is false when the
+ * file is absent (a lost race with another owner's unlink); `pid` is null
+ * when the file is present but carries no usable pid, which callers treat as
+ * a live owner (fail closed) — mirroring dashboard/server.ts, where a lock
+ * without a usable pid is held by an unknown owner and never stale.
+ */
+function readCoordLockOwner(): { present: boolean; pid: number | null } {
+  let raw: string;
+  try {
+    raw = readFileSync(COORD_LOCK_FILE, 'utf8');
+  } catch {
+    return { present: false, pid: null };
+  }
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (isRecord(data)) {
+      if (typeof data.pid === 'number' && Number.isInteger(data.pid) && data.pid > 0) {
+        return { present: true, pid: data.pid };
+      }
+      if (typeof data.pid === 'string' && data.pid.trim() !== '') {
+        const parsed = Number(data.pid.trim());
+        if (Number.isInteger(parsed) && parsed > 0) return { present: true, pid: parsed };
+      }
+    }
+    return { present: true, pid: null };
+  } catch {
+    const trimmed = raw.trim();
+    if (trimmed !== '') {
+      const parsed = Number(trimmed);
+      if (Number.isInteger(parsed) && parsed > 0) return { present: true, pid: parsed };
+    }
+    return { present: true, pid: null };
+  }
+}
+
+/**
+ * Liveness check with exactly the dashboard/server.ts semantics: ESRCH means
+ * the owner is dead (stale — the lock may be recovered); EPERM or any other
+ * check error means a process exists that we cannot signal, so the owner
+ * counts as alive (fail closed).
+ */
+function isCoordOwnerAlive(ownerPid: number): boolean {
+  if (ownerPid === process.pid) return true;
+  try {
+    process.kill(ownerPid, 0);
+    return true;
+  } catch (err: unknown) {
+    if (err instanceof Error && 'code' in err && (err as NodeJS.ErrnoException).code === 'ESRCH') {
+      return false;
+    }
+    return true;
+  }
+}
+
+/**
+ * Acquire the coordination lock BEFORE spawning the dashboard child, so no
+ * two worker processes can stage fixtures or bind the test port at once. The
+ * create is atomic (openSync 'wx'): exactly one contender wins. A lock whose
+ * owner is dead (ESRCH) is recovered by unlinking and retrying immediately;
+ * a lock held by a live owner (or with no usable pid — fail closed) is
+ * waited out with bounded polling, because another browser project may
+ * legitimately be running this spec right now.
+ */
+async function acquireCoordLock(): Promise<void> {
+  const deadline = Date.now() + COORD_LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      const fd = openSync(COORD_LOCK_FILE, 'wx');
+      try {
+        writeSync(fd, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
+      } catch (err) {
+        try {
+          closeSync(fd);
+        } catch {
+          // Best-effort: the lock body could not be written.
+        }
+        try {
+          unlinkSync(COORD_LOCK_FILE);
+        } catch {
+          // Best-effort: do not leave a half-written lock behind.
+        }
+        throw err;
+      }
+      coordLockFd = fd;
+      coordLockOwned = true;
+      return;
+    } catch (err: unknown) {
+      if (!(err instanceof Error && 'code' in err && (err as NodeJS.ErrnoException).code === 'EEXIST')) {
+        throw err;
+      }
+      const owner = readCoordLockOwner();
+      if (!owner.present) {
+        continue;
+      }
+      if (owner.pid !== null && !isCoordOwnerAlive(owner.pid)) {
+        try {
+          unlinkSync(COORD_LOCK_FILE);
+          continue;
+        } catch {
+          // Best-effort recovery failed — fall through to the bounded wait.
+        }
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(
+          `refusing to run while ${COORD_LOCK_FILE} is held by another live run: ` +
+            `another browser project may be running OPS-004; retry when idle`,
+        );
+      }
+      await sleep(COORD_LOCK_POLL_MS);
+    }
+  }
+}
+
+/**
+ * Release the coordination lock, but only when this process still owns it:
+ * the file must still exist and still record our own pid, so a lock
+ * recovered by (or belonging to) another process is never removed. Runs
+ * after the dashboard child has been terminated.
+ */
+function releaseCoordLock(): void {
+  try {
+    if (coordLockOwned) {
+      const owner = readCoordLockOwner();
+      if (owner.present && owner.pid === process.pid) {
+        try {
+          unlinkSync(COORD_LOCK_FILE);
+        } catch {
+          // Best-effort: the lock file is advisory once the child is gone.
+        }
+      }
+    }
+  } finally {
+    if (coordLockFd !== null) {
+      try {
+        closeSync(coordLockFd);
+      } catch {
+        // Best-effort cleanup.
+      }
+      coordLockFd = null;
+    }
+    coordLockOwned = false;
+  }
+}
+
+test.beforeAll(async ({}, testInfo) => {
+  // Another browser project may legitimately hold the coordination lock while
+  // running this same spec, so the hook budget must cover the bounded wait
+  // plus dashboard startup.
+  testInfo.setTimeout(COORD_LOCK_WAIT_MS + 60_000);
+  await acquireCoordLock();
   child = spawn(process.execPath, ['dashboard/server.ts'], {
     cwd: REPO_ROOT,
     env: { ...process.env, DASHBOARD_PORT: TEST_PORT },
@@ -108,29 +288,34 @@ test.beforeAll(async () => {
       // Best-effort: the child never became reachable.
     }
     child = null;
+    releaseCoordLock();
     throw err;
   }
 });
 
 test.afterAll(async () => {
-  if (child !== null) {
-    const proc = child;
-    child = null;
-    proc.kill('SIGTERM');
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(() => {
-        try {
-          proc.kill('SIGKILL');
-        } catch {
-          // Best-effort: the child is already gone.
-        }
-        resolve();
-      }, 5000);
-      proc.once('exit', () => {
-        clearTimeout(timer);
-        resolve();
+  try {
+    if (child !== null) {
+      const proc = child;
+      child = null;
+      proc.kill('SIGTERM');
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          try {
+            proc.kill('SIGKILL');
+          } catch {
+            // Best-effort: the child is already gone.
+          }
+          resolve();
+        }, 5000);
+        proc.once('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
       });
-    });
+    }
+  } finally {
+    releaseCoordLock();
   }
 });
 
