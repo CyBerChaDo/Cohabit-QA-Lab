@@ -451,26 +451,28 @@
       'fatal.offline': 'Dashboard offline',
 
       // Phase 16.1: First-Run UI
-      'firstrun.title': 'First Run',
-      'firstrun.desc': 'Guided smoke run against the QA Lab placeholder. Safe, atomic, and traceable.',
-      'firstrun.ready': 'Ready to run',
-      'firstrun.notReady': 'Not ready',
-      'firstrun.checkPlaceholder': 'Placeholder server reachable',
-      'firstrun.checkLock': 'No concurrent run',
-      'firstrun.checkBrowser': 'Chromium available',
-      'firstrun.checkPlan': 'Run plan valid',
-      'firstrun.trigger': 'Run smoke suite',
-      'firstrun.triggered': 'Smoke run triggered',
-      'firstrun.running': 'Running…',
-      'firstrun.complete': 'Run complete',
-      'firstrun.failed': 'Run failed',
-      'firstrun.status': 'Status',
-      'firstrun.phase': 'Phase',
-      'firstrun.startTime': 'Started',
-      'firstrun.endTime': 'Ended',
-      'firstrun.lockOwner': 'Lock owner',
-      'firstrun.lockHeld': 'Lock held',
-      'firstrun.noRun': 'No run recorded yet',
+       'firstrun.title': 'First Run',
+       'firstrun.desc': 'Guided smoke run against the QA Lab placeholder. Safe, atomic, and traceable.',
+       'firstrun.ready': 'Ready to run',
+       'firstrun.notReady': 'Not ready',
+       'firstrun.checkPlaceholder': 'Placeholder server reachable',
+       'firstrun.checkLock': 'No concurrent run',
+       'firstrun.checkBrowser': 'Chromium available',
+       'firstrun.checkPlan': 'Run plan valid',
+       'firstrun.trigger': 'Run smoke suite',
+       'firstrun.cancel': 'Cancel smoke run',
+       'firstrun.triggered': 'Smoke run triggered',
+       'firstrun.running': 'Running…',
+       'firstrun.complete': 'Run complete',
+       'firstrun.failed': 'Run failed',
+       'firstrun.cancelled': 'Run cancelled',
+       'firstrun.status': 'Status',
+       'firstrun.phase': 'Phase',
+       'firstrun.startTime': 'Started',
+       'firstrun.endTime': 'Ended',
+       'firstrun.lockOwner': 'Lock owner',
+       'firstrun.lockHeld': 'Lock held',
+       'firstrun.noRun': 'No run recorded yet',
 
       'footer.part1': "Every figure on this page is read live from the QA Lab's own artifacts and code: the catalogue (",
       'footer.part2': '), the latest run (',
@@ -520,10 +522,33 @@
       'sec.browsers.desc': 'Quels navigateurs peuvent réellement démarrer sur cette machine, selon la sonde.',
       'sec.environment.title': 'Environnement',
       'sec.environment.desc': 'La machine sur laquelle tourne le QA Lab, enregistrée par le rapport d’environnement.',
-      'sec.config.title': 'Configuration de la prochaine exécution',
-      'sec.config.desc': 'Ce que le QA Lab est configuré pour cibler lors de la prochaine exécution.',
+       'sec.config.title': 'Configuration de la prochaine exécution',
+       'sec.config.desc': 'Ce que le QA Lab est configuré pour cibler lors de la prochaine exécution.',
 
-      'sections.label': 'Sections',
+       'firstrun.title': 'Premier lancement',
+       'firstrun.desc': 'Lancement de smoke test guidé contre la page de remplacement du QA Lab. Sûr, atomique et traçable.',
+       'firstrun.ready': 'Prêt à lancer',
+       'firstrun.notReady': 'Pas prêt',
+       'firstrun.checkPlaceholder': 'Serveur de remplacement accessible',
+       'firstrun.checkLock': 'Pas de lancement concurrent',
+       'firstrun.checkBrowser': 'Chromium disponible',
+       'firstrun.checkPlan': 'Plan de lancement valide',
+       'firstrun.trigger': 'Lancer le smoke test',
+       'firstrun.cancel': 'Annuler le smoke test',
+       'firstrun.triggered': 'Smoke test lancé',
+       'firstrun.running': 'En cours…',
+       'firstrun.complete': 'Lancement terminé',
+       'firstrun.failed': 'Lancement échoué',
+       'firstrun.cancelled': 'Lancement annulé',
+       'firstrun.status': 'Statut',
+       'firstrun.phase': 'Phase',
+       'firstrun.startTime': 'Début',
+       'firstrun.endTime': 'Fin',
+       'firstrun.lockOwner': 'Propriétaire du verrou',
+       'firstrun.lockHeld': 'Verrou actif',
+       'firstrun.noRun': 'Pas de lancement enregistré',
+
+       'sections.label': 'Sections',
       'sections.scrollAria': 'Sections — faites défiler horizontalement pour en voir plus',
 
       'status.noRun': 'Aucune exécution pour l’instant',
@@ -2973,7 +2998,7 @@ function renderGuidance() {
 
      var checks = [
        { label: t('firstrun.checkPlaceholder'), ok: readiness.placeholderServer },
-       { label: t('firstrun.checkLock'), ok: !readiness.lockHeld },
+       { label: t('firstrun.checkLock'), ok: !readiness.lockHeld || readiness.lockStale },
        { label: t('firstrun.checkBrowser'), ok: readiness.browserAvailable },
        { label: t('firstrun.checkPlan'), ok: readiness.plan !== null },
      ];
@@ -3027,49 +3052,106 @@ function renderGuidance() {
      node.appendChild(section);
    }
 
-   function triggerSmokeRun(container) {
-     var statusNode = document.getElementById('firstrun-status');
-     if (!statusNode) return;
-     statusNode.textContent = t('firstrun.running');
+    function triggerSmokeRun(container) {
+      var statusNode = document.getElementById('firstrun-status');
+      if (!statusNode) return;
+      statusNode.textContent = t('firstrun.running');
 
-     fetch('/api/run/smoke', { method: 'POST' })
-       .then(function (res) { return res.json(); })
-       .then(function (data) {
-         if (data.error) {
-           statusNode.textContent = data.error;
-           return;
-         }
-         statusNode.textContent = t('firstrun.triggered') + ' ' + data.runId;
-         pollRunStatus(data.runId, statusNode);
-       })
-       .catch(function (err) {
-         statusNode.textContent = err.message || String(err);
-       });
-   }
+      fetch('/api/run/smoke', { method: 'POST' })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          if (data.error) {
+            statusNode.textContent = data.error;
+            return;
+          }
+          statusNode.textContent = t('firstrun.triggered') + ' ' + data.runId;
+          renderCancelButton(statusNode);
+          pollRunStatus(data.runId, statusNode);
+        })
+        .catch(function (err) {
+          statusNode.textContent = err.message || String(err);
+        });
+    }
 
-   function pollRunStatus(runId, statusNode) {
-     var attempts = 0;
-     var maxAttempts = 60;
-     var interval = setInterval(function () {
-       attempts++;
-       fetch('/api/run/status')
-         .then(function (res) { return res.json(); })
-         .then(function (data) {
-           if (!data.running) {
-             clearInterval(interval);
-             statusNode.textContent = t('firstrun.complete') + ' — ' + (data.status || 'unknown');
-             return;
-           }
-           if (attempts >= maxAttempts) {
-             clearInterval(interval);
-             statusNode.textContent = t('firstrun.failed') + ': timeout';
-           }
-         })
-         .catch(function () {
-           clearInterval(interval);
-         });
-     }, 2000);
-   }
+    function renderCancelButton(statusNode) {
+      var existing = document.getElementById('firstrun-cancel');
+      if (existing) existing.remove();
+      var button = el('button', {
+        id: 'firstrun-cancel',
+        class: 'chip chip-bad',
+        style: 'margin-top:14px;cursor:pointer',
+        text: t('firstrun.cancel'),
+      });
+      button.addEventListener('click', function () {
+        cancelSmokeRun(statusNode);
+      });
+      statusNode.parentNode.insertBefore(button, statusNode.nextSibling);
+    }
+
+    function cancelSmokeRun(statusNode) {
+      fetch('/api/run/smoke/cancel', { method: 'POST' })
+        .then(function (res) {
+          return res.json().then(function (data) {
+            if (!res.ok) {
+              throw new Error(data.error || ('cancel API returned ' + res.status));
+            }
+            return data;
+          });
+        })
+        .then(function () {
+          statusNode.textContent = t('firstrun.cancelled');
+          var button = document.getElementById('firstrun-cancel');
+          if (button) button.remove();
+        })
+        .catch(function (error) {
+          statusNode.textContent = t('firstrun.failed') + ': ' + (error.message || String(error));
+        });
+    }
+
+    function pollRunStatus(runId, statusNode) {
+      var attempts = 0;
+      var maxAttempts = 155;
+      var interval = setInterval(function () {
+        attempts++;
+        fetch('/api/run/status')
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (!data.running) {
+              clearInterval(interval);
+              var button = document.getElementById('firstrun-cancel');
+              if (button) button.remove();
+
+              var msg;
+              if (data.status === 'cancelled') {
+                msg = t('firstrun.cancelled');
+              } else if (data.status === 'failed') {
+                msg = t('firstrun.failed');
+              } else if (data.status === 'passed') {
+                msg = t('firstrun.complete');
+              } else {
+                msg = t('firstrun.complete') + ' — ' + (data.status || 'unknown');
+              }
+
+              if (data.error) {
+                msg += ': ' + data.error;
+              }
+              statusNode.textContent = msg;
+              return;
+            }
+            if (attempts >= maxAttempts) {
+              clearInterval(interval);
+              var button2 = document.getElementById('firstrun-cancel');
+              if (button2) button2.remove();
+              statusNode.textContent = t('firstrun.failed') + ': timeout';
+            }
+          })
+          .catch(function () {
+            clearInterval(interval);
+            var button3 = document.getElementById('firstrun-cancel');
+            if (button3) button3.remove();
+          });
+      }, 2000);
+    }
 
   /* ---------------------------------------------------------------- scan chrome --- */
 
