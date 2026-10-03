@@ -691,6 +691,8 @@ are expected and are **not** a defect. Exit criterion met.
 assets; **no external `http`/`https`/`ws`/`wss` URLs** in `dashboard/web`; the dashboard contains only
 **GET-style `fetch` calls** and **no POST/PUT/PATCH/DELETE calls**. Exit criterion met.
 
+**Phase 16 amendment (Phase 7 record above unchanged):** as of the Phase 7 baseline the dashboard indeed had no POST calls. Phase 16.1 later added exactly two approved same-origin POST endpoints — `POST /api/run/smoke` (fixed local Chromium smoke trigger) and `POST /api/run/smoke/cancel` — pinned by `OPS-004`; there is still no PUT/PATCH/DELETE and no external URL.
+
 #### WS-4 — Artifact / evidence integrity and retention
 
 | Field | Value |

@@ -133,6 +133,21 @@ scores and anomaly detection, and the cross-run failure-recurrence table (NEW / 
 RECOVERED). Everything shown here is computed read-only from recorded evidence; this panel never
 starts a run and never contacts anything.
 
+### Recording metrics and checking alerts
+
+Metrics are recorded deliberately, one run at a time, after a finished suite run:
+
+- `npm run metrics:record` appends the latest verified run to the store at `reporting/metrics/`
+  (one record file per run plus the store index). It needs a finished run manifest and browser
+  verdicts present — run the suite and `npm run probe:browsers` first. Recording the same run twice
+  is refused safely; records are append-only and never overwritten.
+- `npm run metrics:alerts` evaluates the rules in `reporting/metrics/rules.json` against the latest
+  record, writes any firings to `reporting/metrics/alerts/`, and prints them. It exits 0 normally
+  and 1 on a corrupt store — or, only when you set `METRICS_ALERT_FAIL_ON_CRITICAL=1`, when a
+  critical rule fires. Delivery is local-only files; nothing leaves the machine.
+- The dashboard's Metrics History panel reads this same store. Before anything is recorded it shows
+  an empty-state note instead of inventing data.
+
 **Visual regression** — the read-only visual-regression section: deterministic harness states
 (default, details-expanded, echo-submitted) are compared against committed, operator-reviewed
 reference snapshots under `tests/**/*-snapshots/`. The visual preparation helper freezes animations
@@ -185,6 +200,9 @@ step-by-step procedure.
 | Evidence links open nothing | Links are only active for the *latest* run (older runs' evidence is deliberately not served); the path is still listed so the proof can be browsed in `artifacts/` |
 | First-Run shows "Not ready" | One of the four readiness checks is failing: the placeholder target is unreachable, Chromium cannot start here (run `npm run probe:browsers`), or the execution plan is invalid (run `npm run preflight` for the reason). This is a readiness failure — nothing was started. Fix the failing check, then reload the dashboard |
 | Smoke trigger returns 409 | Either the dashboard was not ready when you pressed the button, or another run is already in progress (only one run at a time is allowed). A readiness failure means a precondition was unmet; a concurrent-run conflict means a run is active — wait for it to finish or cancel it from the First-Run section, then try again |
+| First-Run status shows "failed: interrupted (owner process gone)" | The dashboard or its smoke run died mid-run (crash or restart), so nothing is running even though the retained status still says so. Just press the trigger again: a dead owner's lock is detected as stale and recovered automatically, and the fresh run overwrites the retained status |
+| Trigger stays conflicted (409) with no run visibly active | A lock file is held but no run exists. First press cancel in the First-Run section (this clears locks the dashboard owns but no longer tracks). If it still reports a conflict, the lock file itself is unreadable and the dashboard will deliberately not touch it — as a **last resort** delete `/tmp/qa_run.lock` and `/tmp/qa_run_metadata.json`, then reload and trigger again. These files hold only a process id and run status (no evidence), and the next run recreates them |
+| Dashboard reports an unreadable run, manifest, or metrics file | Fail-closed display is the intended behavior — the panel states what is missing or malformed instead of guessing. Never hand-edit files under `artifacts/` or `reporting/metrics/`; re-run the suite (and `npm run probe:browsers` for the browser report) to regenerate them. History repair (`npm run history:repair -- --apply`) removes only dangling entries, never malformed ones; recording the same run twice into the metrics store is refused, never overwritten |
 
 ## Where results live
 
@@ -195,5 +213,6 @@ step-by-step procedure.
 | Browser verdicts | `artifacts/env/browser-launch-report.json` |
 | Environment report | `artifacts/env/env-report.json` |
 | Run evidence (screenshots, logs) | under `artifacts/`, reachable from failed checks when recorded |
+| Metrics store (append-only, committed) | `reporting/metrics/` — one record per run plus the store index; alert firings under `reporting/metrics/alerts/` |
 
 These are git-ignored by design: evidence is sensitive and is never committed.
