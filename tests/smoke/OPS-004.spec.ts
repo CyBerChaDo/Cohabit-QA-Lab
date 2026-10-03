@@ -245,6 +245,39 @@ test.describe('OPS-004 dashboard run-control endpoint contract', () => {
     }
   });
 
+  test('interrupted owner: running metadata with no live lock reads as failed/interrupted, file untouched', { tag: ['@OPS-004'] }, async () => {
+    // Simulates a dashboard crash/restart: retained metadata still claims the
+    // run is active, but no lock exists, so no owner can complete it. The
+    // status read must report the interruption without rewriting the file.
+    refuseIfStaged(LOCK_FILE);
+    refuseIfStaged(METADATA_FILE);
+    const staged = JSON.stringify({
+      runId: 'ops-004-orphaned',
+      pid: 1,
+      startTime: '2026-09-30T00:00:00.000Z',
+      status: 'running',
+      phase: 'health',
+    });
+    writeFileSync(METADATA_FILE, staged);
+    let created = true;
+    try {
+      const { status, body } = await request('/api/run/status');
+      expect(status).toBe(200);
+      expect(isRecord(body)).toBe(true);
+      if (!isRecord(body)) return;
+      expect(body.running).toBe(false);
+      expect(body.runId).toBe('ops-004-orphaned');
+      expect(body.status).toBe('failed');
+      expect(body.error).toBe('interrupted (owner process gone)');
+      expect(readFileSync(METADATA_FILE, 'utf8')).toBe(staged);
+    } finally {
+      if (created) {
+        unlinkSync(METADATA_FILE);
+        created = false;
+      }
+    }
+  });
+
   test('malformed run ids: 404 JSON with an error, no stack, no filesystem exposure', { tag: ['@OPS-004'] }, async () => {
     const paths = ['/api/run/..', '/api/run/%2e%2e', '/api/run/a/b', '/api/run/', `/api/run/${'x'.repeat(200)}`];
     for (const path of paths) {

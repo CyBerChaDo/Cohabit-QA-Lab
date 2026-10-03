@@ -1192,6 +1192,24 @@ function buildRunStatus(): RunStatus {
   try {
     const raw = readFileSync(METADATA_FILE, 'utf8');
     const data = JSON.parse(raw);
+    if (data.status === 'running') {
+      // A "running" record is only truthful while its owner is alive: the lock
+      // is released exactly once, at run end. If the lock is absent or stale,
+      // the owner died (crash/restart) and the run can never complete — report
+      // it as interrupted. Read-only: the retained file is never rewritten here.
+      const lockInfo = readLockInfo();
+      if (!lockInfo.held || lockInfo.stale) {
+        return {
+          running: false,
+          runId: data.runId ?? null,
+          status: 'failed',
+          phase: data.phase ?? null,
+          startTime: data.startTime ?? null,
+          endTime: data.endTime ?? null,
+          error: 'interrupted (owner process gone)',
+        };
+      }
+    }
     return {
       running: data.status === 'running',
       runId: data.runId ?? null,
