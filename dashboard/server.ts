@@ -1391,22 +1391,33 @@ async function handleSmokeRun(res: ServerResponse): Promise<void> {
   };
   activeRunMetadata = metadata;
   activeRunSettled = false;
-  writeFileSync(METADATA_FILE, JSON.stringify(metadata));
+  let child: ChildProcess;
+  try {
+    writeFileSync(METADATA_FILE, JSON.stringify(metadata));
+    // Spawn the smoke run (fixed approved configuration; no request-derived input).
+    child = spawn('npx', ['playwright', 'test', '--project=chromium-desktop'], {
+      cwd: REPO_ROOT,
+      stdio: 'inherit',
+      detached: false,
+    });
+  } catch {
+    // Fail safely without bricking future triggers: drop the partially
+    // initialized run state, release the lock via the standard lifecycle,
+    // and report a clean error. The retained terminal metadata is untouched.
+    activeRunMetadata = null;
+    activeRunSettled = false;
+    releaseSmokeRunLock();
+    sendJson(res, 500, { error: 'smoke run failed to start' });
+    return;
+  }
 
-   // Spawn the smoke run
-   const child = spawn('npx', ['playwright', 'test', '--project=chromium-desktop'], {
-     cwd: REPO_ROOT,
-     stdio: 'inherit',
-     detached: false,
-   });
-
-   activeChild = child;
-
-  sendJson(res, 202, { runId, status: 'started', pid: child.pid });
+  activeChild = child;
 
   // Wait for completion and update status — the lock is retained until the
   // child exits, and the terminal metadata is retained after that until the
   // next run overwrites it. Lock release and metadata retention are separate.
+  // Handlers attach before the 202 is sent so even a response-write failure
+  // cannot leave the child untracked with the lock held.
   const serverTimeout = setTimeout(() => {
     try { child.kill('SIGTERM'); } catch { /* best-effort */ }
     setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* best-effort */ } }, 5000);
@@ -1426,6 +1437,8 @@ async function handleSmokeRun(res: ServerResponse): Promise<void> {
     writeTerminalMetadata({ status: 'failed', phase: 'cleanup', error: String(err), endTime: new Date().toISOString() });
     releaseSmokeRunLock();
   });
+
+  sendJson(res, 202, { runId, status: 'started', pid: child.pid });
 }
 
 async function handleSmokeRunCancel(res: ServerResponse): Promise<void> {
