@@ -3024,15 +3024,16 @@ function renderGuidance() {
      section.appendChild(verdict);
 
      var checkList = el('ul', { class: 'bar-legend', style: 'margin-top:12px' });
-     for (var i = 0; i < checks.length; i++) {
-       var c = checks[i];
-       checkList.appendChild(
-         el('li', {}, [
-           el('span', { class: 'swatch ' + (c.ok ? 'swatch-passed' : 'swatch-failed'), 'aria-hidden': 'true' }),
-           el('span', { text: c.label }),
-         ]),
-       );
-     }
+      for (var i = 0; i < checks.length; i++) {
+        var c = checks[i];
+        checkList.appendChild(
+          el('li', {}, [
+            el('span', { class: 'swatch ' + (c.ok ? 'swatch-passed' : 'swatch-failed'), 'aria-hidden': 'true' }),
+            el('span', { text: c.label }),
+            el('span', { class: 'sr-only', text: c.ok ? t('outcome.passed') : t('outcome.failed') }),
+          ]),
+        );
+      }
      section.appendChild(checkList);
 
      var trigger = el('button', {
@@ -3046,7 +3047,7 @@ function renderGuidance() {
      });
      section.appendChild(trigger);
 
-     var statusNode = el('div', { id: 'firstrun-status', class: 'status-line', style: 'margin-top:12px' });
+      var statusNode = el('div', { id: 'firstrun-status', class: 'status-line', role: 'status', style: 'margin-top:12px' });
      section.appendChild(statusNode);
 
      node.appendChild(section);
