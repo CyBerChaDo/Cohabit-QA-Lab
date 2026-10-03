@@ -35,8 +35,12 @@ Open the address printed on startup in any browser on the same machine —
 http://127.0.0.1:4180
 ```
 
-The dashboard is **read-only and local**. It never runs tests, never starts a browser, and never
-contacts Cohabit. Press `Ctrl+C` in the terminal that started it to stop it. If another program is
+The dashboard is **local** and **read-only for QA data and evidence**: it presents what the
+QA Lab already recorded and never edits, invents, or deletes it. It has exactly one narrowly scoped
+exception — the deliberate **First-Run** smoke trigger described below, which runs only the single
+approved local Chromium smoke configuration against the placeholder target. It never runs arbitrary
+tests, never starts any other browser, accepts no commands, URLs, or arguments from the operator,
+and never contacts Cohabit. Press `Ctrl+C` in the terminal that started it to stop it. If another program is
 already using the port, set a different one:
 
 ```bash
@@ -45,8 +49,8 @@ DASHBOARD_PORT=4181 npm run dashboard
 
 ## Running the tests
 
-The dashboard does not trigger runs — runs happen here, in the terminal, because every run is a
-deliberate, visible act. The three commands you will use most:
+Runs are deliberate, visible acts. Most runs happen here, in the terminal, but the dashboard also
+offers one deliberate in-dashboard act: the **First-Run** smoke trigger. The three commands you will use most:
 
 | Command | What it does |
 |---|---|
@@ -64,6 +68,29 @@ Useful checks before a run:
 |---|---|
 | `npm run preflight` | What a run would do right now, without running anything |
 | `npm run probe:browsers` | Record which browsers can actually start on this machine |
+
+### First-Run smoke trigger (in the dashboard)
+
+The dashboard's **First Run** section guides a first smoke run without the terminal. It is the one
+exception to dashboard read-only operation, and it is tightly scoped by design:
+
+- **Readiness checklist.** The trigger stays disabled until all four checks pass: the placeholder
+  target is reachable and valid, no other run is in progress, Chromium is available on this machine,
+  and the execution plan is valid. A stale lock left by a crashed process is detected and recovered
+  automatically.
+- **Fixed, non-parameterized.** The trigger runs only the approved local Chromium smoke
+  configuration — the same suite as `npm run qa:smoke`. There is no way to choose a project,
+  browser, URL, or argument from the dashboard.
+- **Local only.** It runs bound to the local dashboard against the safe placeholder target. This
+  mechanism is never a production execution path: production remains structurally limited to
+  read-only health checks, and the trigger cannot aim anywhere else.
+- **Cancellable with a timeout.** You can cancel a running smoke run from the dashboard. If a run
+  hangs, the server stops it after 300 seconds.
+- **Terminal status is retained.** After completion, cancellation, or timeout, the run's final
+  status stays visible in the First-Run section until the next run replaces it.
+- **Normal reporting path.** A finished dashboard-triggered smoke run flows through the same
+  run-manifest and history recording as a terminal run, so it appears in **Latest run**, **History**,
+  **Trend**, and **Quality Intelligence** like any other run. Refresh the dashboard (`F5`) to see it.
 
 ## Reading the dashboard
 
@@ -156,6 +183,8 @@ step-by-step procedure.
 | Dashboard shows a history error | The evidence history store is corrupt or unreadable; it fails closed on purpose. `npm run history:report` gives the exact artifact; `npm run history:repair -- --apply` removes only dangling entries (never malformed ones) |
 | A "Latest run" panel is empty after running | The run has not finished writing, or `npm run report` reached a different working directory — the dashboard and scripts read `artifacts/` relative to the repository root |
 | Evidence links open nothing | Links are only active for the *latest* run (older runs' evidence is deliberately not served); the path is still listed so the proof can be browsed in `artifacts/` |
+| First-Run shows "Not ready" | One of the four readiness checks is failing: the placeholder target is unreachable, Chromium cannot start here (run `npm run probe:browsers`), or the execution plan is invalid (run `npm run preflight` for the reason). This is a readiness failure — nothing was started. Fix the failing check, then reload the dashboard |
+| Smoke trigger returns 409 | Either the dashboard was not ready when you pressed the button, or another run is already in progress (only one run at a time is allowed). A readiness failure means a precondition was unmet; a concurrent-run conflict means a run is active — wait for it to finish or cancel it from the First-Run section, then try again |
 
 ## Where results live
 
