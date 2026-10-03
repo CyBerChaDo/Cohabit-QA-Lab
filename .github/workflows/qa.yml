@@ -98,6 +98,9 @@ jobs:
           # history secret scan, which a shallow checkout cannot certify.
           fetch-depth: 0
 
+      - name: Mark workspace as Git safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -107,20 +110,6 @@ jobs:
       # `npm ci` (not install) so the lockfile is authoritative and reproducible.
       - name: Install dependencies
         run: npm ci
-
-      # TEMPORARY CI DIAGNOSTIC (remove after triage): read-only identity,
-      # workspace, and git-history probes for the verify-catalog failure.
-      - name: Temporary diagnostic probe
-        run: |
-          whoami
-          id
-          pwd
-          git --version
-          git status --short
-          git rev-parse --show-toplevel
-          git ls-files | head
-          git rev-list --all | head
-          git config --show-origin --get-all safe.directory || true
 
       - name: Typecheck and verify the catalog
         run: npm run ci:static
