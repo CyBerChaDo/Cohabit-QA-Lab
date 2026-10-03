@@ -2062,11 +2062,31 @@ by this section; the Phase 13 freeze and all preserved limitations stand.
 - Cohabit integration, AI providers, scheduling/notifications, external services, production execution.
 - The four known local-vs-CI visual divergences (`RESP-002`, `VISUAL-002` ×3) were not touched; snapshots unchanged.
 
-### Verification record · execution operator-pending
+### Final verification record · COMPLETE (local release-candidate gate)
 
-No gate could be executed from the authoring session, so no result is claimed here. The operator
-gate for the frozen tree is: `npm run typecheck` → `npm run verify` →
-`npm run qa:smoke -- --grep "@OPS-004"` → `npm run qa:all` (expect only the four known visual
-divergences above) → `npm run audit:deps` → `git diff --check`. Record actual results here when
-available; until then this build must not be described as verified beyond the frozen commits above.
+| Gate | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS — 85 catalog entries, 74 automated, 11 not automated, 74 spec files |
+| `npm run preflight` | PASS — 74 planned, 518 estimated, 74 read-only, 0 mutating, 0 destructive |
+| `npm run qa:smoke -- --grep "@OPS-004"` | PASS — 9/9 |
+| `npm run qa:all` | 271 total, 267 passed, 4 failed, 0 timeout/skipped — ONLY the four already-known visual divergences below |
+| `npm run perf:measure` | PASS |
+| `npm run perf:real-data` | PASS |
+| `npm run perf:dashboard` | PASS |
+| `npm run audit:deps` | PASS — 0 vulnerabilities |
+| `git diff --check` | PASS |
+| Manual dashboard pass | PASS — trigger, cancel, natural terminal failure, retained status after reload, keyboard focus preservation |
+| Reproducibility | PASS — clean worktree, `npm ci`, `ci:static`, `preflight` |
+
+The 4 `qa:all` failures are exactly the already-known, intentionally unresolved local-vs-CI
+divergences: RESP-002 viewport, VISUAL-002 default, VISUAL-002 details-expanded,
+VISUAL-002 echo-submitted. They remain documented as environment/baseline divergence, not new
+regressions. No snapshots were altered and no visual tests were modified to hide these failures.
+
+### Final release / freeze status
+
+- v1.0.0 release-candidate gate locally VERIFIED as above.
+- GitHub Actions: NOT YET RUN on the frozen tree — no CI green is claimed.
+- Freeze proceeds only via candidate commit → push → successful Actions run → close-out run-id record.
 
