@@ -33,6 +33,8 @@ const FOREIGN_ORIGIN = 'http://127.0.0.1:4179';
 const CONFUSABLE_PORT = 'http://127.0.0.1:41730';
 /** Generous floor: proves the latency wait happened on a machine slower than the profile, not one that skipped it. */
 const LATENCY_FLOOR_MS = 200;
+/** Timer measurements may land 1 ms below the configured delay at the scheduling boundary. */
+const LATENCY_TIMER_TOLERANCE_MS = 1;
 
 test(
   'the network profile catalogue is deterministic and loud on unknown names',
@@ -133,7 +135,9 @@ test(
     const receipt = handle.receipt();
     expect(receipt.profileName).toBe('slow-3g');
     expect(receipt.applied, 'the handler must have routed the latency-shaped request').toBeGreaterThanOrEqual(1);
-    expect(receipt.totalAppliedLatencyMs, 'the handler must have waited at least one full profile delay').toBeGreaterThanOrEqual(400);
+    expect(receipt.totalAppliedLatencyMs, 'the handler must have waited at least the profile delay minus timer tolerance').toBeGreaterThanOrEqual(
+      networkProfile('slow-3g').latencyMs - LATENCY_TIMER_TOLERANCE_MS,
+    );
     expect(elapsed, `the document response must arrive no sooner than the delay floor (${LATENCY_FLOOR_MS} ms)`).toBeGreaterThanOrEqual(
       LATENCY_FLOOR_MS,
     );
