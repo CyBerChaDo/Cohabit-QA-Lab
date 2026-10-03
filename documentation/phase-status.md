@@ -444,6 +444,15 @@ both were successfully verified on the GitHub Actions runner. This is expected a
 an unresolved Phase 4 defect — it was the original design decision recorded in ADR-0001
 (Firefox/WebKit assigned to the remote/CI host).
 
+### v1.0.0 verification run
+
+| Fact | Value |
+|---|---|
+| Workflow run | `36979733180` |
+| Commit | `efd6c67235bd5fd0b31aaa1c512344d46fb1c432` |
+| Result | 747 passed, 12 failed |
+| Status | CI is **NOT green** — the 12 failures are the four known visual divergences across Chromium, Firefox, and WebKit (RESP-002, VISUAL-002 default, VISUAL-002 details-expanded, VISUAL-002 echo-submitted); snapshots/tests were intentionally unchanged and no new functional regression was found |
+
 Nothing in this roadmap names an external application.
 
 ---

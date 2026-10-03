@@ -24,8 +24,11 @@
   `documentation/phase-status.md` (Phase 16 final close-out): typecheck/preflight/verify/OPS-004 9/9/
   qa:all 271 total (267 passed, 4 failed = only the four known visual divergences)/
   perf trio/audit:deps 0 vulns/diff-check/manual dashboard pass/reproducibility all PASS.
-- **GitHub Actions:** still PENDING — CI has not been run on the frozen tree; no Actions green is claimed
-  until the frozen commit is pushed and its run is recorded in `phase-status.md`.
+- **GitHub Actions:** run 36979733180 on commit `efd6c67235bd5fd0b31aaa1c512344d46fb1c432` — 747 passed, 12 failed
+  (the 12 failures are the four known visual divergences across Chromium, Firefox, and WebKit:
+   RESP-002, VISUAL-002 default, VISUAL-002 details-expanded, VISUAL-002 echo-submitted);
+  CI is NOT green — the release remains on v1.0.0 freeze with documented known limitations;
+  no new functional regression was found; snapshots/tests were intentionally unchanged.
 - **Known limitations:** four local-vs-CI visual divergences remain (`RESP-002`,
   `VISUAL-002` default, `VISUAL-002` details-expanded, `VISUAL-002` echo-submitted —
   environment divergence; snapshots intentionally unchanged); Firefox/WebKit execute in
