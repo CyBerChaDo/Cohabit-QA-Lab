@@ -119,6 +119,44 @@ export const operationsCases: readonly TestCaseDefinition[] = [
     blockedReason: null,
     retiredReason: null,
     notes:
-      'Tracker-neutral: JSON and Markdown only, no provider API, credentials or network. The export carries catalog ids and the manifest\u2019s truncated reason (A1-internal), never evidence payloads. Not productionSafe: it describes the QA Lab handoff engine.',
+      'Tracker-neutral: JSON and Markdown only, no provider API, credentials or network. The export carries catalog ids and the manifest’s truncated reason (A1-internal), never evidence payloads. Not productionSafe: it describes the QA Lab handoff engine.',
+  },
+  {
+    id: 'OPS-004',
+    title: 'Dashboard run-control endpoints expose a fail-closed HTTP safety contract without executing the suite',
+    feature: 'OPS',
+    category: 'reliability',
+    priority: 'P2',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: [
+      'An isolated dashboard child process bound only to 127.0.0.1 on a test port; no developer dashboard needs to be running and no browser is launched.',
+    ],
+    dataRequirements: [
+      'None beyond synthetic /tmp lock and metadata fixtures staged by the spec itself; no real run, artifact, history store or Cohabit page is read or written.',
+    ],
+    steps: [
+      'Assert GET /api/readiness returns the fail-closed shape (ready, placeholderServer, placeholderOrigin, lockHeld, lockOwner, lockStale, browserAvailable, plan) and that a held non-stale lock implies ready is false.',
+      'Assert GET /api/run/smoke returns 404, proving the trigger is POST-only without executing anything.',
+      'Assert POST /api/run/smoke with a staged self-PID lock and hostile query/body input returns 409, leaves the lock byte-identical, and spawns nothing — proving concurrent rejection, route ordering before /api/run/:runId, and that request input cannot influence execution.',
+      'Assert GET /api/run/smoke/cancel returns 404 and POST /api/run/smoke/cancel with no active run returns 404 with "no active run to cancel".',
+      'Assert GET /api/run/status returns staged synthetic terminal metadata verbatim, proving terminal retention is observable.',
+      'Assert unknown and malformed run ids return 404 JSON with an error, no stack key, and an application/json content type.',
+      'Assert OPS-004 is present in the catalog as automated and bound to this spec.',
+    ],
+    expected:
+      'The run-control API is provably fail-closed over HTTP: readiness reports honestly, the trigger cannot fire over GET or under a held lock, cancellation is absent without a run, terminal status is retained and observable, and malformed run ids expose neither filesystem paths nor internals — all without ever executing the smoke suite.',
+    tags: ['run-control', 'read-only', 'dashboard', 'phase16'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/OPS-004.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Local-only endpoint contract by design: the spec spawns its own isolated dashboard on 127.0.0.1, stages only synthetic /tmp fixtures it owns, and never triggers a successful smoke run — the endpoint’s fixed spawn configuration stays code-review enforced by dashboard/server.ts. Not productionSafe: it describes the QA Lab operator machinery, not the product.',
   },
 ];

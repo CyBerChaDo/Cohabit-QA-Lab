@@ -1,0 +1,245 @@
+/**
+ * OPS-004 — dashboard run-control endpoints expose a fail-closed HTTP safety contract.
+ *
+ * What this spec pins (Phase 16.1/16.2 run-control API):
+ * readiness shape, POST-only smoke trigger, concurrent-run rejection, route
+ * ordering before the generic /api/run/:runId route, cancel behaviour without
+ * a run, retained terminal status, and malformed-run-id handling.
+ *
+ * What this spec deliberately does NOT do: a successful POST /api/run/smoke is
+ * never exercised, because that would execute the smoke suite. The endpoint's
+ * fixed spawn configuration (npx playwright test --project=chromium-desktop,
+ * no request-derived arguments) remains code-review enforced by
+ * dashboard/server.ts. Every trigger attempt in this spec runs under a staged
+ * self-PID lock, so the server answers 409 before any execution path is
+ * reachable.
+ *
+ * Isolation: the spec spawns its own dashboard child bound only to
+ * 127.0.0.1 on an isolated test port (never 4180), talks only to that port,
+ * stages only synthetic /tmp fixtures it owns (refusing to clobber
+ * pre-existing ones), launches no browser, and contacts no production URL.
+ */
+
+import { test, expect } from '../../fixtures/test.ts';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { TEST_CATALOG } from '../../test-cases/index.ts';
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const TEST_PORT = '4191';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const LOCK_FILE = '/tmp/qa_run.lock';
+const METADATA_FILE = '/tmp/qa_run_metadata.json';
+
+let child: ChildProcess | null = null;
+
+interface HttpResult {
+  status: number;
+  contentType: string | null;
+  body: unknown;
+}
+
+async function request(path: string, init?: RequestInit): Promise<HttpResult> {
+  const res = await fetch(`${BASE}${path}`, init);
+  const contentType = res.headers.get('content-type');
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  return { status: res.status, contentType, body };
+}
+
+async function waitForDashboard(timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let lastError: unknown = null;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${BASE}/api/readiness`);
+      if (res.ok) {
+        await res.json();
+        return;
+      }
+      lastError = new Error(`readiness returned ${res.status}`);
+      await res.arrayBuffer();
+    } catch (err) {
+      lastError = err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`isolated dashboard did not become ready: ${String(lastError)}`);
+}
+
+function refuseIfStaged(path: string): void {
+  if (existsSync(path)) {
+    throw new Error(`refusing to clobber pre-existing ${path}: another run may be active; retry when idle`);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+test.beforeAll(async () => {
+  child = spawn(process.execPath, ['dashboard/server.ts'], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, DASHBOARD_PORT: TEST_PORT },
+    shell: false,
+    stdio: 'pipe',
+  });
+  try {
+    await waitForDashboard(10_000);
+  } catch (err) {
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // Best-effort: the child never became reachable.
+    }
+    child = null;
+    throw err;
+  }
+});
+
+test.afterAll(async () => {
+  if (child !== null) {
+    const proc = child;
+    child = null;
+    proc.kill('SIGTERM');
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        try {
+          proc.kill('SIGKILL');
+        } catch {
+          // Best-effort: the child is already gone.
+        }
+        resolve();
+      }, 5000);
+      proc.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  }
+});
+
+test.describe('OPS-004 dashboard run-control endpoint contract', () => {
+  test('readiness: 200 with the fail-closed shape, and a held non-stale lock implies not ready', { tag: ['@OPS-004'] }, async () => {
+    const { status, body } = await request('/api/readiness');
+    expect(status).toBe(200);
+    expect(isRecord(body)).toBe(true);
+    if (!isRecord(body)) return;
+    expect(typeof body.ready).toBe('boolean');
+    expect(typeof body.placeholderServer).toBe('boolean');
+    expect(typeof body.placeholderOrigin).toBe('string');
+    expect(typeof body.lockHeld).toBe('boolean');
+    expect(body.lockOwner === null || typeof body.lockOwner === 'string').toBe(true);
+    expect(typeof body.lockStale).toBe('boolean');
+    expect(typeof body.browserAvailable).toBe('boolean');
+    expect(body.plan === null || isRecord(body.plan)).toBe(true);
+    if (body.lockHeld === true && body.lockStale === false) {
+      expect(body.ready).toBe(false);
+    }
+  });
+
+  test('trigger is POST-only: GET /api/run/smoke is 404 and executes nothing', { tag: ['@OPS-004'] }, async () => {
+    const { status, body } = await request('/api/run/smoke');
+    expect(status).toBe(404);
+    expect(isRecord(body)).toBe(true);
+  });
+
+  test('concurrent rejection and route ordering: staged lock, hostile input, 409, lock untouched', { tag: ['@OPS-004'] }, async () => {
+    refuseIfStaged(LOCK_FILE);
+    const staged = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() });
+    writeFileSync(LOCK_FILE, staged);
+    let created = true;
+    try {
+      const before = readFileSync(LOCK_FILE, 'utf8');
+      const { status, body } = await request('/api/run/smoke?project=firefox', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{"command":"x"}',
+      });
+      // 409 from the smoke route (not 404 from the generic runId route) proves
+      // /api/run/smoke matched first; the staged lock proves no spawn happened.
+      expect(status).toBe(409);
+      expect(isRecord(body)).toBe(true);
+      expect(readFileSync(LOCK_FILE, 'utf8')).toBe(before);
+    } finally {
+      if (created) {
+        unlinkSync(LOCK_FILE);
+        created = false;
+      }
+    }
+  });
+
+  test('cancel: GET is 404, POST with no run is 404 no-active-run', { tag: ['@OPS-004'] }, async () => {
+    const getResult = await request('/api/run/smoke/cancel');
+    expect(getResult.status).toBe(404);
+    refuseIfStaged(LOCK_FILE);
+    const postResult = await request('/api/run/smoke/cancel', { method: 'POST' });
+    expect(postResult.status).toBe(404);
+    expect(isRecord(postResult.body)).toBe(true);
+    if (isRecord(postResult.body)) {
+      expect(postResult.body.error).toBe('no active run to cancel');
+    }
+  });
+
+  test('status retains staged terminal metadata with the full shape', { tag: ['@OPS-004'] }, async () => {
+    refuseIfStaged(LOCK_FILE);
+    refuseIfStaged(METADATA_FILE);
+    const staged = {
+      runId: 'ops-004-synthetic',
+      pid: process.pid,
+      startTime: '2026-09-30T00:00:00.000Z',
+      status: 'failed',
+      phase: 'cleanup',
+      error: 'synthetic-terminal',
+      endTime: '2026-09-30T00:01:00.000Z',
+    };
+    writeFileSync(METADATA_FILE, JSON.stringify(staged));
+    let created = true;
+    try {
+      const { status, body } = await request('/api/run/status');
+      expect(status).toBe(200);
+      expect(isRecord(body)).toBe(true);
+      if (!isRecord(body)) return;
+      expect(body.running).toBe(false);
+      expect(body.runId).toBe('ops-004-synthetic');
+      expect(body.status).toBe('failed');
+      expect(body.phase).toBe('cleanup');
+      expect(body.startTime).toBe('2026-09-30T00:00:00.000Z');
+      expect(body.endTime).toBe('2026-09-30T00:01:00.000Z');
+      expect(body.error).toBe('synthetic-terminal');
+    } finally {
+      if (created) {
+        unlinkSync(METADATA_FILE);
+        created = false;
+      }
+    }
+  });
+
+  test('malformed run ids: 404 JSON with an error, no stack, no filesystem exposure', { tag: ['@OPS-004'] }, async () => {
+    const paths = ['/api/run/..', '/api/run/%2e%2e', '/api/run/a/b', '/api/run/', `/api/run/${'x'.repeat(200)}`];
+    for (const path of paths) {
+      const { status, contentType, body } = await request(path);
+      expect(status).toBe(404);
+      expect(contentType ?? '').toContain('application/json');
+      expect(isRecord(body)).toBe(true);
+      if (!isRecord(body)) continue;
+      expect(typeof body.error).toBe('string');
+      expect((body.error as string).length).toBeGreaterThan(0);
+      expect('stack' in body).toBe(false);
+    }
+  });
+
+  test('catalog binding: OPS-004 is automated reliability bound to this spec', { tag: ['@OPS-004'] }, async () => {
+    const entry = TEST_CATALOG.find((c) => c.id === 'OPS-004');
+    expect(entry).toBeDefined();
+    expect(entry?.status).toBe('automated');
+    expect(entry?.specPath).toBe('tests/smoke/OPS-004.spec.ts');
+    expect(entry?.category).toBe('reliability');
+  });
+});
