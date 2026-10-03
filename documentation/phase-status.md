@@ -2019,15 +2019,52 @@ Build 15.9 adds one deterministic collector kind to `helpers/a11y-advanced.ts`: 
 
 **Final state:** Phase 15 Build 15.9 complete and verified.
 
-## Phase 16 — Planned
+## Phase 16 — Guided First-Run & Safe-Run Trigger · COMPLETE / FROZEN
 
-Build 15.2 (API Surface QA) is complete and verified — see Phase 15 Build 15.2 above.
-Build 15.3 (Form Error Association + Frame Naming) is complete and verified — see Phase 15 Build 15.3 above.
-Build 15.4 (Selection-State Consistency) is complete and verified — see Phase 15 Build 15.4 above.
-Build 15.5 (Error-Message Association) is complete and verified — see Phase 15 Build 15.5 above.
-Build 15.6 (Current-Item Consistency) is complete and verified — see Phase 15 Build 15.6 above.
-Build 15.7 (Required-State Agreement) is complete and verified — see Phase 15 Build 15.7 above.
-Build 15.8 (Disabled-State Agreement) is complete and verified — see Phase 15 Build 15.8 above.
-Build 15.9 (Autocomplete Token Validity) is complete and verified — see Phase 15 Build 15.9 above.
-Build 15.5 (Error-Message Association) is complete and verified — see Phase 15 Build 15.5 above.
+**Goal:** give the local dashboard one deliberate, tightly scoped run-control capability — a
+guided first smoke run against the placeholder target — without weakening read-only defaults,
+then harden its lifecycle (stale-lock recovery, terminal status retention, UI alignment),
+pin its endpoint contract by test, correct the operator guide, and expose live status to
+assistive technology. Standalone only; no Cohabit connection at any point.
+
+**Baseline:** Phase 15 state. Frozen at commit `acf82b5`. No prior phase record is rewritten
+by this section; the Phase 13 freeze and all preserved limitations stand.
+
+### Builds
+
+| Build | Content | Record |
+|---|---|---|
+| 16.1 | Guided First-Run section + safe-run trigger: `GET /api/readiness`, `POST /api/run/smoke`, `GET /api/run/status`; atomic `/tmp/qa_run.lock` owned by the dashboard for the run lifetime; dual-layer origin validation (dashboard + `global-setup` second layer); manifest-fallback status so completed outcomes survive metadata cleanup | commit `749fa77` |
+| 16.2 BUILD 1 | Stale-lock detection and recovery: signal-0 liveness check, JSON lock contract with numeric pid written at acquisition, `lockStale` exposed in readiness and treated as runnable | implemented in-tree; frozen under `acf82b5` |
+| 16.2 BUILD 2 | Terminal run status/metadata retention: first-terminal-write-wins, lock release separated from metadata retention, retained until the next run overwrites it; cancelled/timeout states recorded | commit `4b41e71` |
+| 16.2 BUILD 3 | First-Run UI alignment: stale-aware trigger, cancel button, extended status polling matched to the 300s server timeout, terminal messages | commit `ec63782` |
+| 16.2 BUILD 4 | Dashboard run-control endpoint contract tests: isolated child dashboard on 127.0.0.1, readiness shape, POST-only trigger, concurrent-rejection/route-ordering, cancel-404, retained-status, malformed-run-id handling | catalog `OPS-004`, commit `69e02b7` |
+| 16.2 BUILD 5 | Operator-guide First-Run correction: the two false read-only statements fixed, First-Run subsection (readiness, fixed scope, cancel, 300s timeout, retained status, normal reporting path), two troubleshooting rows | commit `32fba67` |
+| Final a11y micro-fixes | `role="status"` on the live `#firstrun-status` node; visually-hidden translated pass/fail state per readiness checklist item; no visual, i18n-key, or behaviour change | commit `acf82b5` (freeze) |
+
+### Safety invariants preserved
+
+- Fixed, non-parameterized trigger: `playwright test --project=chromium-desktop` only; request input is ignored (pinned by OPS-004).
+- Local-only, placeholder-only; never a production execution path.
+- Atomic single-owner lock, 300s server timeout with SIGTERM→SIGKILL, operator cancel.
+- No new dependencies, no CI-workflow change, no snapshot change, no Cohabit contact.
+
+### Architecturally closed (no build required)
+
+- **Smoke-run history and evidence viewing.** Dashboard-triggered runs execute the standard Playwright configuration, so `run-manifest-reporter.ts` `onEnd` records them via `recordRunToHistory` and writes `artifacts/run-manifest.json`; finished smoke runs therefore surface in Latest-run, History, Trend, and Quality Intelligence through the existing reporter path. The earlier gap notes predated this path.
+
+### Deliberately not implemented
+
+- Configurable run options (projects/browsers/arguments) — rejected: parameterization would violate the tight-scope safety model the endpoint contract pins.
+- Any new 16.3 scope — none is defined; none is invented here.
+- Cohabit integration, AI providers, scheduling/notifications, external services, production execution.
+- The four known local-vs-CI visual divergences (`RESP-002`, `VISUAL-002` ×3) were not touched; snapshots unchanged.
+
+### Verification record · execution operator-pending
+
+No gate could be executed from the authoring session, so no result is claimed here. The operator
+gate for the frozen tree is: `npm run typecheck` → `npm run verify` →
+`npm run qa:smoke -- --grep "@OPS-004"` → `npm run qa:all` (expect only the four known visual
+divergences above) → `npm run audit:deps` → `git diff --check`. Record actual results here when
+available; until then this build must not be described as verified beyond the frozen commits above.
 
