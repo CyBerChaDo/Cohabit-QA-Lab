@@ -1,0 +1,29 @@
+#!/bin/sh
+# Cohabit QA Lab — everyday dashboard launcher
+
+set -eu
+
+# Allow port override: DASHBOARD_PORT=4181 ./qa-lab
+PORT="${DASHBOARD_PORT:-4180}"
+URL="http://127.0.0.1:${PORT}"
+
+echo "Starting QA Lab dashboard on ${URL} ..."
+echo "Press Ctrl+C to stop."
+echo ""
+
+# Ensure we're in the repo root (script may be called from anywhere)
+cd "$(dirname "$0")"
+
+# Attempt to open browser automatically
+if command -v xdg-open >/dev/null 2>&1; then
+  # Linux
+  (sleep 2 && xdg-open "${URL}") >/dev/null 2>&1 &
+elif command -v open >/dev/null 2>&1; then
+  # macOS (for future)
+  (sleep 2 && open "${URL}") >/dev/null 2>&1 &
+else
+  echo "Open ${URL} in your browser."
+fi
+
+# Launch the existing dashboard server
+exec node dashboard/server.ts

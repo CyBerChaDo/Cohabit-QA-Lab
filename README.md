@@ -70,11 +70,16 @@ evidence, and `documentation/environment-findings.md` for the measured environme
 
 ## Getting Started
 
+**First time (after cloning):**
 ```bash
-npm ci                              # install dependencies from the lockfile (reproducible)
-npx playwright install --with-deps  # browsers plus system libraries
-npm run qa:smoke                    # the smoke suite (chromium, no configuration needed)
+./setup
 ```
+
+**Everyday:**
+```bash
+./qa-lab
+```
+This starts the dashboard at `http://127.0.0.1:4180` and attempts to open it in your browser.
 
 Local runs need **no secrets and no Cohabit URL**: the smoke suite targets this repository's own placeholder page. See `.env.example` for every configuration variable.
 

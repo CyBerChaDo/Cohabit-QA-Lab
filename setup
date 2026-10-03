@@ -1,0 +1,38 @@
+#!/bin/sh
+# Cohabit QA Lab — first-time setup
+# Run once after a fresh clone. Idempotent: safe to re-run.
+
+set -eu
+
+echo "== Cohabit QA Lab setup =="
+
+# 1. Prerequisite checks
+echo "[1/4] Checking prerequisites..."
+command -v node >/dev/null || { echo "✗ Node.js not found. Install Node 22+ first."; exit 1; }
+NODE_MAJOR=$(node -e "console.log(process.versions.node.split('.')[0])")
+[ "$NODE_MAJOR" -ge 22 ] || { echo "✗ Node.js >= 22 required (found $NODE_MAJOR)."; exit 1; }
+echo "    Node $(node -v) ✓"
+
+command -v npm >/dev/null || { echo "✗ npm not found."; exit 1; }
+echo "    npm $(npm -v) ✓"
+
+# 2. Install Node dependencies (reproducible)
+echo "[2/4] Installing npm dependencies (npm ci)..."
+npm ci
+
+# 3. Install Playwright browsers + system deps
+echo "[3/4] Installing Playwright browsers (this may take a minute)..."
+npx playwright install --with-deps chromium
+
+# 4. Verify installation (no QA suite execution)
+echo "[4/4] Verifying installation..."
+npx playwright --version
+echo "    Playwright ✓"
+
+echo ""
+echo "✓ Setup complete."
+echo ""
+echo "Next time, just run:"
+echo "  ./qa-lab"
+echo ""
+echo "This will start the dashboard at http://127.0.0.1:4180"
