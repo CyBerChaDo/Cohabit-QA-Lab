@@ -1561,6 +1561,79 @@ automated coverage expansion adds METRICS-002 to pin the decision as a reproduci
 - The alert engine is now a documented, testable seam for future on-demand extensions (ADR-0024
   keeps delivery local-only; ADR-0027 keeps everything advisory and read-only).
 
+### ADR-0034-amend-1 · Phase 18 Build 18.2 — The dashboard is the engine's second consumer · 2026-10-03
+
+The engine above was the single source of truth for the CLI, but not for the dashboard, which carried
+a private copy of the same logic.
+
+#### The defect this found
+
+`dashboard/server.ts` duplicated rule normalization, dot-path field resolution and the six-operator
+numeric comparison inline. The copy was faithful in isolation but was pointed at the wrong subject: it
+resolved rule field paths against `current.manifest.totals`, while the rules address `suite.failed`,
+`suite.timedOut` and `suite.passed`. `buildMetricsRecord` assigns `suite` *from* `manifest.totals`
+(`reporting/metrics.ts`), so `totals` is the *content* of `suite`, not the wrapper. The walk therefore
+hit `totals['suite']` → `undefined`, `Number(undefined)` → `NaN`, and the non-numeric guard skipped
+the comparison, leaving `triggered` `false` for every rule. **With the shipped rules config the
+dashboard could never report a fired alert**; it always rendered the all-passing state. Duplication
+had not merely cost a second definition, it had cost the feature.
+
+#### Decision
+
+1. **One evaluator, two consumers.** `reporting/metrics-alerts.ts` is the only place a rule is
+   normalized, resolved or compared. `dashboard/server.ts` calls `normalizeRules` and
+   `evaluateAlertRules` and deletes its inline copy; the dashboard gains no filesystem output and no
+   exit-code decision, both of which remain the CLI's (`decideExitCode`, artifact writing).
+2. **Both consumers evaluate the same record.** The dashboard takes the last record from
+   `MetricsStore.loadRecords()` — the identical selection `scripts/eval-alerts.ts` performs — and the
+   identical `reporting/metrics/rules.json`. The fired set and its config order are therefore
+   identical by construction rather than by agreement. One store read now serves both the alerts and
+   the metrics panel. The trade-off is deliberate: dashboard alerts describe the last *recorded*
+   run, so they lag the displayed run when `metrics:record` has not yet run, and parity is worth more
+   than freshness here.
+3. **The QI payload carries the schema version and the fired records verbatim.**
+   `alerts` becomes `{ available: true, schemaVersion, checked, fired } | null` rather than a
+   per-rule array. Versioning at the top level means the empty and all-passing cases still declare
+   `METRICS_ALERT_SCHEMA_VERSION`, which a fired-records array alone could not express; the shape
+   mirrors `recurrence`, which already uses `{ available, schemaVersion, … }`. `fired` holds the
+   engine's `MetricsAlertRecord[]` unmodified, in rule order.
+4. **`action` is typed as rule metadata only.** `MetricsAlertRule` gains
+   `action?: 'record'`. Previously the field existed in `rules.json` but in neither type, surviving
+   only as an unvalidated runtime extra through `normalizeRules`' unchecked cast. It is deliberately
+   **not** carried into `MetricsAlertRecord`: `METRICS_ALERT_SCHEMA_VERSION` stays 1 and the
+   persisted `reporting/metrics/alerts/*.json` artifact shape is unchanged. The literal union rather
+   than `string` states that `record` is the only supported action, which ADR-0024 already implies —
+   delivery is local-only, so a fired alert is written to an artifact and printed, never posted.
+5. **The renderer no longer judges anything.** `dashboard/web/app.js` reads `fired` and the existing
+   `quality.alerts.label` / `.passed` / `.fired` keys are reused unchanged — no new i18n. Because only
+   fired alerts render, the operator no longer sees a per-rule pass/fail card for rules that were
+   checked and passed; `checked` is retained in the payload so that count stays observable and
+   testable.
+6. **Fail-soft is preserved.** A missing rules file, an unparseable config, a corrupt or unseeded
+   store, or any throw leaves `alerts: null` and the panel hidden, exactly as before. The dashboard
+   remains local-first, read-only and non-gating (ADR-0024, ADR-0027).
+7. **METRICS-002 gains the delegation pin.** New coverage asserts that `action` survives
+   normalization but does not leak into the record, that the shipped `rules.json` fires exactly
+   `['METRICS-ALERT-001', 'METRICS-ALERT-002']` for a failing-and-timing-out record,
+   `['METRICS-ALERT-003']` for a zero-pass record and `[]` for a green one, and that the dashboard's
+   payload carries the engine's records verbatim. The negative assertions `'triggered' in alert` and
+   `'description' in alert` are false, and the renderer must not contain `a.triggered`: together these
+   are the regression guard against a private third evaluator reappearing.
+8. **No policy, threshold, store, dependency or production change.** The rules file is untouched, the
+   `metrics:alerts` command behaves identically, and nothing targets production. `REC-001` needed no
+   change: `RecommendationsInput.alerts` is declared but never read by any recommendation rule, so
+   only its type was updated.
+
+**Behaviour change, stated plainly.** The dashboard alert panel will now fire. Where it previously
+always showed all-passing, a run with failures, timeouts, or zero passes renders the fired state.
+This is the defect above being fixed, not a policy change, but it is operator-visible.
+
+**Verification status: NOT YET EXECUTED.** This amendment was recorded from source inspection only;
+the shell was unavailable throughout, so `npm run typecheck`, the focused METRICS-002 and RISK-001
+runs, `npm run metrics:alerts`, `npm run verify` and `git diff --check` have not been run against
+these edits. The claims above are design intent and must not be read as a green suite. Verification
+is the open item on this build.
+
 ---
 
 ## ADR-0035 — Synthetic performance measurement of the QA Lab's own engines (capability PERF, Phase 11)
@@ -2369,3 +2442,114 @@ Build 15.9 adds one deterministic autocomplete collector kind and one automated 
 - **Deliberate scope limits:** invalid-present-only token grammar; no requiring autocomplete, no purpose-correctness, no `inputmode`, no fieldset/legend, no button type, no message text/live timing/`aria-live`, no keyboard/focus behavior, no native dialog, no `touch-action`, no API/auth, no axe-core, no Cohabit-blocked contracts.
 
 **Verification (closeout, executed locally):** A11Y-026 targeted test 2 passed; A11Y-019/022/024/025 regression targeted tests 4 passed; `npm run typecheck` PASS; `npm run verify` PASS (84 entries, 73 automated, 11 not automated, 73 spec files); `npm run preflight` PASS; `npm run audit:deps` PASS with 0 vulnerabilities; `git diff --check` PASS; full `npm run qa:all`: 257 passed, 4 failed, 0 timed out, 0 skipped, 0 flaky, 0 policy violations, failure evidence 4/4. The 4 failures are the pre-existing local-vs-CI Linux visual baseline divergences (`RESP-002` — 12,715 pixels, `VISUAL-002 default` — 12,715 pixels, `VISUAL-002 details-expanded` — 13,786 pixels, `VISUAL-002 echo-submitted` — 13,342 pixels); snapshots were not changed. Firefox/WebKit remain CI-only under ADR-0001.
+
+---
+
+## ADR-0035 — Quality Intelligence fail-closed signal contract
+
+- **Status:** Accepted
+- **Date:** 2026-10-03
+- **Supersedes:** nothing (amends the Phase 18.2 alert payload shape recorded in ADR-0034-amend-1)
+- **Enforced by:** `dashboard/signal.ts` (`Signal<T>`, `ok`, `unseeded`, `failed`, `derive`),
+  `dashboard/server.ts` (`REQUIRED_QI_SIGNALS`, `assembleQi`, `resolveAdvisory`,
+  `buildQualityIntelligenceState(paths?)`), `dashboard/web/app.js` (`qualityIntelligenceNode`), and
+  the Phase 18.3 tests in `tests/smoke/RISK-001.spec.ts`, `REC-001.spec.ts`, `AF-001.spec.ts`,
+  `METRICS-001.spec.ts` and `METRICS-002.spec.ts`.
+
+### Context
+
+Every Quality Intelligence signal was `T | null`. A `null` could mean three different things and the
+dashboard could not tell them apart:
+
+1. a resolved signal whose content is legitimately empty;
+2. evidence that was never recorded — a fresh checkout;
+3. evidence that exists but is corrupt, malformed or unreadable.
+
+Seven bare `catch {}` blocks inside `buildQualityIntelligenceState` collapsed all three to `null` while
+the top-level `available` stayed `true`. The consequences were silent and operator-visible:
+
+- a corrupt `cluster-index.json` removed the defect-density card and said nothing;
+- a corrupt `metrics-store.json` removed the metrics panel **and** silently disabled alert evaluation,
+  because the missing latest record failed the alert guard rather than raising;
+- a corrupt flake registry removed both the flake and defect-density cards, since the two shared one
+  catch;
+- a corrupt rules file was indistinguishable from a store with no rules configured;
+- one shared catch let a risk-score failure blank the anomaly panel too.
+
+`recurrence` and `alerts` already carried a half-built `available: true` flag and `slo` a bare
+`available: boolean`, so the payload was already drifting toward a status field without a consistent
+rule for it.
+
+### Decision
+
+1. **Every signal is a `Signal<T>` envelope**, defined once in `dashboard/signal.ts`:
+
+   ```ts
+   type Signal<T> =
+     | { available: true;  unseeded: false; error: null;     data: T }
+     | { available: false; unseeded: true;  error: null;     data: null }
+     | { available: false; unseeded: false; error: string;  data: null };
+   ```
+
+   Both failure arms satisfy `{ available: false, error, data: null }`. `unseeded` is the single
+   discriminant between "evidence does not exist" and "evidence is broken".
+
+2. **Absence is never reported as corruption, and corruption is never downgraded to absence.**
+   `resolveAdvisory(present, label, read)` probes for the artifact first: absent ⇒ `unseeded()`,
+   present-but-unreadable ⇒ `failed("<label> is corrupt or unreadable: …")` with the artifact named.
+
+3. **Required signals gate availability; advisory signals degrade independently.**
+   `REQUIRED_QI_SIGNALS = ['policy', 'failureGate', 'slo', 'trend']`. `available` is true only when
+   every required signal resolved. Advisory failures never blank the panel but are reported twice:
+   in the payload's `degraded: string[]` and in their own envelope's `error`.
+
+4. **The seven bare catches are gone.** Each is replaced by an explicit resolution that binds the
+   error and names the artifact. Defect density and flake are resolved separately; risks and
+   anomalies are resolved separately.
+
+5. **An absent quarantine file is an empty registry, not missing evidence.** Nothing is quarantined
+   is a healthy, computable state, so flake analytics still resolve with `quarantinedIds: []`. Only
+   a present-but-unreadable file is a failure. (This is the one place the implementation deliberately
+   reads absence as a valid empty value rather than as `unseeded`, because the derived signal is
+   still meaningful.)
+
+6. **The pure recommender does not learn about the envelope.** `RecommendationsInput` keeps its
+   nullable shape; the dashboard unwraps at the boundary, so an unresolved signal arrives as `null` —
+   the shape every rule already understood. The always-true `available` flags that used to sit inside
+   `RecommendationsInput.slo` and `.alerts` are removed, because the envelope now owns availability.
+
+7. **`buildQualityIntelligenceState` takes optional path overrides** defaulting to the repository
+   paths, so a test can drive it from isolated temp directories. Zero-argument callers are unchanged.
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+|---|---|
+| Keep `T \| null` and add a separate `signalErrors` map | Keeps two sources of truth for the same fact and leaves every consumer able to ignore the second one. The envelope makes "unresolved" unrepresentable as a value. |
+| Make all seven signals gate `available` | One corrupt cluster index would remove policy, SLO, the gate and trend from view. Fail-closed should cost the broken signal, not the whole panel. |
+| Treat an absent quarantine file as `unseeded` | Hides the flake card on any repo that never quarantines a test. Absence of an optional registry is a meaningful empty state, not missing evidence. |
+| Change `validateStore()` to report corrupt JSON instead of throwing | Out of scope: the stores' fail-closed read behaviour is pinned by AF-001/METRICS-001 and INFRA-011. The dashboard now names the artifact from its own read, so it does not depend on `validateStore()` throwing. |
+| Add a new catalog entry for the Phase 18.3 tests | Extends existing specs instead, so `npm run verify` and every recorded catalog count are untouched. |
+
+### Rationale
+
+- **The three states already had a rendering path.** `app.js` distinguished `!qi.available` (error
+  banner) from `available` with no policy/SLO ("more execution history needed"). The defect was
+  entirely server-side, so the client change is an unwrap rather than new UI.
+- **Naming the artifact is the actionable part.** "cluster-index.json is corrupt or unreadable" tells
+  an operator what to fix; `null` tells them nothing.
+- **Determinism is preserved.** The envelope is pure and carries no clock or randomness, so identical
+  evidence still produces a byte-identical payload.
+- **No reader, store or engine changed.** This is a QI-assembly concern only, which is why the diff
+  stays small and the blast radius is contained.
+
+### Deliberate scope limits
+
+- No new store, engine, dependency or catalog entry; no production execution, external service or AI.
+- The four bare catches outside QI (HTTP 404, `decodeURIComponent`, best-effort `/tmp` writes) are
+  routing and I/O concerns, not signals, and are unchanged.
+- `v1.0.0` and tagged history are untouched.
+
+**Verification:** NOT YET EXECUTED. The shell was unavailable throughout implementation (`echo` and
+`npm run typecheck` both timed out), so no command was run and no result is claimed. Phase 18.2's
+post-REC-001-fix typecheck is likewise still unverified.

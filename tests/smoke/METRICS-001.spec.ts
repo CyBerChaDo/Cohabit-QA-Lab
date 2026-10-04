@@ -11,7 +11,7 @@
 import { test, expect } from '../../fixtures/test.ts';
 import { TEST_CATALOG } from '../../test-cases/index.ts';
 import { MetricsStore, MetricsStoreError, buildMetricsRecord, METRICS_STORE_SCHEMA_VERSION } from '../../reporting/metrics.ts';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -87,5 +87,48 @@ test.describe('METRICS-001 metrics store contract', () => {
     expect(entry).toBeDefined();
     expect(entry?.status).toBe('automated');
     expect(entry?.specPath).toBe('tests/smoke/METRICS-001.spec.ts');
+  });
+
+  test.describe('Phase 18.3 (F7) — corruption is reported, not swallowed', () => {
+    test('an absent store is unseeded, not corrupt', { tag: ['@METRICS-001'] }, () => {
+      const { store, dispose } = tempStore();
+      try {
+        // No metrics-store.json: a fresh store. The dashboard reads this as "no evidence", never
+        // as corruption, and alert evaluation simply has nothing to evaluate.
+        expect(store.loadIndex().recordCount).toBe(0);
+        expect(store.loadRecords()).toEqual([]);
+      } finally { dispose(); }
+    });
+
+    test('a malformed metrics index throws instead of reading as empty', { tag: ['@METRICS-001'] }, () => {
+      const { store, dir, dispose } = tempStore();
+      try {
+        store.record(syntheticRecord('run-001'));
+        writeFileSync(join(dir, 'metrics-store.json'), '{ not json', 'utf8');
+        // The index exists but is unreadable, so the store is present and broken. Failing closed
+        // here is what lets the dashboard name the artifact instead of showing a silent blank.
+        expect(() => store.loadIndex()).toThrow();
+        expect(() => store.loadRecords()).toThrow();
+      } finally { dispose(); }
+    });
+
+    test('a malformed record fails the load even when the index is valid', { tag: ['@METRICS-001'] }, () => {
+      const { store, dir, dispose } = tempStore();
+      try {
+        store.record(syntheticRecord('run-001'));
+        writeFileSync(join(dir, 'records', 'run-001.json'), '{ corrupt', 'utf8');
+        expect(() => store.loadRecords()).toThrow();
+      } finally { dispose(); }
+    });
+
+    test('validateStore reports a schema mismatch rather than throwing', { tag: ['@METRICS-001'] }, () => {
+      const { store, dir, dispose } = tempStore();
+      try {
+        store.record(syntheticRecord('run-001'));
+        const index = store.loadIndex();
+        writeFileSync(join(dir, 'metrics-store.json'), JSON.stringify({ ...index, schemaVersion: 99 }), 'utf8');
+        expect(store.validateStore()).toContainEqual(expect.stringContaining('schemaVersion'));
+      } finally { dispose(); }
+    });
   });
 });

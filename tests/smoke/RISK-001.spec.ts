@@ -1,8 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { test, expect } from '../../fixtures/test.ts';
 import { TEST_CATALOG } from '../../test-cases/index.ts';
 import type { HistoryEntry } from '../../reporting/history.ts';
+import { recordRunToHistory } from '../../reporting/history-boundary.ts';
+import { FailuresStore } from '../../reporting/failures.ts';
 import {
   buildRiskScores,
   detectAnomalies,
@@ -163,10 +166,11 @@ test.describe('RISK-001 per-test risk and anomaly detection', () => {
     const state: any = buildQualityIntelligenceState();
     expect('risks' in state).toBe(true);
     expect('anomalies' in state).toBe(true);
-    expect(state.risks === null || Array.isArray(state.risks)).toBe(true);
-    expect(state.anomalies === null || Array.isArray(state.anomalies)).toBe(true);
-    if (Array.isArray(state.risks)) {
-      for (const r of state.risks) {
+    // Phase 18.3 (F7): both are Signal envelopes, so the payload is the envelope's `data`.
+    expect(state.risks.available ? Array.isArray(state.risks.data) : true).toBe(true);
+    expect(state.anomalies.available ? Array.isArray(state.anomalies.data) : true).toBe(true);
+    if (state.risks.available) {
+      for (const r of state.risks.data) {
         expect(r.catalogId).toBeDefined();
         expect(r.riskScore).toBeGreaterThanOrEqual(0);
         expect(r.observedFacts).toBeDefined();
@@ -286,5 +290,355 @@ test.describe('RISK-001 per-test risk and anomaly detection', () => {
     expect(appSource).toContain('qualityIntelligenceNode');
     expect(appSource).toContain('renderTrend');
     expect(appSource).toContain('renderHistory');
+  });
+
+  /* --------------------------------------- Phase 18.3 (F7) — fail-closed signal contract --- */
+
+  /**
+   * An isolated directory that is always removed, so no test can leak state into another.
+   */
+  function tempDir(name: string): { dir: string; dispose: () => void } {
+    const dir = join(tmpdir(), `cohabit-qi-${name}-${Math.random().toString(36).slice(2)}`);
+    mkdirSync(dir, { recursive: true });
+    return { dir, dispose: () => rmSync(dir, { recursive: true, force: true }) };
+  }
+
+  /**
+   * Seed an isolated history store with real-shaped manifests.
+   *
+   * `recordRunToHistory` refuses a manifest whose record `file` is not absolute, so the spec path is
+   * resolved from the process cwd. The directory is always injected, so nothing written here can
+   * reach the repository's persistent history (reporting/history-boundary.ts).
+   */
+  function seedHistory(
+    dir: string,
+    runs: Array<{ runId: string; startedAt: string; passed: number; failed: number }>,
+  ): void {
+    const specFile = join(process.cwd(), 'tests', 'smoke', 'RISK-001.spec.ts');
+    for (const run of runs) {
+      const tests = [
+        ...Array.from({ length: run.passed }, (_, i) => ({
+          catalogId: `RISK-${String(i + 1).padStart(3, '0')}`,
+          kind: 'test' as const,
+          title: `Synthetic passed ${i + 1}`,
+          file: specFile,
+          project: 'chromium-desktop',
+          browser: 'chromium',
+          tags: [],
+          outcome: 'passed' as const,
+          expectedStatus: 'passed' as const,
+          durationMs: 1,
+          retry: 0,
+          workerIndex: 0,
+          failureSummary: null,
+        })),
+        ...Array.from({ length: run.failed }, (_, i) => ({
+          catalogId: `RISK-${String(run.passed + i + 1).padStart(3, '0')}`,
+          kind: 'test' as const,
+          title: `Synthetic failed ${i + 1}`,
+          file: specFile,
+          project: 'chromium-desktop',
+          browser: 'chromium',
+          tags: [],
+          outcome: 'failed' as const,
+          expectedStatus: 'passed' as const,
+          durationMs: 1,
+          retry: 0,
+          workerIndex: 0,
+          failureSummary: 'synthetic failure',
+        })),
+      ];
+      recordRunToHistory(
+        {
+          schemaVersion: 2,
+          generatedAt: run.startedAt,
+          run: { runId: run.runId, startedAt: run.startedAt, durationMs: 1, expectedTests: tests.length, status: 'completed' },
+          target: { environment: 'local', safetyClass: 'local', baseUrlHost: '127.0.0.1', production: false },
+          gitCommit: null,
+          catalogSnapshot: { catalogTotal: 1, automatedTotal: 1, nonRetiredTotal: 1, nonAutomated: 0 },
+          projects: ['chromium-desktop'],
+          artifactPolicy: { name: 'restricted', trace: 'off', screenshot: 'off', video: 'off', storageState: 'forbidden', consoleLogs: 'off', networkBodies: 'off' },
+          coverage: { catalogTotal: 1, nonRetiredTotal: 1, automatedTotal: 1, nonAutomated: 0, plannedEligible: 1, excludedByPolicy: 0, plannedCatalogIds: ['RISK-001'] },
+          risk: {},
+          excludedByPolicy: [],
+          nonAutomatedList: [],
+          policyViolations: [],
+          totals: { total: tests.length, passed: run.passed, failed: run.failed, timedOut: 0, skipped: 0, interrupted: 0, flaky: 0 },
+          setup: { projects: ['chromium-desktop'], authReuseVariants: [], totals: { total: 0, passed: 0, failed: 0 } },
+          tests,
+        } as never,
+        dir,
+      );
+    }
+  }
+
+  /** Two clean execution runs: enough for a baseline/current comparison. */
+  function seedTwoRuns(dir: string): void {
+    seedHistory(dir, [
+      { runId: 'run-1', startedAt: '2026-09-19T20:00:00.000Z', passed: 10, failed: 0 },
+      { runId: 'run-2', startedAt: '2026-09-19T21:00:00.000Z', passed: 10, failed: 0 },
+    ]);
+  }
+
+  test.describe('Phase 18.3 (F7) — fail-closed signal contract', () => {
+    test('unseeded evidence is reported as unseeded, never as corruption', { tag: ['@RISK-001'] }, async () => {
+      const { buildQualityIntelligenceState } = await import('../../dashboard/server.ts');
+      const history = tempDir('unseeded-history');
+      const failures = tempDir('unseeded-failures');
+      const metrics = tempDir('unseeded-metrics');
+      try {
+        const state: any = buildQualityIntelligenceState({
+          historyDir: history.dir,
+          failuresDir: failures.dir,
+          metricsDir: metrics.dir,
+        });
+
+        // A fresh checkout is a healthy state with nothing recorded yet — not a fault.
+        expect(state.available).toBe(true);
+        expect(state.error).toBeNull();
+        expect(state.degraded).toEqual([]);
+        expect(state.policy.unseeded).toBe(true);
+        expect(state.policy.error).toBeNull();
+        expect(state.slo.unseeded).toBe(true);
+        expect(state.failureClusters.unseeded).toBe(true);
+        expect(state.metrics.unseeded).toBe(true);
+
+        // Regression guard: absence of evidence must never be described as corruption.
+        expect(JSON.stringify(state)).not.toContain('corrupt');
+      } finally {
+        history.dispose();
+        failures.dispose();
+        metrics.dispose();
+      }
+    });
+
+    test('a corrupt cluster index is a named failure, not an unseeded store', { tag: ['@RISK-001'] }, async () => {
+      const { buildQualityIntelligenceState } = await import('../../dashboard/server.ts');
+      const history = tempDir('corrupt-index-history');
+      const failures = tempDir('corrupt-index-failures');
+      const metrics = tempDir('corrupt-index-metrics');
+      try {
+        seedTwoRuns(history.dir);
+        // The index exists but is unreadable, so the store is present and broken — not absent.
+        writeFileSync(join(failures.dir, 'cluster-index.json'), '{ not json', 'utf8');
+
+        const state: any = buildQualityIntelligenceState({
+          historyDir: history.dir,
+          failuresDir: failures.dir,
+          metricsDir: metrics.dir,
+        });
+
+        expect(state.available).toBe(true);
+        expect(state.error).toBeNull();
+        // Defect density reads the index for its run count, so it is the signal that fails.
+        expect(state.degraded).toEqual(['slo.defectDensity']);
+        expect(state.slo.available).toBe(true);
+        expect(state.slo.data.defectDensity).toBeNull();
+        expect(state.slo.data.flake).not.toBeNull();
+      } finally {
+        history.dispose();
+        failures.dispose();
+        metrics.dispose();
+      }
+    });
+
+    test('a corrupt cluster record fails every signal that reads it', { tag: ['@RISK-001'] }, async () => {
+      const { buildQualityIntelligenceState } = await import('../../dashboard/server.ts');
+      const history = tempDir('corrupt-record-history');
+      const failures = tempDir('corrupt-record-failures');
+      const metrics = tempDir('corrupt-record-metrics');
+      try {
+        seedTwoRuns(history.dir);
+        new FailuresStore(failures.dir).recordRun(
+          [
+            {
+              clusterId: 'AF-0000000001',
+              signature: 'expected 2 to be 3',
+              catalogId: 'RISK-001',
+              failureClass: 'assertion',
+              affectedTests: ['RISK-001'],
+              affectedProjects: ['chromium-desktop'],
+              affectedBrowsers: ['chromium'],
+              runId: 'run-1',
+              occurrenceCount: 1,
+              evidence: { sampleFailureSummary: 'expected 2 to be 3', sampleTitles: ['Synthetic failed 1'], sharedPatterns: ['expected 2 to be 3'] },
+              similarity: { method: 'normalized-signature', strength: 'exact', basis: 'These failures share the same normalized failure signature.' },
+            },
+          ],
+          'run-1',
+          '2026-09-19T20:00:00.000Z',
+        );
+        // Corrupt the immutable record after a valid index was derived from it.
+        writeFileSync(join(failures.dir, 'records', 'run-1.json'), '{ corrupt', 'utf8');
+
+        const state: any = buildQualityIntelligenceState({
+          historyDir: history.dir,
+          failuresDir: failures.dir,
+          metricsDir: metrics.dir,
+        });
+
+        expect(state.available).toBe(true);
+        expect(state.error).toBeNull();
+        expect(state.degraded).toEqual(['failureClusters', 'recurrence', 'slo.defectDensity']);
+        for (const name of ['failureClusters', 'recurrence']) {
+          expect(state[name].available).toBe(false);
+          expect(state[name].unseeded).toBe(false);
+          expect(state[name].error).toContain('cluster-index.json');
+          expect(state[name].data).toBeNull();
+        }
+        expect(state.slo.data.defectDensity).toBeNull();
+        // Flake reads only the quarantine registry, so it must survive a broken failure store.
+        expect(state.slo.data.flake).not.toBeNull();
+      } finally {
+        history.dispose();
+        failures.dispose();
+        metrics.dispose();
+      }
+    });
+
+    test('a corrupt metrics index fails metrics instead of silently nulling alerts', { tag: ['@RISK-001'] }, async () => {
+      const { buildQualityIntelligenceState } = await import('../../dashboard/server.ts');
+      const history = tempDir('corrupt-metrics-history');
+      const failures = tempDir('corrupt-metrics-failures');
+      const metrics = tempDir('corrupt-metrics-store');
+      try {
+        seedTwoRuns(history.dir);
+        writeFileSync(join(metrics.dir, 'metrics-store.json'), '{ not json', 'utf8');
+
+        const state: any = buildQualityIntelligenceState({
+          historyDir: history.dir,
+          failuresDir: failures.dir,
+          metricsDir: metrics.dir,
+        });
+
+        expect(state.available).toBe(true);
+        expect(state.degraded).toEqual(['metrics']);
+        expect(state.metrics.available).toBe(false);
+        expect(state.metrics.unseeded).toBe(false);
+        expect(state.metrics.error).toContain('metrics-store.json');
+        expect(state.metrics.data).toBeNull();
+        // With no readable record there is nothing to evaluate, so alerts are unseeded rather than
+        // a bare null that cannot be distinguished from "no rules configured".
+        expect(state.alerts.unseeded).toBe(true);
+        expect(state.alerts.error).toBeNull();
+      } finally {
+        history.dispose();
+        failures.dispose();
+        metrics.dispose();
+      }
+    });
+
+    test('a corrupt quarantine registry fails flake without taking defect density with it', { tag: ['@RISK-001'] }, async () => {
+      const { buildQualityIntelligenceState } = await import('../../dashboard/server.ts');
+      const history = tempDir('corrupt-quarantine-history');
+      const failures = tempDir('corrupt-quarantine-failures');
+      const metrics = tempDir('corrupt-quarantine-metrics');
+      const quarantine = tempDir('corrupt-quarantine-registry');
+      try {
+        seedTwoRuns(history.dir);
+        writeFileSync(join(quarantine.dir, 'quarantine.json'), '{ not json', 'utf8');
+
+        const state: any = buildQualityIntelligenceState({
+          historyDir: history.dir,
+          failuresDir: failures.dir,
+          metricsDir: metrics.dir,
+          quarantinePath: join(quarantine.dir, 'quarantine.json'),
+        });
+
+        expect(state.available).toBe(true);
+        expect(state.degraded).toEqual(['slo.defectDensity', 'slo.flake']);
+        expect(state.slo.available).toBe(true);
+        expect(state.slo.data.flake).toBeNull();
+        expect(state.slo.data.defectDensity).toBeNull();
+      } finally {
+        history.dispose();
+        failures.dispose();
+        metrics.dispose();
+        quarantine.dispose();
+      }
+    });
+
+    test('an absent quarantine file is an empty registry, not missing evidence', { tag: ['@RISK-001'] }, async () => {
+      const { buildQualityIntelligenceState } = await import('../../dashboard/server.ts');
+      const history = tempDir('no-quarantine-history');
+      const failures = tempDir('no-quarantine-failures');
+      const metrics = tempDir('no-quarantine-metrics');
+      try {
+        seedTwoRuns(history.dir);
+
+        const state: any = buildQualityIntelligenceState({
+          historyDir: history.dir,
+          failuresDir: failures.dir,
+          metricsDir: metrics.dir,
+          quarantinePath: join(failures.dir, 'does-not-exist.json'),
+        });
+
+        // Nothing is quarantined is a healthy, computable state — so flake analytics still resolve.
+        expect(state.slo.data.flake).not.toBeNull();
+        expect(state.slo.data.flake.quarantinedIds).toEqual([]);
+        expect(state.degraded).not.toContain('slo.flake');
+      } finally {
+        history.dispose();
+        failures.dispose();
+        metrics.dispose();
+      }
+    });
+
+    test('a corrupt history store fails the whole panel closed', { tag: ['@RISK-001'] }, async () => {
+      const { buildQualityIntelligenceState } = await import('../../dashboard/server.ts');
+      const history = tempDir('corrupt-history');
+      const failures = tempDir('corrupt-history-failures');
+      const metrics = tempDir('corrupt-history-metrics');
+      try {
+        writeFileSync(join(history.dir, 'index.json'), '{ not json', 'utf8');
+
+        const state: any = buildQualityIntelligenceState({
+          historyDir: history.dir,
+          failuresDir: failures.dir,
+          metricsDir: metrics.dir,
+        });
+
+        // History is required: without it there is nothing to compare, so the panel is unavailable
+        // rather than quietly showing a partial view.
+        expect(state.available).toBe(false);
+        expect(state.error).toContain('history store is corrupt or unreadable');
+        expect(state.policy.available).toBe(false);
+        expect(state.slo.available).toBe(false);
+        expect(state.trend.available).toBe(false);
+        // Every signal still carries the envelope, so no consumer meets a bare null.
+        for (const name of ['policy', 'failureGate', 'slo', 'failureClusters', 'recurrence', 'alerts', 'metrics', 'recommendations', 'risks', 'anomalies', 'trend']) {
+          expect(state[name].data).toBeNull();
+          expect(typeof state[name].error).toBe('string');
+        }
+      } finally {
+        history.dispose();
+        failures.dispose();
+        metrics.dispose();
+      }
+    });
+
+    test('advisory failures never clear availability, required ones always do', { tag: ['@RISK-001'] }, async () => {
+      const { buildQualityIntelligenceState } = await import('../../dashboard/server.ts');
+      const history = tempDir('gating-history');
+      const failures = tempDir('gating-failures');
+      const metrics = tempDir('gating-metrics');
+      try {
+        seedTwoRuns(history.dir);
+        writeFileSync(join(failures.dir, 'cluster-index.json'), '{ not json', 'utf8');
+
+        const advisory: any = buildQualityIntelligenceState({
+          historyDir: history.dir,
+          failuresDir: failures.dir,
+          metricsDir: metrics.dir,
+        });
+        expect(advisory.available).toBe(true);
+        expect(advisory.error).toBeNull();
+        expect(advisory.degraded.length).toBeGreaterThan(0);
+      } finally {
+        history.dispose();
+        failures.dispose();
+        metrics.dispose();
+      }
+    });
   });
 });

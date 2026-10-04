@@ -2099,3 +2099,69 @@ regressions. No snapshots were altered and no visual tests were modified to hide
 - GitHub Actions: NOT YET RUN on the frozen tree — no CI green is claimed.
 - Freeze proceeds only via candidate commit → push → successful Actions run → close-out run-id record.
 
+### Phase 17.3 · Frozen-tree CI record reconciliation · DOCUMENTATION ONLY
+
+This subsection reconciles two records that appeared to disagree about the frozen tree's CI state. It
+adds evidence only: no code, test, snapshot, configuration, workflow, package file or tag was changed,
+and no earlier phase record was rewritten.
+
+**Verified directly from this repository's `.git` directory:**
+
+| Fact | Value | Source |
+|---|---|---|
+| `v1.0.0` tag target | **`f36e57b2e04f58da450b7a151c7133abaac82074`** | `.git/refs/tags/v1.0.0` |
+| Tag form | **lightweight** — the ref holds a commit SHA directly; no annotated tag object, no `packed-refs`, no `logs/refs/tags/` | `.git/refs/tags/v1.0.0`; `.git/packed-refs` absent; `.git/logs/refs/` |
+| The tagged commit exists | yes — loose object `.git/objects/f3/6e57b2e04f58da450b7a151c7133abaac82074` | `.git/objects/f3/` |
+| `master` | `9d288c1adde32d4d3a9d672d6a8baf893c5be63b` | `.git/refs/heads/master` |
+| `origin/master` | `9d288c1adde32d4d3a9d672d6a8baf893c5be63b` — in sync with local | `.git/refs/remotes/origin/master` |
+| Remote | `https://github.com/CyBerChaDo/Cohabit-QA-Lab.git` | `.git/config` |
+| `efd6c67235bd5fd0b31aaa1c512344d46fb1c432` | on `master`, **three commits behind `HEAD`**; subject **"test: serialize OPS-004 across CI browsers"** | `.git/logs/refs/heads/master` entry 86; `.git/logs/HEAD` entry 88 |
+| Its child | `fb9f243e21fe0137faf8e64dfa0184b16e181cdc`, subject **"docs: finalize v1.0.0 CI verification record"** | `.git/logs/refs/heads/master` entry 87 |
+| `f36e57b2` in the reflogs | **absent** from all entries of both `.git/logs/HEAD` and `.git/logs/refs/heads/master` | both reflogs |
+| `43d441ab4b1ddcb7a7860907309b70443672941f` | on `master` (entry 50), subject **"Add CI visual regression baselines"**; an **ancestor** of `efd6c672` | `.git/logs/refs/heads/master` |
+| `0b9e1d672887bc23a3e23c9e5c74917a0e3f0389` | on `master` (entry 51), subject **"Complete Phase 14 Build 4.2 CI parallel execution"** | `.git/logs/refs/heads/master` |
+| Tag creation time | **not recoverable** — no tag reflog exists | `.git/logs/refs/` |
+| Most recent local run commit | `fb9f243e21fe0137faf8e64dfa0184b16e181cdc`, 252 expected, `status: "failed"` | `artifacts/run-manifest.json` |
+
+**What this establishes.** `efd6c672…` and `f36e57b2…` are **different commits**. `CHANGELOG.md` records
+GitHub Actions run `36979733180` against `efd6c672…`, while the `v1.0.0` tag points at `f36e57b2…`.
+**That run therefore did not execute against the tagged commit**, and the CHANGELOG's description of
+`efd6c672…` as "the freeze commit" is **not supported by the tag ref**.
+
+**What this does not establish, and is deliberately not guessed.** The ancestry between `f36e57b2…`
+and `efd6c672…` / `fb9f243e…` / `9d288c1a…` is **undetermined**. The tagged commit's message, date,
+author and parent could not be read: its object is zlib-compressed and no shell was available in this
+session to decompress it, and it appears in no reflog entry. This section therefore does **not** claim
+that the Phase 16 "NOT YET RUN on the frozen tree" bullet was stale, and does **not** claim that the
+run either post-dates or pre-dates the tag. Both remain open.
+
+**Standing of the earlier records.** The Phase 16 bullet "GitHub Actions: NOT YET RUN on the frozen
+tree — no CI green is claimed" is **preserved above verbatim** as the as-of Phase 16 statement.
+`CHANGELOG.md` is **not modified by this phase**. What this section changes is only how the two records
+relate to each other: they are no longer two mutually exclusive claims about the same commit, because
+the tag evidence shows they concern **different** commits. Neither record is retracted.
+
+**Unchanged and still true.** **No CI-green claim is valid for the `v1.0.0` tag**, and in fact no CI
+verdict of any kind is recorded for the tagged commit: the one run that exists on this line
+(`36979733180`) targeted a different commit. The four known visual divergences (`RESP-002`;
+`VISUAL-002` `default`, `details-expanded`, `echo-submitted`) remain open and are registered in
+`documentation/accepted-failures.md`.
+
+**The green-baseline evidence is unaffected and keeps its distinct meaning.** Run `36380511181` at
+`43d441a` remains the recorded green three-browser serial CI run that established the committed
+`*-linux` baselines matched that CI environment **at that commit**. The reflog places `43d441a`
+(entry 50) **before** `efd6c672` (entry 86) on `master`, so the two CI runs are genuinely ordered:
+run `36979733180` is the **later** one, and it was **not green** because of the four known visual
+divergences. This ordering is verified; the ordering of the tag relative to either commit is not.
+Phase 17.3 merges, supersedes and recharacterises neither run.
+
+**To close the remaining ancestry question**, run the following (none was executable in this session):
+
+```
+git cat-file -p f36e57b2e04f58da450b7a151c7133abaac82074
+git log -1 --format='%H %ci %s' v1.0.0
+git merge-base --is-ancestor f36e57b2e04f58da450b7a151c7133abaac82074 efd6c67235bd5fd0b31aaa1c512344d46fb1c432 && echo ANCESTOR || echo NOT_ANCESTOR
+git merge-base --is-ancestor efd6c67235bd5fd0b31aaa1c512344d46fb1c432 f36e57b2e04f58da450b7a151c7133abaac82074 && echo ANCESTOR || echo NOT_ANCESTOR
+git rev-list --count f36e57b2e04f58da450b7a151c7133abaac82074..master
+```
+

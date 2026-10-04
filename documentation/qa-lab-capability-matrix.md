@@ -55,9 +55,12 @@ The QA Lab is **complete** the day **all of the following hold together**:
 4. **The definition-of-done checklist (§9) is fully ticked** and the phase-status document records
    the close-out.
 
-"Complete" is a **finite state**, not a direction. The endpoint of the build order in §8, once
-reached, closes the matrix; later work is product-driven maintenance of the QA platform itself, not
-roadmap.
+"Complete" is a **finite state**, not a direction. The endpoint of the build order in §8 was
+reached at the Phase 8.2 close-out, which closed the matrix as a standalone QA product. Work executed
+afterwards (Phases 9-16) was post-freeze standalone maintenance recorded in `phase-status.md`, not a
+reopened roadmap. Documentation-only governance continued afterwards in Phase 17.1 (this matrix
+reconciled) and Phase 17.2 (`documentation/accepted-failures.md`); work that is still unwritten is
+listed in §10.
 
 ---
 
@@ -72,7 +75,12 @@ suite (0 failed, 0 timed out, 0 skipped, 1/1 setup task, 0 policy violations)). 
 its runner-verified baseline `5a5451a`; Phase 5's six optional enrichment builds were freeze-verified
 (baseline `9612f60`); Phase 6/6.5 delivered the verified QI dashboard (baseline `98cedac`); Phase 7
 was certified and frozen on `98cedac` (WS-1..WS-10 PASS); and Phase 8.1 (deterministic failure
-recurrence) was completed and verified on baseline `135b8fe` (**qa:all 172/172, 0 failed, 0 skipped**).
+recurrence) was completed and verified on baseline `135b8fe` (**qa:all 172/172, 0 failed, 0 skipped**),
+and the Phase 8.2 close-out declared the standalone endpoint reached. Phase 9 added the visual-regression
+baselines (ADR-0033) and Phase 10 expanded automated coverage (ADR-0034, `qa:all` 189/189); Phase 13
+froze the release on baseline `5018c9d` (**qa:all 245/245**); Phase 14 hardened parallel safety
+(ADR-0040, three recorded 687/687 runs with byte-identical projections); and Phase 16 added the guided
+first-run and safe-run trigger, freezing at `acf82b5`.
 Phase 11 delivered the synthetic, real-data and dashboard-route perf harnesses (C1/C2/C3, ADR-0035..0037,
 PERF-001..004) and hardened their regression decision/gating layer into a pinned contract (Build 4,
 ADR-0038, PERF-005). Phase 12 expanded the accessibility baseline from one collector (A11Y-001, three
@@ -83,9 +91,12 @@ content, the aria-expanded/aria-controls consistency contract, and incomplete mo
 plus the modal-dialog focus contract measured separately as behaviour over real key presses (focus
 enters, stays contained, cycles, dismisses on Escape, returns to the opener) so neither dialog check
 can cover for the other, plus the 44px/24px touch-target
-boundary — proven sharp in both directions on repository-owned furniture (ADR-0039, A11Y-002..015,
-RESP-003). The catalog holds **70 entries (59 automated)**; the remaining 11 are non-automated — 2 manual by
-design and 9 blocked on supplied inputs, each with a machine-checkable gate condition and owning ADR
+boundary — proven sharp in both directions on repository-owned furniture (ADR-0039, A11Y-002..026,
+RESP-003). Phase 15 then added the touch-target and API-surface builds (A11Y-016..026, API-002/003) and
+Phase 16 added the guided first-run run controls (OPS-004), each under the documented
+release-blocking justification Phase 13's freeze requires. The catalog holds **85 entries (74 automated,
+74 spec files)**; the remaining 11 are non-automated — 2 manual by design (AUTH-002, A11Y-009) and 9
+blocked on supplied inputs, each with a machine-checkable gate condition and owning ADR
 (§11 of `documentation/cohabit-integration-prerequisites.md`). Earlier green gates were smoke 48/48 and production dry-run 4/4
 (Phase 2, verified 2026-09-15). The strengths that are real
 now: a catalog with stable test identities, production-safety enforced at three layers (no mutating
@@ -96,9 +107,12 @@ ownership with teardown verification**, **a proven visual-regression engine with
 network conditioning and fault injection**, **git-history secret scanning**, **a dependency audit in
 the static gate**, **a full local Chromium viewport matrix**, and an automated foundation that tests
 itself. Everything that remains is either finite standalone work (§5) or **deliberately deferred by a
-recorded ADR** because it only has meaning against an external system-under-test (§6). The path from
-here to a finished Lab is the close-out (§8) with a clear endpoint;
-no external application is part of the definition of done.
+recorded ADR** because it only has meaning against an external system-under-test (§6). The standalone
+finish line in §8 was reached at the Phase 8.2 close-out; Phases 9–16 were then executed and are
+recorded in `documentation/phase-status.md` under the release-blocking justification Phase 13's freeze
+requires. **Phase 17.1-17.2 are executed documentation-only governance, and anything beyond them is
+future capability, not implemented functionality; §10 separates the two.** No external application is
+part of the definition of done.
 
 ---
 
@@ -115,13 +129,13 @@ work.
 | A | Core orchestration | ✅ | — | P0 | yes | — |
 | B | Catalog & planning | ✅ | — | P0 | yes | — |
 | C | Browser & device coverage | ✅ | ⚪ | P0 | yes | Firefox/WebKit verdicts recorded on a real runner (ADR-0001, run 35365221584); local chromium matrix (ADR-0009); real-page responsive checks deferred (ADR-0021) |
-| D | API / backend verification | ⚪ | ⚪ | P1 | no | deferred — ADR-0020 |
+| D | API / backend verification | ⚪ | ⚪ | P1 | no | no speculative external API harness — ADR-0020; a local read-only GET-only JSON contract exists for repository-owned furniture (API-002/003, Phase 15.2) |
 | E | Authentication & authorization | ✅ | ⚪ | P0 | yes | machinery ✅ (ADR-0003); real sign-in deferred (ADR-0003, ADR-0017) |
 | F | Security | ✅ | ⚪ | P0 | yes | SEC-001 automated; production calibration deferred (open decision 6) |
 | G | Privacy (evidence) | ✅ | — | P0 | yes | — |
 | H | Data integrity (synthetic) | ✅ | — | P1 | yes | ADR-0013 |
 | I | DB / schema / migration | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
-| J | Accessibility | ✅ | ⚪ | P0 | yes | semantics measured two-directionally and the modal-dialog focus contract measured as behaviour (A11Y-001..015, ADR-0039); full WCAG scanner (axe-core) deferred (ADR-0002, ADR-0007) |
+| J | Accessibility | ✅ | ⚪ | P0 | yes | semantics measured two-directionally and the modal-dialog focus contract measured as behaviour (A11Y-001..026, ADR-0039); full WCAG scanner (axe-core) deferred (ADR-0002, ADR-0007) |
 | K | Visual regression | ✅ | ⚪ | P1 | yes | VISUAL-001 (byte-stable engine); VISUAL-002 (thresholded pixel-diff with committed reference snapshots) |
 | L | Performance | ✅ | ⚪ | P2 | no | synthetic + real-data + dashboard-route measurement of the Lab's own engines, with the regression decision/gating layer hardened (ADR-0035..ADR-0038, PERF-001..005); real-target timing deferred — ADR-0021 |
 | M | Load / stress | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
@@ -139,7 +153,7 @@ work.
 | Y | Config validation | ✅ | — | P0 | yes | ADR-0006 |
 | Z | Observability / telemetry | ✅ | — | P1 | yes | ADR-0010, ADR-0015; metrics store + alerting hooks (Z) **COMPLETE — BUILD 2 verified** (commit `f8c713d`, run `35392679944`); alert evaluation pinned by METRICS-002 (ADR-0034) |
 | AA | Release gates | ✅ | — | P0 | yes | — |
-| AB | CI/CD | ✅ | — | P0 | yes | pipeline defined & composed (ADR-0019); **runner execution verified** — run 35365221584 green on GitHub-hosted ubuntu-latest |
+| AB | CI/CD | ✅ | — | P0 | yes | pipeline defined & composed (ADR-0019); **runner execution verified** — run 35365221584 green on GitHub-hosted ubuntu-latest; parallel-safety policy and proof runs recorded (ADR-0040) |
 | AC | Scheduling | ⚪ | ⚪ | P0 | no | deferred — ADR-0021 |
 | AD | Synthetic monitoring | ✅ | ⚪ | P1 | yes | HEALTH-001..003 + INFRA-015; real-target calibration deferred (open decision 5) |
 | AE | Test-data generation & cleanup | ✅ | ⚪ | P1 | yes | ADR-0013; real environments deferred (ADR-0021) |
@@ -160,7 +174,7 @@ work.
 | AT | Dashboard | ✅ | — | P0 | yes | READ-ONLY dashboard with EN/FR panels; trend, failures, quality-intelligence sections (ADR-0018, ADR-0029) |
 | AU | Docs & governance | ✅ | — | P0 | yes | — |
 | AV | Media & photo upload *(overlooked)* | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
-| AW | Onboarding & first-run *(overlooked)* | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
+| AW | Onboarding & first-run *(overlooked)* | ⚪ | ⚪ | P2 | no | external-application onboarding deferred — ADR-0021; the Lab's **own** guided first-run is implemented (OPS-004, Phase 16) and is not this row |
 | AX | Email & push notifications *(overlooked)* | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
 | AY | Target-app i18n *(overlooked)* | ⚪ | ⚪ | P2 | no | deferred — ADR-0021 |
 | AZ | Offline & multi-device *(overlooked)* | ⚪ | ⚪ | P3 | no | deferred — ADR-0021 |
@@ -207,7 +221,7 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **Status:** F ✅ | T —
 - **Existing files:** `test-cases/{index,types,domains,export,retired-ids}.ts`, `test-cases/catalog/*.ts`,
   `scripts/verify-catalog.ts`, `scripts/catalog-report.ts`, `scripts/catalog-export.ts`, `configuration/plan.ts`.
-- **Missing work:** none. 70 catalog entries today: 59 automated, 11 non-automated (0 planned, 2 manual —
+- **Missing work:** none. 85 catalog entries today: 74 automated (74 spec files), 11 non-automated (0 planned, 2 manual —
   AUTH-002 (Cohabit sign-out checklist) and A11Y-009 (screen-reader checklist), 9 blocked — the eight
   Cohabit-target-dependent entries in `test-cases/catalog/cohabit.ts` plus A11Y-010 (real-page axe-core
   scan), each manual/by-design entry and each blocked entry carrying a machine-checkable `blockedReason`
@@ -256,11 +270,16 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 
 - **Why useful:** Request-level checks assert contracts and authorization that the UI cannot show.
 - **What QA Lab does:** Declares `API-001` (blocked) in the catalog with the intended mechanism
-  (Playwright request context). No executable harness exists, and none will be built speculatively:
-  an API harness is only meaningful against a real external API, which this standalone Lab does not
-  depend on.
-- **Status:** F ⚪ (deferred — ADR-0020) | T ⚪ (deferred — ADR-0020).
-- **Existing files:** `test-cases/catalog/cohabit.ts` (API-001), `helpers/cohabit/auth-adapter.ts`.
+  (Playwright request context). **No external API harness exists, and none will be built
+  speculatively:** an API harness is only meaningful against a real external API, which this standalone
+  Lab does not depend on. Phase 15 Build 15.2 separately added a **local, read-only, GET-only JSON
+  contract** over the repository-owned placeholder `/api/*` surface — `API-002` (health shape) and
+  `API-003` (404/405/400 error envelopes), with a dependency-free contract helper. That is harness
+  furniture and claims nothing about any external API.
+- **Status:** F ⚪ (external API harness deferred — ADR-0020) | T ⚪ (deferred — ADR-0020).
+- **Existing files:** `test-cases/catalog/cohabit.ts` (API-001, API-002, API-003),
+  `helpers/api-contract.ts`, `tests/smoke/API-002.spec.ts`, `tests/smoke/API-003.spec.ts`,
+  `helpers/cohabit/auth-adapter.ts`.
 - **Missing work:** none for the standalone Lab. An API harness (dedicated project, catalog
   categories, evidence rules) would be written only if an operator supplies an external API surface —
   that is outside the standalone definition of done.
@@ -381,7 +400,7 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 - **Why useful:** Accessibility is measurable in both directions; a detector that never finds anything
   is a fake.
 - **What QA Lab does:** Dependency-free a11y collectors proven sharp both ways (clean page → zero
-  findings; planted defects → all found), pinned by A11Y-001..A11Y-015 and the shared RESP-003 tactile
+  findings; planted defects → all found), pinned by A11Y-001..A11Y-026 and the shared RESP-003 tactile
   floor: the Phase 1.5 baseline (`helpers/a11y-detect.ts`, three kinds) plus the Phase 12 advanced
   collector (`helpers/a11y-advanced.ts`, twelve more kinds — unnamed widgets/links and dangling labels,
   missing document language, empty landmarks, heading-structure violations, real focus traps, status
@@ -392,18 +411,28 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
   stays contained, cycles, dismisses on Escape and returns to the opener) is measured separately as
   behaviour over real key presses rather than as markup, so the semantic and behavioural halves of the
   dialog story can never cover for each other; the full WCAG scanner (axe-core) stays **deferred**
-  (ADR-0002, ADR-0007, recorded as A11Y-010).
-- **Status:** F ✅ (collectors and RESP-003 verified both directions) | T ⚪ (axe-core against real
+  (ADR-0002, ADR-0007, recorded as A11Y-010). Phase 15 then extended the same collector with eleven
+  further deterministic kinds — overlapping touch targets, `pointer-events: none` hazards, covered
+  enabled controls, `aria-invalid` error association, `aria-errormessage` resolution, frame accessible
+  names, selection-state consistency (`aria-selected`/`aria-checked`/tabpanel), `aria-current` validity
+  and per-set uniqueness, `required`/`aria-required` agreement, `disabled`/`aria-disabled` agreement,
+  and WHATWG `autocomplete` token validity (A11Y-016..026).
+- **Status:** F ✅ (collectors and RESP-003 verified in both directions, including the Phase 15
+  additions recorded in `phase-status.md`) | T ⚪ (axe-core against real
   pages is deferred — ADR-0002, ADR-0007).
 - **Existing files:** `helpers/a11y-detect.ts`, `helpers/a11y-advanced.ts`,
-  `tests/smoke/A11Y-{001,002,003,004,005,006,007,008,011,012,013,014,015}.spec.ts`, `tests/smoke/RESP-003.spec.ts`,
+  `tests/smoke/A11Y-{001..026}.spec.ts`, `tests/smoke/RESP-003.spec.ts`,
   `test-cases/catalog/a11y.ts`, `test-data/pages/` (defective furniture, the duplicate-id furniture and
   the three-model-dialog furniture),
   `documentation/decisions.md` (ADR-0002, ADR-0007, ADR-0039).
 - **Missing work:** none for the standalone baseline; A11Y-009 is manual by design (announcement
   behaviour is a host+engine property) and A11Y-010 is blocked on the ADR-0002/ADR-0007 gates.
-  Frame/iframe accessible-name checking and form-error association are explicitly deferred and are
-  not represented as covered.
+  Form-error association and frame/iframe accessible-name checking, listed as deferred in earlier
+  revisions of this row, are now covered (A11Y-019, A11Y-022, A11Y-020). The deliberate non-goals that
+  remain uncovered and are **not** represented as covered: `touch-action`, native `<dialog>` semantics,
+  `aria-selected`/`aria-checked` outside selection state, `aria-pressed`, listbox/menu/
+  `aria-activedescendant`, validation message-text and live-timing assertions, and `aria-live`
+  announcement.
 - **Dependencies:** none beyond the browser. **Standalone:** yes.
 - **Acceptance criteria:** each collector reports every planted defect kind on the defective page and
   silence on the healthy one; the planted 24x24 control violates only the 44px mobile floor and the
@@ -1151,11 +1180,13 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
 
 - **Why useful:** Every operation must be scriptable and gated by exit codes; a QA platform with a
   GUI-only interface is not a platform.
-- **What QA Lab does:** thirty-six npm commands, all exit-code gated: run, smoke, verify, plan,
+- **What QA Lab does:** forty-two npm scripts, all exit-code gated: run, smoke, verify, plan,
   probe, preflight, typecheck, catalog/report-export, history/report-repair, latest report, trend,
   defect export, backup/restore, baseline capture, dashboard, metrics record + alert eval, the static
   gate and `ci`/`ci:metrics`, failure clustering and recurrence, flake analytics, SLO report, the
-  AI trend/threshold policy report, and synthetic perf measure (`perf:measure`, Phase 11).
+  AI trend/threshold policy report, the three synthetic perf harnesses (`perf:measure`,
+  `perf:real-data`, `perf:dashboard`), the parallel-safety proof (`qa:parallel-check`) and its
+  projection comparison (`qa:compare-manifests`, ADR-0040), browser install and snapshot update.
 - **Status:** F ✅ | T —
 - **Existing files:** `package.json` (scripts).
 - **Missing work:** none structural.
@@ -1193,7 +1224,7 @@ one-sentence "what this means for me" and the engineer/cofounder gain.
   operator guide, evidence history, decisions, open decisions), the ADR log including the standalone
   scope decision (ADR-0021), and the adding-tests contract.
 - **Status:** F ✅ | T —
-- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0039), `open-decisions.md`,
+- **Existing files:** `documentation/*`, incl. `decisions.md` (ADR-0001..0040), `open-decisions.md`,
   `phase-status.md`.
 - **Missing work:** none structural; this matrix updates the set.
 - **Dependencies:** none. **Standalone:** yes.
@@ -1290,7 +1321,7 @@ run.
 - Auth machinery and config contract — E (no-fake-auth, ADR-0003), Y (allowlist, ADR-0006).
 - Browser matrix — C: 3×7 matrix defined and structurally enforced (ADR-0001); full 7-profile local
   Chromium matrix enabled (ADR-0009); RESP-001 proves injected viewports reach the page.
-- Detection/measurement machinery — J (a11y collectors A11Y-001..015 + RESP-003 floor), K (visual engine), N (fault injection),
+- Detection/measurement machinery — J (a11y collectors A11Y-001..026 + RESP-003 floor), K (visual engine), N (fault injection),
   O (network conditioning), F (SEC-001 automated + INFRA-007), AD (HEALTH-001..003 + INFRA-015),
   H/AE (synthetic data + ownership/teardown, ADR-0013).
 - Reporting/analytics — Z, AH, AI, AF, AG, AL (defect export, ADR-0011), AP (backup/restore,
@@ -1298,14 +1329,17 @@ run.
 - Performance — L: synthetic, real-data and dashboard-route harnesses over the Lab's own engines and
   the hardened regression decision/gating layer (Builds 1-4, ADR-0035..0038, PERF-001..005),
   on-demand and evidence-local.
-- Accessibility — J: dependency-free collectors A11Y-001..015 and the shared RESP-003 floor,
-  two-directionally sharp over repository-owned furniture (Build 1 verified + Build 2 implemented +
-  Build 3 implemented, ADR-0039).
+- Accessibility — J: dependency-free collectors A11Y-001..026 and the shared RESP-003 floor,
+  two-directionally sharp over repository-owned furniture (Phase 12 Builds 1-3 complete and verified,
+  ADR-0039; extended by Phase 15 Builds 15.1 and 15.3-15.9).
+- Local API surface — a read-only, GET-only JSON contract over the repository-owned placeholder
+  `/api/*` routes (API-002, API-003, `helpers/api-contract.ts`); no external API harness.
 - AB — pipeline defined and locally composed (ADR-0019), **and verified on a real GitHub runner**:
   run `35365221584` at commit `7e82ebd` reported SUCCESS with one metadata artifact (ADR-0022).
 
-The catalog holds **70 entries (59 automated)** — the remaining 11 are non-automated (2 manual by
-design — AUTH-002, A11Y-009 — and 9 blocked with machine-checkable gate conditions and owning ADRs).
+The catalog holds **85 entries (74 automated, 74 spec files)** — the remaining 11 are non-automated
+(2 manual by design — AUTH-002, A11Y-009 — and 9 blocked with machine-checkable gate conditions and
+owning ADRs: the eight target-dependent entries in `test-cases/catalog/cohabit.ts` plus A11Y-010).
 The executed phase route is recorded in `documentation/phase-status.md`:
 Phase 3 certified (2026-09-19, `npm run ci` green, `qa:all` **98/98**), Phase 4 frozen on its
 runner-verified baseline `5a5451a`, Phase 5 freeze-verified on `9612f60`, Phase 6/6.5 verified on the
@@ -1314,8 +1348,52 @@ dashboard baseline `98cedac` (`qa:all` **161/161** at 6.5), Phase 7 certified/fr
 skipped). Phase 9 (visual regression) is complete and verified — pinned by VISUAL-002 and RESP-002
 with 10 committed reference snapshots (ADR-0033); Phase 10 (automated coverage expansion, ADR-0034)
 is complete and verified — catalog 50/41/9/41, `qa:all` **189/189**, `metrics:alerts` no alerts fired.
-Both are recorded in `documentation/phase-status.md`. Phase 11 (performance, ADR-0035..0038) is complete across Builds 1-4 (catalog 55/46/9/46, PERF-001..005). Phase 12 (advanced accessibility, ADR-0039) is **COMPLETE (Build 1, verified)** and **BUILD 2 and BUILD 3 implemented**, catalog 70/59/11/59, A11Y-002..008 + RESP-003 verified at Build 1 (typecheck PASS, verify PASS (65/54/11/54), `qa:smoke --grep "@A11Y|@RESP-003"` PASS (9/9), `qa:all` PASS (240/240, 239+1, 0 failed/0 timed out/0 skipped/0 policy violations), black-background contrast correction PASS, `audit:deps` PASS (0 vulnerabilities), `git diff --check` PASS) and Building 2's A11Y-011..013 passing typecheck and verify (68/57/11/57) with suite runs operator-pending. Build 3's A11Y-014 (incomplete modal-dialog semantics) and A11Y-015 (modal-dialog focus contract, measured as behaviour over real key presses rather than as markup) are implemented and await operator execution of typecheck / verify / targeted smoke; the Build 3 session's shell was wedged and could not run any gate. Earlier recorded green
+Both are recorded in `documentation/phase-status.md`. Phase 11 (performance, ADR-0035..0038) is complete across Builds 1-4 (catalog 55/46/9/46, PERF-001..005). Phase 12 (advanced accessibility, ADR-0039) is **COMPLETE across Builds 1-3**, catalog 70/59/11/59: A11Y-002..008 + RESP-003 verified at Build 1 (typecheck PASS, verify PASS (65/54/11/54), `qa:smoke --grep "@A11Y|@RESP-003"` PASS (9/9), `qa:all` PASS (240/240, 239+1, 0 failed/0 timed out/0 skipped/0 policy violations), black-background contrast correction PASS, `audit:deps` PASS (0 vulnerabilities), `git diff --check` PASS), A11Y-011..013 at Build 2, and A11Y-014/015 at Build 3. The Build 2 and Build 3 gates that were operator-pending at authoring time (a wedged authoring shell) were **subsequently executed and recorded green in Phase 13**. Phase 13 (final QA audit and freeze) is **COMPLETE / FROZEN** on implementation baseline `5018c9d` with `qa:all` **245/245**, `verify` 70/59/11/59, `perf:real-data` and `perf:dashboard` exit 0, `audit:deps` 0 vulnerabilities and `git diff --check` PASS. Phase 14 (parallel-safety hardening, ADR-0040) is **FROZEN**: `workers: 1` preserved locally in `playwright.config.ts`, CI raised to `--workers=2` by the sanctioned CLI override, gated on committed Firefox/WebKit `*-linux` baselines (`43d441a`) and recorded green three-browser serial run `36380511181`, with parallel runs `36384075174` and `36384612149` both 687/687 and byte-identical projections; catalog 71/60/11/60 with INFRA-018. Phase 15 (touch & API surface QA) is complete and verified across Builds 15.1-15.9, adding A11Y-016..026 and API-002/003 and reaching catalog 84/73/11/73. Phase 16 (guided first-run & safe-run trigger) is **COMPLETE / FROZEN** at `acf82b5`, adding the readiness/smoke-run/cancel endpoints pinned by OPS-004 and reaching the current catalog **85/74/11/74** with `qa:all` 271 total / 267 passed / 0 timed out / 0 skipped; its release-candidate gate was
+locally verified. A GitHub Actions run **does** exist against the v1.0.0 line — `CHANGELOG.md` records
+run `36979733180` on commit `efd6c672` at 747 passed / 12 failed — and its recorded verdict is
+**CI is NOT green**; see the known open item below. Earlier recorded green
 gates: smoke 48/48 and production dry-run 4/4 (Phase 2, verified 2026-09-15).
+
+**Known open item, recorded and not a phase goal:** four visual assertions (`RESP-002` and the three
+`VISUAL-002` cases — `default`, `details-expanded`, `echo-submitted`) diverge from the committed
+CI/Linux reference baselines introduced at `43d441a`, at roughly 12.7k–13.8k differing pixels
+(12,715 / 12,715 / 13,786 / 13,342). **The one run that exists on the v1.0.0 line is NOT green, and
+no CI verdict of any kind is recorded for the tagged commit.**
+`documentation/phase-status.md` (Phase 16 final close-out) records the local `qa:all` result as 271
+total / 267 passed / **4 failed**, and `CHANGELOG.md` records GitHub Actions run **`36979733180`** on
+commit `efd6c672` as **747 passed / 12 failed** — the same four specs failing across
+**Chromium, Firefox and WebKit** (4 × 3), with the explicit verdict that CI is not green. The
+divergence is therefore reproduced **both locally and in CI**; it is not a local-only condition.
+Earlier CI evidence is preserved and means something narrower: run **`36380511181`** on `43d441a` was
+the recorded **green three-browser serial run**, establishing that the committed `*-linux` baselines
+matched that CI environment **at that commit** — not that CI is green on the v1.0.0 line. The
+reflog orders these two runs: `43d441a` (entry 50) precedes `efd6c672` (entry 86) on `master`.
+
+Root cause is **recorded in part, unresolved in part**. Recorded: the baselines were captured in the
+CI/Linux environment at `43d441a` and local rendering differs by environment. Unresolved: that alone
+does not explain the same four specs failing on the CI runner across all three engines. A
+**stale-baseline explanation — a placeholder-page change after `43d441a` making the committed
+baselines outdated in every environment — is recorded as a hypothesis only**, not as fact, because no
+repository document records a harness-page diff between those commits.
+
+**Reconciled in Phase 17.3.** `documentation/phase-status.md` ("GitHub Actions: NOT YET RUN on the
+frozen tree") and `CHANGELOG.md` (run `36979733180`) were long read as two mutually exclusive claims
+about the same commit. They are not in conflict. The `v1.0.0` tag points at
+**`f36e57b2e04f58da450b7a151c7133abaac82074`** (`.git/refs/tags/v1.0.0`, a lightweight tag), whereas run
+`36979733180` ran against **`efd6c67235bd5fd0b31aaa1c512344d46fb1c432`** — a **different** commit,
+three commits behind `master` HEAD `9d288c1a`. The run therefore did **not** execute against the tagged
+commit, and the CHANGELOG's "freeze commit" wording for `efd6c672` is not supported by the tag. The
+**ancestry** between `f36e57b2` and `efd6c672` remains **undetermined** — the tagged commit appears in
+no reflog entry and its object could not be decompressed — so whether the Phase 16 bullet was stale is
+still open and no claim is made either way. Neither record is retracted; no CI-green claim is valid
+under either. Evidence table: `documentation/phase-status.md` §"Phase 17.3".
+
+No snapshot was altered and no visual test was weakened, skipped or hidden to mask any of these
+failures — recorded consistently in `documentation/phase-status.md` (Phase 15 Builds 15.1–15.9 and
+Phase 16) and in `CHANGELOG.md`. The four are formally registered as accepted failures in
+`documentation/accepted-failures.md` (Phase 17.2), owned by the QA Lab operator with recorded
+re-review triggers. Registering them is governance of a known divergence; **it is not a green CI
+result and does not change the frozen release.**
 
 **Deferred by recorded decision today (⚪):** D (ADR-0020); P, Q, E-real-login (ADR-0017, ADR-0003);
 J axe-core (ADR-0002/0007); E/F/AD real-signal calibration (ADR-0003/ADR-0017, open decisions 5–6);
@@ -1357,8 +1435,18 @@ Phase 5 is now recorded as an **optional standalone enrichment phase** under ADR
 **Phase 6 / 6.5 (QI dashboard, baseline `98cedac`), Phase 7 (certified / frozen on `98cedac`), and
 Phase 8.1 (failure recurrence, baseline `135b8fe`) are complete and recorded in
 `documentation/phase-status.md`; the Phase 8.2 close-out reconciles this matrix to that executed
-route. Remaining standalone work: **none** — the build order in §8 is exhausted and its endpoint is
-declared reached.**
+route. Remaining standalone work as of the Phase 8.2 close-out: **none** — the build order in §8 was
+exhausted and its endpoint was declared reached.**
+
+**That endpoint is a historical statement, not a claim about the current tree.** Phases 9-16 were
+executed afterwards under `documentation/phase-status.md`, each under the release-blocking
+justification that the Phase 13 freeze requires for post-freeze changes: Phase 9 visual regression
+(ADR-0033), Phase 10 coverage expansion (ADR-0034), Phase 11 performance (ADR-0035..0038), Phase 12
+advanced accessibility (ADR-0039), Phase 13 final audit and freeze at `5018c9d`, Phase 14
+parallel-safety hardening (ADR-0040), Phase 15 touch & API surface QA (A11Y-016..026, API-002/003),
+and Phase 16 guided first-run and safe-run trigger (OPS-004) at `acf82b5`. Work that is still to be
+done is **not** claimed here: §10 separates the executed documentation-only Phase 17.1-17.3
+governance from the future capability that remains.
 
 **Explicitly out of scope — deferred, not planned:** all T ⚪ rows in §3 (real application journeys,
 APIs, headers, billing, messaging, load, monitored schedules, uploads, localisation, offline sync).
@@ -1374,7 +1462,7 @@ Every deferral has a recorded decision, so a fresh reader knows why:
 |---|---|---|
 | D — API harness | no speculative API harness; domain reserved | ADR-0020 (`decisions.md`) |
 | P — business-flow, Q — payments, E — real sign-in | no speculative implementation of product flows, billing or fake login | ADR-0017, ADR-0003 (`decisions.md`) |
-| J — full WCAG scanner (axe-core) | dependency-free collectors (A11Y-001..015) stay the foundation; the real-page scan gate is recorded as A11Y-010 | ADR-0002, ADR-0007 (`decisions.md`), ADR-0039 |
+| J — full WCAG scanner (axe-core) | dependency-free collectors (A11Y-001..026) stay the foundation; the real-page scan gate is recorded as A11Y-010 | ADR-0002, ADR-0007 (`decisions.md`), ADR-0039 |
 | C — Firefox/WebKit local execution | assigned to remote/CI host; locally Chromium only | ADR-0001 (`decisions.md`) |
 | C — real-product responsive/layout checks | no external application in this product's scope | ADR-0021 (`decisions.md`) |
 | F — SEC-001 production calibration | SEC-001 stays non-production-eligible until baselines match a real target | open decision 6 |
@@ -1386,6 +1474,7 @@ Every deferral has a recorded decision, so a fresh reader knows why:
 | AQ — hosted disaster recovery | local-first by design; backed by verifiable backup/restore (AP) | ADR-0021 (`decisions.md`) |
 | AV, AW, AX, AY, AZ — overlooked product areas | require an external application's surfaces | ADR-0021 (`decisions.md`) |
 | AF/AG/AH/AI/Z enrichment (clustering, quarantine, SLO, threshold policy, metrics/alerting) | complete standalone post-completion enhancements; not definition-of-done | ADR-0023 (`decisions.md`) |
+| Post-freeze standalone phases 9-16 | executed and recorded post-Phase 13 freeze under its documented release-blocking justification; not part of the Phase 8.2 definition-of-done | ADR-0033..0040 (`decisions.md`), `phase-status.md` |
 | Artifact retention window (14 days) | resolved — 14 days, re-review trigger recorded | ADR-0022 (was open decision 1) |
 | Repository visibility | resolved — private | ADR-0022 (was open decision 2) |
 | CI provider | resolved — GitHub Actions, GitHub-hosted `ubuntu-latest`; runner run verified (`35365221584`) | ADR-0022 (was open decision 4) |
@@ -1412,8 +1501,11 @@ future system.
 ## 8. Recommended build order — finite and now executed
 
 Ordered to **minimize rework** (framework first, then platform activation, then close-out). Each
-phase ends at a verifyable checkpoint. **The endpoint was the close-out phase, after which the matrix
-is closed — reached at the Phase 8.2 close-out.**
+phase ends at a verifyable checkpoint. **The endpoint of this original order was the close-out phase,
+after which the matrix was declared closed — reached at the Phase 8.2 close-out on baseline `135b8fe`.
+Phases 9-16 were subsequently executed and recorded without reopening that endpoint; they are listed
+at the end of this section as post-freeze standalone work, and everything still to be built is Phase
+17+ future capability (§10).**
 
 ### Phase 3 — Framework completeness · CERTIFIED
 
@@ -1462,11 +1554,13 @@ committed baseline recorded.
   baseline (candidate freeze commit + its successful GitHub Actions run). — **executed; the Phase 4
   freeze baseline `5a5451a` (run `35372685579`) and the completion baseline `135b8fe` are recorded.**
 
-**Endpoint (reached):** every row of this matrix is ✅ or ⚪-by-ADR, no P0/P1 row is red, and every
-checkbox in §9 is ticked — verified at the Phase 8.2 close-out on completion baseline `135b8fe`
-(recorded gate evidence in `documentation/phase-status.md`, Phase 8). The Lab is **complete as a
-standalone QA product**; changes from here are product-driven maintenance of the QA platform, not
-roadmap.
+**Endpoint (reached, Phase 8.2):** every row of this matrix is ✅ or ⚪-by-ADR, no P0/P1 row is red,
+and every checkbox in §9 is ticked — verified at the Phase 8.2 close-out on completion baseline
+`135b8fe` (recorded gate evidence in `documentation/phase-status.md`, Phase 8). The Lab became
+**complete as a standalone QA product** at that point; at that time, changes from there were framed
+as product-driven maintenance of the QA platform, not roadmap. **Phases 9-16 later superseded that
+framing in practice** and are recorded below; that supersession does not retroactively change what
+Phase 8.2 certified.
 
 **Phase 5 (optional, recorded in ADR-0023):** post-completion standalone enrichment
 (caching → metrics/alerting → failure clustering → flake analytics → SLO/defect-density
@@ -1492,6 +1586,41 @@ verified, none reopening the definition-of-done):
 - **Phase 8.2 · COMPLETE** — completion close-out: this matrix reconciled, final gate recorded, §9
   re-ticked, endpoint declared reached on baseline `135b8fe`.
 
+**Executed route after the Phase 13 freeze** (standalone work permitted only under the freeze's
+documented release-blocking justification; all recorded in `documentation/phase-status.md`):
+
+- **Phase 9 · COMPLETE** — visual regression (ADR-0033): VISUAL-002 and RESP-002 pinned by 10
+  committed reference snapshots.
+- **Phase 10 · COMPLETE** — automated coverage expansion (ADR-0034): catalog 50/41/9/41, `qa:all`
+  **189/189**, `metrics:alerts` fired no alerts.
+- **Phase 11 · COMPLETE** — performance harnesses (ADR-0035..0038), Builds 1-4: PERF-001..005,
+  catalog 55/46/9/46.
+- **Phase 12 · COMPLETE** — advanced accessibility (ADR-0039), Builds 1-3: A11Y-001..015,
+  catalog 70/59/11/59, `qa:all` **240/240** at Build 1. The Build 2 and Build 3 gates that were
+  operator-pending when this matrix was first written were executed and recorded green in Phase 13.
+- **Phase 13 · COMPLETE / FROZEN** — final QA audit and freeze on implementation baseline `5018c9d`:
+  `qa:all` **245/245**, `verify` 70/59/11/59, `perf:real-data` and `perf:dashboard` exit 0,
+  `audit:deps` 0 vulnerabilities, `git diff --check` PASS. This is the phase that froze the release.
+- **Phase 14 · FROZEN** — parallel-safety hardening (ADR-0040): `workers: 1` preserved locally in
+  `playwright.config.ts`, CI raised to `--workers=2` only via the sanctioned CLI override; gated on
+  committed Firefox/WebKit `*-linux` baselines (`43d441a`) and a recorded green three-browser serial
+  run `36380511181` (commit `43d441a`); parallel runs `36384075174` and `36384612149` both **687/687**
+  with byte-identical projections; catalog 71/60/11/60, adding INFRA-018.
+- **Phase 15 · COMPLETE** — touch & API surface QA, Builds 15.1-15.9: A11Y-016..026 (touch-target,
+  `aria-invalid`/`aria-errormessage`, frame names, selection state, `aria-current`, required/disabled
+  agreement, `autocomplete` tokens) and the local read-only GET-only API contract API-002/003
+  (`helpers/api-contract.ts`); catalog 84/73/11/73.
+- **Phase 16 · COMPLETE / FROZEN** — guided first-run and safe-run trigger at `acf82b5`: the
+  readiness, smoke-run and cancel endpoints pinned by OPS-004; catalog **85/74/11/74**; local `qa:all`
+  271 total / 267 passed / 4 failed (only the four known visual divergences), 0 timed out, 0 skipped.
+  Its release-candidate gate was locally verified. A GitHub Actions run against the v1.0.0 line
+  **does exist** — `CHANGELOG.md` records run `36979733180` on commit `efd6c672` at 747 passed /
+  12 failed — and the recorded verdict is **CI is NOT green**, so no CI-green claim is made for that
+  line. Phase 17.3 established against the tag ref that `efd6c672` is **not** the commit `v1.0.0`
+  points at (`f36e57b2`), so the run did not execute against the tagged commit; the ancestry between
+  the two remains undetermined. The four-spec visual divergence described in §4 is registered in
+  `documentation/accepted-failures.md` (Phase 17.2).
+
 ---
 
 ## 9. Definition-of-done checklist
@@ -1501,9 +1630,10 @@ requirement. Nothing in this checklist names an external application.
 
 **All 12 definition-of-done items are satisfied and were re-ticked at the Phase 8.2 close-out on
 completion baseline `135b8fe`.** Items 11 and 12 were first completed and recorded in the Phase 4
-close-out (frozen baseline `5a5451a`, GitHub Actions run `35372685579`, SUCCESS); Phases 5–8
-delivered optional enrichment and verification phases that never alter the definition-of-done
-(ADR-0023, ADR-0032).
+close-out (frozen baseline `5a5451a`, GitHub Actions run `35372685579`, SUCCESS); Phases 5–16
+delivered optional enrichment, verification and post-freeze standalone phases that **never alter the
+definition-of-done** (ADR-0023, ADR-0032, and the Phase 13 freeze's release-blocking justification).
+This checklist is therefore still ticked 12/12 and no item is reopened by Phase 17.1.
 
 - [x] `npm run ci` (typecheck, verify, dependency audit, browser verdicts, policy gate, full suite)
       passes **on a real runner** — run `35365221584`, job "verify and run the suite", GitHub-hosted
@@ -1534,6 +1664,44 @@ delivered optional enrichment and verification phases that never alter the defin
 
 ---
 
+## 10. Phase 17+ — executed governance and future capability
+
+Rows marked **executed** are documentation-only governance: they changed no test, no snapshot, no
+configuration and no gate, and none of them grants a ✅ to any row of §3. Rows marked **not started**
+record intent only — nothing there is built, verified or catalogued, and no ADR for them has been
+accepted: per Phase 13's freeze, new standalone work needs a recorded decision with its justification
+before it is planned. This section exists so a fresh reader can tell *executed governance* apart from
+*deliberate future intent*, *implemented capability* and *missing work*.
+
+| Item | Intent | Current status | Gate before it can be planned |
+|---|---|---|---|
+| Phase 17.1 — matrix reconciliation | reconcile this matrix's counts, ADR range and phase route with the recorded repository state, preserving Phase 8.2 history | **executed** (documentation only) | — |
+| Phase 17.2 — accepted-failure register | register the four known visual divergences (`RESP-002`, three `VISUAL-002` cases) as accepted failures, with owner, scope and re-review triggers, in `documentation/accepted-failures.md` | **executed** (documentation only) | — |
+| Phase 17.3 — frozen-tree CI record reconciliation | reconcile the `phase-status.md` / `CHANGELOG.md` disagreement about the frozen tree's CI state against the actual Git tag and history, as one internally consistent account | **executed** (documentation only) | — |
+| Phase 17.4+ | not defined here | **not started** | to be defined; no work implied |
+| Observatory read service | a read-only projection over evidence already collected (runs, catalog, metrics, baselines) | **not started** | written scope that adds no new write surface and no external target |
+| Alerting v2 | delivery of existing metric-alert verdicts through a channel with durable, deduplicated state | **not started** | channel and ownership decision; must not become a chargeable/external dependency |
+| AI policy adapter seam | the existing deterministic `ai:policy` report gains an adapter boundary, keeping its verdict non-authoritative | **not started** | ADR recording that AI output stays advisory and never gates a pass |
+| Digital Twin | a **read-only evidence projection** of the Lab's own recorded state — never an authoritative domain model, never a second source of truth | **not started** | explicit read-only and single-source-of-truth ADRs, plus reconciliation against `phase-status.md` |
+| Real Cohabit target binding | the 9 blocked catalog entries become executable only if a target and real markup are supplied | **blocked** | supplied target plus open decisions 5 and 6; remains ⚪-by-ADR until then |
+
+Registering the four divergences as accepted failures is **governance of a known visual divergence**.
+It is not a green CI result, it does not suppress any test, and it does not change the `v1.0.0`
+release. No CI verdict of any kind is recorded for the tagged commit: the one run that exists on this
+line (`36979733180`) was **not green** and targeted a different commit (§4).
+
+Phase 17.3 changed documentation only and moved no row of §3. It reconciled the two CI records
+against the tag ref rather than by editing either: `v1.0.0` → `f36e57b2e04f58da450b7a151c7133abaac82074`,
+run `36979733180` → `efd6c67235bd5fd0b31aaa1c512344d46fb1c432`, different commits. The ancestry between
+them is still undetermined, so the one residual question Phase 17.3 could not close — whether the Phase
+16 "NOT YET RUN on the frozen tree" bullet was stale — is left explicitly open rather than answered by
+guesswork. Full evidence table in `documentation/phase-status.md` §"Phase 17.3".
+
+Binding remains information-gated: the entity-topology and reconciliation decisions the twin would
+depend on stay deferred until a real target supplies real markup and signals.
+
+---
+
 ## Appendix A — Status vocabulary
 
 Only these terms are used (see §intro for definitions):
@@ -1549,32 +1717,84 @@ target-dependent; those are ⚪ by ADR, never a future integration.
 
 ## Appendix B — Evidence index (file → capability)
 
+**How to read this index.** Entries are grouped by capability area, and a phase-specific entry sits
+next to the area it belongs to with its phase named. Within an entry, **`specs:`** is test evidence —
+the executable specs that actually run a capability; **`fixtures:`** is repository-owned harness
+furniture or data factories; and **`implementation:` / `reporting:` / `scripts:`** is the code under
+test or the machinery that produces evidence.
+
+**Indexing is not a status.** Appearing in this index says only where the evidence lives. It grants no
+✅, ⚪ or any other §3 status, and it never implies that a capability is implemented, verified or
+green: status lives in §3 under its governing ADR, and a run's verdict lives in that run's record.
+Phase 17.4 reconciled this index only. It added missing Phase 15/16 entries, corrected two stale
+filenames, and changed no §3 status and no capability claim.
+
 - Orchestration/config/safety: `configuration/*`, `fixtures/test.ts`, `fixtures/safety-guard.ts`,
   `playwright.config.ts`.
 - Catalog/planning/traceability: `test-cases/*`, `scripts/verify-catalog.ts`.
 - Browsers/responsive: `configuration/projects.ts`, `helpers/browser-verdicts.ts`, `helpers/a11y-advanced.ts`,
-  `scripts/probe-browser-launch.ts`, `tests/smoke/RESP-{001,003}.spec.ts`.
+  `scripts/probe-browser-launch.ts`, `tests/smoke/RESP-{001,002,003}.spec.ts`.
 - Auth machinery: `helpers/cohabit/auth-adapter.ts`, `configuration/auth.ts`, `tests/smoke/INFRA-009.spec.ts`,
   `tests/auth-reuse/*`, `tests/setup/auth.setup.ts`.
+- Local API surface contract (Phase 15.2): `helpers/api-contract.ts`, `tests/smoke/API-{002,003}.spec.ts`,
+  `test-cases/catalog/cohabit.ts` (API-001 blocked, API-002/003 automated).
 - Security/a11y/health: `tests/smoke/{SEC,INFRA-007,A11Y,HEALTH,INFRA-015}-*.spec.ts`,
   `tests/smoke/RESP-003.spec.ts`,
   `helpers/{health-probe,a11y-detect,a11y-advanced,failure-text}.ts`.
+- **Phase 15 touch & form-semantics accessibility (A11Y-016..026)** — `specs:`
+  `tests/smoke/A11Y-{016,017,018}.spec.ts` (touch targets: overlapping targets, `pointer-events: none`
+  hazards, physically covered enabled controls) and `tests/smoke/A11Y-{019,020,021,022,023,024,025,026}.spec.ts`
+  (`aria-invalid` error association, frame names, tab/checkbox/switch selection state,
+  `aria-errormessage` resolution, `aria-current` validity and per-set uniqueness, required-state
+  agreement, disabled-state agreement, `autocomplete` token grammar); `implementation:`
+  `helpers/a11y-advanced.ts`, where `A11Y-016..018` are **standalone detectors**
+  (`findOverlappingTargets`, `inspectPointerEventsHazards`, `findCoveredControls`) and are deliberately
+  **not** members of the `A11yAdvancedKind` collector union, whereas `A11Y-019..026` **are** collector
+  kinds in that union; `fixtures:` `test-data/pages/a11y-advanced-defective.html`. Titles, per-entry
+  scope limits and `status`/`environments` are catalogued in `test-cases/catalog/a11y.ts` — all eleven
+  entries carry `status: 'automated'` and `environments: ['local']` there. This entry indexes that
+  evidence only and asserts no §3 status of its own.
 - Fault/network machinery: `helpers/{fault-injection,network-conditioning}.ts`,
   `tests/smoke/{INFRA-017,NETW-001}.spec.ts`.
 - Visual regression: `helpers/visual-regression/*`, `scripts/visual-baseline.ts`,
-  `tests/smoke/VISUAL-001.spec.ts`.
+  `tests/smoke/VISUAL-{001,002}.spec.ts`.
 - Operations: `reporting/{backup,trend,defect-export}.ts`, `scripts/{backup,restore,trend-report,defect-export}.ts`,
-  `tests/smoke/OPS-*.spec.ts`.
+  `tests/smoke/OPS-*.spec.ts` (OPS-004, guided first-run and safe-run trigger, Phase 16).
+- **Phase 16 run-control safety contract (OPS-004)** — `specs:` `tests/smoke/OPS-004.spec.ts`;
+  `implementation:` `dashboard/server.ts` (the `/api/readiness`, `/api/run/smoke`,
+  `/api/run/smoke/cancel` and `/api/run/status` endpoints the spec exercises over HTTP);
+  `reporting:` the terminal-metadata shape it asserts verbatim. Catalogued in
+  `test-cases/catalog/operations.ts` as `status: 'automated'`, `environments: ['local']`, with the
+  note that the endpoint's fixed spawn configuration stays code-review enforced rather than asserted.
+  Indexed as evidence only; no status is conferred here.
 - Privacy/evidence/audit: `configuration/artifacts.ts`, `reporting/{manifest,history,history-boundary}.ts`,
   `tests/smoke/INFRA-{011,014,016}.spec.ts`.
 - Data: `test-data/factories/synthetic.ts`, `fixtures/dataset.ts`, `tests/smoke/DATA-*.spec.ts`.
 - Reporting/analytics: `reporting/*`, `scripts/{catalog-report,history-report,latest-report,trend-report,defect-export,failure-recurrence-report}.ts`; failure recurrence (BUILD 8.1): `reporting/failure-recurrence.ts` + `reporting/failures/*`, pinned by `tests/smoke/AF-{001,002}.spec.ts`.
-- Dashboard/i18n/operator: `dashboard/*`, `documentation/operator-guide.md`.
+- Documentation/i18n/operator: `dashboard/*`, `documentation/operator-guide.md`.
+- Accepted-failure governance (Phase 17.2, documentation only): `documentation/accepted-failures.md`.
+- Frozen-tree CI record reconciliation (Phase 17.3, documentation only): `documentation/phase-status.md`
+  §"Phase 17.3", evidence read from `.git/refs/tags/v1.0.0`, `.git/refs/heads/master`,
+  `.git/refs/remotes/origin/master`, `.git/logs/HEAD` and `.git/logs/refs/heads/master`.
+- Evidence-index reconciliation (Phase 17.4, documentation only): this appendix — Phase 15/16 spec,
+  fixture and implementation entries added, and two stale `scripts/` filenames corrected against
+  `package.json`. No §3 status, no capability claim, no test, snapshot, config, workflow, package file
+  or tag was changed, and the Phase 17.1–17.3 governance records above are preserved as written.
 - CI/CD: `.github/workflows/qa.yml`, `documentation/ci.md`.
-- Governance: `documentation/*`, ADR-0001..0039, open decisions 1–6.
+- Governance: `documentation/*`, ADR-0001..0040, open decisions 1–6.
 - Metrics and alerting: `reporting/metrics.ts`, `reporting/metrics/rules.json`,
   `reporting/metrics-alerts.ts` (alert evaluation decision, ADR-0034), `scripts/record-metrics.ts`,
   `scripts/eval-alerts.ts`, `tests/smoke/METRICS-{001,002}.spec.ts`.
 - Performance: `reporting/performance.ts` (evidence + math, ADR-0035), `scripts/perf-measure.ts`
   (CLI, `artifacts/perf/` evidence), `tests/smoke/PERF-{001,002}.spec.ts`,
-  `test-cases/catalog/performance.ts`.
+  `test-cases/catalog/performance.ts`; dashboard-route harness (Phase 11 Build 3/4) and real-data
+  harness (Phase 11 Build 4).
+- Parallel safety (Phase 14, ADR-0040): `specs:` `tests/smoke/INFRA-018.spec.ts`;
+  `playwright.config.ts` (locally `workers: 1`); `reporting:` `reporting/run-manifest-reporter.ts`
+  (produces the manifests being compared) and `reporting/run-projection.ts` (the byte-stable subset
+  two runs of the same suite must agree on — run id, timestamps and durations are projected out,
+  record array order is deliberately kept); `scripts:` `scripts/parallel-integrity-check.ts`
+  (`npm run qa:parallel-check`) and `scripts/compare-run-manifests.ts`
+  (`npm run qa:compare-manifests`). *Corrected in Phase 17.4: the two script filenames above were
+  previously recorded as `scripts/qa-parallel-check.ts` and `scripts/compare-manifests.ts`, neither
+  of which exists; the names here are the ones `package.json` invokes and the repository contains.*

@@ -15,7 +15,7 @@
 import { test, expect } from '../../fixtures/test.ts';
 import { TEST_CATALOG } from '../../test-cases/index.ts';
 import { FailuresStore, FailuresStoreError, normalizeFailureSignature, generateClusterId, FAILURES_STORE_SCHEMA_VERSION, type FailureCluster } from '../../reporting/failures.ts';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -105,5 +105,51 @@ test.describe('AF-001 failure clustering contract', () => {
     expect(entry).toBeDefined();
     expect(entry?.status).toBe('automated');
     expect(entry?.specPath).toBe('tests/smoke/AF-001.spec.ts');
+  });
+
+  test.describe('Phase 18.3 (F7) — corruption is reported, not swallowed', () => {
+    test('an absent store is unseeded, not corrupt', { tag: ['@AF-001'] }, () => {
+      const { store, dispose } = tempStore();
+      try {
+        // No cluster-index.json and no records directory: a fresh store, which is a healthy empty
+        // state. The dashboard must read this as "no evidence", never as corruption.
+        expect(store.loadIndex().runCount).toBe(0);
+        expect(store.loadAllClusters()).toEqual([]);
+        expect(store.loadAllRecords()).toEqual([]);
+      } finally { dispose(); }
+    });
+
+    test('a malformed cluster index throws instead of reading as empty', { tag: ['@AF-001'] }, () => {
+      const { store, dir, dispose } = tempStore();
+      try {
+        store.rebuildIndex();
+        writeFileSync(join(dir, 'cluster-index.json'), '{ not json', 'utf8');
+        // The index exists but is unreadable, so the store is present and broken. Reading it must
+        // fail closed and loudly — returning an empty index here would be indistinguishable from a
+        // fresh checkout, which is exactly the conflation Phase 18.3 removes.
+        expect(() => store.loadIndex()).toThrow();
+      } finally { dispose(); }
+    });
+
+    test('a malformed run record fails every read that touches it', { tag: ['@AF-001'] }, () => {
+      const { store, dir, dispose } = tempStore();
+      try {
+        store.recordRun([syntheticCluster('run-001', 'INFRA-001', 'assertion', normalizeFailureSignature('test'))], 'run-001', '2026-09-19T20:31:00.000Z');
+        // Corrupt the immutable record after a valid index was derived from it.
+        writeFileSync(join(dir, 'records', 'run-001.json'), '{ corrupt', 'utf8');
+        expect(() => store.loadAllRecords()).toThrow();
+        expect(() => store.loadAllClusters()).toThrow();
+      } finally { dispose(); }
+    });
+
+    test('validateStore reports a schema mismatch rather than throwing', { tag: ['@AF-001'] }, () => {
+      const { store, dir, dispose } = tempStore();
+      try {
+        store.rebuildIndex();
+        const index = store.loadIndex();
+        writeFileSync(join(dir, 'cluster-index.json'), JSON.stringify({ ...index, schemaVersion: 99 }), 'utf8');
+        expect(store.validateStore()).toContainEqual(expect.stringContaining('schemaVersion'));
+      } finally { dispose(); }
+    });
   });
 });

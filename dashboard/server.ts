@@ -73,13 +73,25 @@ import type { QaConfig } from '../configuration/env.ts';
 import type { RunPlan } from '../configuration/plan.ts';
 import { buildTrendPolicy, type TrendPolicyReport } from '../reporting/trend-policy.ts';
 import { evaluateHistoryFailureGate, type HistoryFailureGate } from '../reporting/history.ts';
-import { SLO_ERROR_BUDGET_PERCENT, SLO_TARGET_PASS_RATE_PERCENT, buildSloAnalytics } from '../reporting/slo.ts';
-import { analyzeFlakes, validateQuarantineRegistry } from '../reporting/flake.ts';
+import { SLO_ERROR_BUDGET_PERCENT, SLO_TARGET_PASS_RATE_PERCENT, buildSloAnalytics, type SloAnalytics } from '../reporting/slo.ts';
+import {
+  FLAKE_STORE_SCHEMA_VERSION,
+  analyzeFlakes,
+  validateQuarantineRegistry,
+  type FlakeQuarantineRegistry,
+} from '../reporting/flake.ts';
 import { FailuresStore } from '../reporting/failures.ts';
 import { buildFailureRecurrence, type RecurrenceEntry } from '../reporting/failure-recurrence.ts';
-import { MetricsStore } from '../reporting/metrics.ts';
+import { MetricsStore, type MetricsRecord } from '../reporting/metrics.ts';
+import {
+  METRICS_ALERT_SCHEMA_VERSION,
+  evaluateAlertRules,
+  normalizeRules,
+  type MetricsAlertRecord,
+} from '../reporting/metrics-alerts.ts';
 import { buildRecommendations } from '../reporting/recommendations.ts';
 import { buildRiskScores, detectAnomalies } from '../reporting/risk.ts';
+import { ok, unseeded, failed, type Signal } from './signal.ts';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -595,9 +607,16 @@ const EMPTY_TREND_SUMMARY: TrendSummary = {
   consecutiveGreen: 0,
 };
 
-function buildTrendState(): TrendState {
+/**
+ * Trend state over the history store.
+ *
+ * `historyDir` is an optional override defaulting to the repository store. It exists so Phase 18.3
+ * can drive this from an isolated temp directory in tests without mutating real history; every
+ * zero-argument caller keeps reading `HISTORY_DIR` exactly as before.
+ */
+function buildTrendState(historyDir: string = HISTORY_DIR): TrendState {
   try {
-    const entries = historyStoreForMaintenance(HISTORY_DIR).loadHistory();
+    const entries = historyStoreForMaintenance(historyDir).loadHistory();
     const points = buildTrendPoints(entries);
     return {
       available: true,
@@ -623,340 +642,502 @@ function buildTrendState(): TrendState {
 
 /* ---------------------------------------------------------------- quality-intel --- */
 
+/**
+ * Signals whose failure blanks the whole Quality Intelligence panel.
+ *
+ * These are the load-bearing ones: without them there is no comparison to make and nothing to gate
+ * on. Advisory signals (everything else) degrade on their own and are reported through `degraded`
+ * plus their own envelope, so one corrupt advisory artifact costs exactly one panel rather than the
+ * entire view.
+ */
+const REQUIRED_QI_SIGNALS = ['policy', 'failureGate', 'slo', 'trend'] as const;
+
+export type QiDefectDensity = {
+  observedDefectDensityProxyPer100Tests: number | null;
+  failureClusterDensityPer100Tests: number | null;
+};
+
+export type QiFlake = {
+  flakeRatePercent: number | null;
+  quarantinedIds: string[];
+};
+
+export type QiSlo = {
+  targetPassRatePercent: number;
+  currentPassRate: number | null;
+  met: boolean | null;
+  errorBudgetPercent: number;
+  errorBudgetConsumedPercent: number | null;
+  errorBudgetRemainingPercent: number | null;
+  /**
+   * Advisory. `null` when defect density is unseeded or its evidence is unreadable; the reason lives
+   * on the `slo.defectDensity` entry in `degraded` and on the envelope's own `error`.
+   */
+  defectDensity: QiDefectDensity | null;
+  /** Advisory. `null` under the same conditions, reported as `slo.flake`. */
+  flake: QiFlake | null;
+};
+
+export type QiFailureCluster = {
+  clusterId: string;
+  catalogId: string | null;
+  failureClass: string | null;
+  occurrenceCount: number;
+  affectedTests: string[];
+  sampleFailureSummary: string | null;
+};
+
+export type QiRecurrence = {
+  schemaVersion: number;
+  generatedAt: string;
+  latestRunId: string | null;
+  runCount: number;
+  clusterCount: number;
+  maxEntries: number;
+  entries: RecurrenceEntry[];
+};
+
+export type QiAlerts = {
+  schemaVersion: typeof METRICS_ALERT_SCHEMA_VERSION;
+  checked: number;
+  /** Fired alerts verbatim from the pure engine, in rules-config order. */
+  fired: MetricsAlertRecord[];
+};
+
+export type QiMetrics = {
+  points: Array<{
+    runId: string;
+    passed: number;
+    failed: number;
+    evaluated: number;
+  }>;
+};
+
+export type QiRecommendation = {
+  id: string;
+  kind: string;
+  severity: string;
+  title: string;
+  description: string;
+  observedFacts: Record<string, unknown>;
+  interpretation: string;
+  evidence: { runIds?: string[]; catalogIds?: string[]; clusterIds?: string[] };
+  costCents: number;
+  aiAssisted: boolean;
+};
+
+export type QiRisk = {
+  catalogId: string;
+  riskScore: number;
+  severity: string;
+  factors: Record<string, number>;
+  observedFacts: Record<string, unknown>;
+  interpretation: string;
+  evidence: { runIds: string[]; flakeEvidenceRunIds: string[]; regressionRunIds: string[] };
+  costCents: number;
+  aiAssisted: boolean;
+};
+
+export type QiAnomaly = {
+  kind: string;
+  runId: string;
+  observedValue: number;
+  expectedRange: [number, number];
+  severity: string;
+  observedFacts: Record<string, unknown>;
+  interpretation: string;
+  costCents: number;
+  aiAssisted: boolean;
+};
+
+/** `TrendState` minus the status fields, which the `Signal` envelope now owns. */
+export type QiTrend = Omit<TrendState, 'available' | 'error'>;
+
+/**
+ * Phase 18.3 (F7) — the Quality Intelligence payload.
+ *
+ * Every signal is a `Signal<T>` envelope rather than `T | null`. The old shape could not tell three
+ * situations apart: a resolved signal with empty content, evidence that was never recorded, and
+ * evidence that exists but is corrupt. `unseeded()` marks the second and `failed()` the third, so a
+ * fresh checkout is never reported as broken and a broken store is never rendered as blank.
+ */
 export interface QualityIntelligenceState {
+  /** True only when every required signal resolved. Advisory failures do not clear this. */
   available: boolean;
+  /** Aggregated required-signal failure reason, or null when nothing failed. */
   error: string | null;
   generatedAt: string;
-  policy: TrendPolicyReport | null;
-  failureGate: HistoryFailureGate | null;
-  slo: {
-    available: boolean;
-    targetPassRatePercent: number;
-    currentPassRate: number | null;
-    met: boolean | null;
-    errorBudgetPercent: number;
-    errorBudgetConsumedPercent: number | null;
-    errorBudgetRemainingPercent: number | null;
-    defectDensity: {
-      observedDefectDensityProxyPer100Tests: number | null;
-      failureClusterDensityPer100Tests: number | null;
-    } | null;
-    flake: {
-      flakeRatePercent: number | null;
-      quarantinedIds: string[];
-    } | null;
-  } | null;
-  failureClusters: Array<{
-    clusterId: string;
-    catalogId: string | null;
-    failureClass: string | null;
-    occurrenceCount: number;
-    affectedTests: string[];
-    sampleFailureSummary: string | null;
-  }> | null;
-  recurrence: {
-    available: true;
-    schemaVersion: number;
-    generatedAt: string;
-    latestRunId: string | null;
-    runCount: number;
-    clusterCount: number;
-    maxEntries: number;
-    entries: RecurrenceEntry[];
-  } | null;
-  alerts: Array<{
-    ruleId: string;
-    severity: string;
-    description: string;
-    triggered: boolean;
-  }> | null;
-  metrics: {
-    points: Array<{
-      runId: string;
-      passed: number;
-      failed: number;
-      evaluated: number;
-    }>;
-  } | null;
-  recommendations: Array<{
-    id: string;
-    kind: string;
-    severity: string;
-    title: string;
-    description: string;
-    observedFacts: Record<string, unknown>;
-    interpretation: string;
-    evidence: { runIds?: string[]; catalogIds?: string[]; clusterIds?: string[] };
-    costCents: number;
-    aiAssisted: boolean;
-    createdAt: string;
-  }> | null;
-  risks: Array<{
-    catalogId: string;
-    riskScore: number;
-    severity: string;
-    factors: Record<string, number>;
-    observedFacts: Record<string, unknown>;
-    interpretation: string;
-    evidence: { runIds: string[]; flakeEvidenceRunIds: string[]; regressionRunIds: string[] };
-    costCents: number;
-    aiAssisted: boolean;
-  }> | null;
-  anomalies: Array<{
-    kind: string;
-    runId: string;
-    observedValue: number;
-    expectedRange: [number, number];
-    severity: string;
-    observedFacts: Record<string, unknown>;
-    interpretation: string;
-    costCents: number;
-    aiAssisted: boolean;
-  }> | null;
-  trend: TrendState | null;
+  /** Names of advisory signals that failed against evidence. Empty when nothing degraded. */
+  degraded: string[];
+  policy: Signal<TrendPolicyReport>;
+  failureGate: Signal<HistoryFailureGate>;
+  slo: Signal<QiSlo>;
+  failureClusters: Signal<QiFailureCluster[]>;
+  recurrence: Signal<QiRecurrence>;
+  alerts: Signal<QiAlerts>;
+  metrics: Signal<QiMetrics>;
+  recommendations: Signal<QiRecommendation[]>;
+  risks: Signal<QiRisk[]>;
+  anomalies: Signal<QiAnomaly[]>;
+  trend: Signal<QiTrend>;
 }
 
-export function buildQualityIntelligenceState(): QualityIntelligenceState {
-  try {
-    const entries = historyStoreForMaintenance(HISTORY_DIR).loadHistory();
-    const trend = buildTrendState();
+/**
+ * Evidence locations for Quality Intelligence assembly.
+ *
+ * Every field is optional and defaults to the repository path, so existing zero-argument callers of
+ * `buildQualityIntelligenceState()` are unchanged. Overrides exist so a test can point the builder
+ * at isolated temp directories and assert the unseeded/corrupt distinction without touching real
+ * history, failure clusters or metrics records. Nothing here is ever written to.
+ */
+export interface QualityIntelligencePaths {
+  historyDir?: string;
+  failuresDir?: string;
+  metricsDir?: string;
+  quarantinePath?: string;
+  alertRulesPath?: string;
+}
 
-    const executionEntries = entries.filter((entry) => entry.manifest.totals.total > 0);
-    if (executionEntries.length < 2) {
-      return {
-        available: true,
-        error: null,
-        generatedAt: new Date().toISOString(),
-        policy: null,
-        failureGate: evaluateHistoryFailureGate(entries),
-        slo: null,
-        failureClusters: null,
-        recurrence: null,
-        alerts: null,
-        metrics: null,
-        recommendations: null,
-        risks: null,
-        anomalies: null,
-        trend,
-      };
+/** Deterministic error text for a caught value, so diagnostics never embed a stack or `[object]`. */
+function failureMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+const FAILURES_INDEX_FILENAME = 'cluster-index.json';
+const METRICS_INDEX_FILENAME = 'metrics-store.json';
+
+/**
+ * Resolve an advisory signal, keeping "never recorded" separate from "unreadable".
+ *
+ * `present` decides between `unseeded()` and an attempted read; `label` names the artifact so a
+ * failure message points at the file to fix. Absence is never reported as corruption, and a failed
+ * read is never silently downgraded to absence.
+ */
+function resolveAdvisory<T>(present: boolean, label: string, read: () => T): Signal<T> {
+  if (!present) return unseeded<T>();
+  try {
+    return ok(read());
+  } catch (error) {
+    return failed<T>(`${label} is corrupt or unreadable: ${failureMessage(error)}`);
+  }
+}
+
+/**
+ * Project one signal into another, carrying its state across unchanged.
+ *
+ * Keeps the three-state discipline intact through a derivation: an unreadable input produces an
+ * unreadable output carrying the same reason, and an unseeded input stays unseeded rather than being
+ * promoted to a failure.
+ */
+function derive<T, R>(source: Signal<T>, read: (data: T) => R): Signal<R> {
+  if (source.available) return ok(read(source.data));
+  return source.unseeded ? unseeded<R>() : failed<R>(source.error);
+}
+
+/** Move a `TrendState`'s status fields into the envelope so status lives in exactly one place. */
+function wrapTrend(state: TrendState): Signal<QiTrend> {
+  const { available, error, ...data } = state;
+  return available ? ok(data) : failed(error ?? 'history store is corrupt or unreadable');
+}
+
+type QiSignalSet = Omit<QualityIntelligenceState, 'available' | 'error' | 'generatedAt' | 'degraded'>;
+
+/**
+ * Assemble the payload.
+ *
+ * `available` is decided solely by the required signals, so one unreadable advisory artifact costs
+ * one panel instead of the whole view. Advisory failures are still reported twice over: in `degraded`
+ * (so nothing is swallowed) and in their own envelope's `error` (so the panel can say why).
+ */
+function assembleQi(signals: QiSignalSet, extraDegraded: string[] = []): QualityIntelligenceState {
+  const requiredErrors: string[] = [];
+  for (const name of REQUIRED_QI_SIGNALS) {
+    const signal = signals[name] as Signal<unknown>;
+    if (signal.error !== null) requiredErrors.push(`${name}: ${signal.error}`);
+  }
+
+  const degraded = [
+    ...Object.entries(signals)
+      .filter(([name]) => !(REQUIRED_QI_SIGNALS as readonly string[]).includes(name))
+      .filter(([, signal]) => (signal as Signal<unknown>).error !== null)
+      .map(([name]) => name),
+    ...extraDegraded,
+  ];
+
+  return {
+    available: requiredErrors.length === 0,
+    error: requiredErrors.length > 0 ? `quality intelligence is unavailable: ${requiredErrors.join('; ')}` : null,
+    generatedAt: new Date().toISOString(),
+    degraded,
+    ...signals,
+  };
+}
+
+/**
+ * Total failure: every signal is `failed` with the same reason.
+ *
+ * Used when history itself cannot be read. Because history is the input to everything else, there is
+ * nothing meaningful to compute — but every signal still carries the envelope so a consumer never
+ * has to handle a bare `null` next to an envelope.
+ */
+function unavailableQi(reason: string): QualityIntelligenceState {
+  return assembleQi({
+    policy: failed(reason),
+    failureGate: failed(reason),
+    slo: failed(reason),
+    failureClusters: failed(reason),
+    recurrence: failed(reason),
+    alerts: failed(reason),
+    metrics: failed(reason),
+    recommendations: failed(reason),
+    risks: failed(reason),
+    anomalies: failed(reason),
+    trend: failed(reason),
+  });
+}
+
+export function buildQualityIntelligenceState(paths: QualityIntelligencePaths = {}): QualityIntelligenceState {
+  const historyDir = paths.historyDir ?? HISTORY_DIR;
+  const failuresDir = paths.failuresDir ?? FAILURES_DIR;
+  const metricsDir = paths.metricsDir ?? METRICS_DIR;
+  const quarantinePath = paths.quarantinePath ?? QUARANTINE_PATH;
+  const alertRulesPath = paths.alertRulesPath ?? ALERT_RULES_PATH;
+
+  try {
+    // ---- history (required) ---------------------------------------------------------------
+    // A corrupt history store fails the whole panel: without it there is nothing to compare.
+    let entries: HistoryEntry[];
+    try {
+      entries = historyStoreForMaintenance(historyDir).loadHistory();
+    } catch (error) {
+      return unavailableQi(`history store is corrupt or unreadable: ${failureMessage(error)}`);
     }
 
+    const trend = wrapTrend(buildTrendState(historyDir));
+
+    // ---- failure gate (required) ----------------------------------------------------------
+    let failureGate: Signal<HistoryFailureGate>;
+    try {
+      failureGate = ok(evaluateHistoryFailureGate(entries));
+    } catch (error) {
+      failureGate = failed(`failure gate could not be evaluated: ${failureMessage(error)}`);
+    }
+
+    // ---- insufficient evidence: unseeded, never corrupt -------------------------------------
+    // Fewer than two usable executions means there is no baseline to compare against. That is a
+    // fresh checkout, so every signal below is `unseeded()` — carrying no error, because nothing is
+    // wrong. The gate still reports, since it needs no baseline.
+    const executionEntries = entries.filter((entry) => entry.manifest.totals.total > 0);
     const current = executionEntries[executionEntries.length - 1];
     const baseline = executionEntries[executionEntries.length - 2];
     if (current === undefined || baseline === undefined) {
-      return {
-        available: true,
-        error: null,
-        generatedAt: new Date().toISOString(),
-        policy: null,
-        failureGate: evaluateHistoryFailureGate(entries),
-        slo: null,
-        failureClusters: null,
-        recurrence: null,
-        alerts: null,
-        metrics: null,
-        recommendations: null,
-        risks: null,
-        anomalies: null,
+      return assembleQi({
+        policy: unseeded(),
+        failureGate,
+        slo: unseeded(),
+        failureClusters: unseeded(),
+        recurrence: unseeded(),
+        alerts: unseeded(),
+        metrics: unseeded(),
+        recommendations: unseeded(),
+        risks: unseeded(),
+        anomalies: unseeded(),
         trend,
-      };
+      });
     }
-    const policy = buildTrendPolicy(entries, baseline, current);
-    const failureGate = evaluateHistoryFailureGate(entries);
 
-    const currentTrendPoint = trend.points.length > 0 ? trend.points[trend.points.length - 1] : null;
+    // ---- policy (required) ----------------------------------------------------------------
+    let policy: Signal<TrendPolicyReport>;
+    try {
+      policy = ok(buildTrendPolicy(entries, baseline, current));
+    } catch (error) {
+      policy = failed(`trend policy could not be computed: ${failureMessage(error)}`);
+    }
+
+    const trendPoints = trend.available ? trend.data.points : [];
+    const currentTrendPoint = trendPoints.length > 0 ? trendPoints[trendPoints.length - 1] : null;
     const currentPassRate = currentTrendPoint?.passRate ?? null;
     const sloMet = currentPassRate !== null ? currentPassRate >= SLO_TARGET_PASS_RATE_PERCENT : null;
     const errorBudgetConsumed = currentPassRate !== null ? Math.round(Math.min(100, (100 - currentPassRate) / SLO_ERROR_BUDGET_PERCENT * 100)) : null;
     const errorBudgetRemaining = errorBudgetConsumed !== null ? Math.round(100 - errorBudgetConsumed) : null;
 
-    // Compute full SLO analytics for defect density and flake data
-    let defectDensity: { observedDefectDensityProxyPer100Tests: number | null; failureClusterDensityPer100Tests: number | null } | null = null;
-    let flake: { flakeRatePercent: number | null; quarantinedIds: string[] } | null = null;
-    try {
-      const quarantine = existsSync(QUARANTINE_PATH)
-        ? validateQuarantineRegistry(JSON.parse(readFileSync(QUARANTINE_PATH, 'utf8')))
-        : { schemaVersion: 1 as const, entries: [] };
-      const executionHistory = executionEntries.filter((e) => historyRunKind(e) === 'execution');
-      const flakeAnalytics = analyzeFlakes(executionHistory, quarantine);
-      const failuresStore = new FailuresStore(FAILURES_DIR);
-      const failureClusterObservations = failuresStore.loadAllClusters().reduce((sum, c) => sum + c.occurrenceCount, 0);
-      const sloAnalytics = buildSloAnalytics(executionHistory, flakeAnalytics, failureClusterObservations, failuresStore.loadIndex().runCount);
-      defectDensity = {
-        observedDefectDensityProxyPer100Tests: sloAnalytics.defectDensity.observedDefectDensityProxyPer100Tests,
-        failureClusterDensityPer100Tests: sloAnalytics.defectDensity.failureClusterDensityPer100Tests,
-      };
-      flake = {
-        flakeRatePercent: sloAnalytics.flake.flakeRatePercent,
-        quarantinedIds: sloAnalytics.flake.quarantinedIds,
-      };
-    } catch {
-      // Defect density and flake data are best-effort; omit if unavailable
-    }
+    // ---- SLO advisory signals: defect density and flake --------------------------------------
+    // These two used to share one bare catch, so a corrupt flake registry silently removed the
+    // defect-density card too. They are now resolved independently, and each names its own artifact.
+    const executionHistory = executionEntries.filter((e) => historyRunKind(e) === 'execution');
+    const failuresIndexPath = join(failuresDir, FAILURES_INDEX_FILENAME);
+    const failuresStoreSeeded = existsSync(failuresIndexPath);
 
-    // Load top failure clusters
-    let failureClusters: QualityIntelligenceState['failureClusters'] = null;
-    try {
-      const failuresStore = new FailuresStore(FAILURES_DIR);
-      const allClusters = failuresStore.loadAllClusters();
-      failureClusters = allClusters
-        .sort((a, b) => b.occurrenceCount - a.occurrenceCount)
-        .slice(0, 5)
-        .map((c) => ({
-          clusterId: c.clusterId,
-          catalogId: c.catalogId,
-          failureClass: c.failureClass,
-          occurrenceCount: c.occurrenceCount,
-          affectedTests: c.affectedTests,
-          sampleFailureSummary: c.evidence.sampleFailureSummary,
-        }));
-    } catch {
-      // Failure clusters are best-effort; omit if unavailable
-    }
+    // An absent quarantine file is a legitimate empty registry — nothing is quarantined — not missing
+    // evidence, so flake analytics still resolve. Only a present-but-unreadable file is a failure.
+    const quarantineRegistry: Signal<FlakeQuarantineRegistry> = existsSync(quarantinePath)
+      ? resolveAdvisory(true, `quarantine registry (${quarantinePath})`, () =>
+          validateQuarantineRegistry(JSON.parse(readFileSync(quarantinePath, 'utf8'))))
+      : ok({ schemaVersion: FLAKE_STORE_SCHEMA_VERSION, entries: [] });
 
-    // Cross-run failure recurrence, derived from the immutable cluster records
-    let recurrence: QualityIntelligenceState['recurrence'] = null;
-    try {
-      const failuresStore = new FailuresStore(FAILURES_DIR);
-      recurrence = { available: true, ...buildFailureRecurrence(failuresStore.loadAllRecords()) };
-    } catch {
-      // Failure recurrence is best-effort; omit if unavailable
-    }
+    const sloAnalytics: Signal<SloAnalytics> = quarantineRegistry.available
+      ? resolveAdvisory(failuresStoreSeeded, `failure cluster store index (${failuresIndexPath})`, () => {
+          const failuresStore = new FailuresStore(failuresDir);
+          const failureClusterObservations = failuresStore
+            .loadAllClusters()
+            .reduce((sum, cluster) => sum + cluster.occurrenceCount, 0);
+          return buildSloAnalytics(
+            executionHistory,
+            analyzeFlakes(executionHistory, quarantineRegistry.data),
+            failureClusterObservations,
+            failuresStore.loadIndex().runCount,
+          );
+        })
+      : failed(quarantineRegistry.error ?? 'quarantine registry is corrupt or unreadable');
 
-    // Evaluate alert rules against latest totals
-    let alerts: QualityIntelligenceState['alerts'] = null;
-    try {
-      if (existsSync(ALERT_RULES_PATH)) {
-        const rulesRaw = JSON.parse(readFileSync(ALERT_RULES_PATH, 'utf8'));
-        const rules = rulesRaw.rules ?? [];
-        const totals = current.manifest.totals;
-        alerts = rules.map((rule: { id: string; field: string; op: string; threshold: number; severity: string; description?: string }) => {
-          const parts = rule.field.split('.');
-          let value: unknown = totals;
-          for (const p of parts) {
-            if (value == null || typeof value !== 'object') { value = undefined; break; }
-            value = (value as Record<string, unknown>)[p];
-          }
-          const numValue = typeof value === 'number' ? value : Number(value);
-          let triggered = false;
-          if (!Number.isNaN(numValue)) {
-            switch (rule.op) {
-              case '>': triggered = numValue > rule.threshold; break;
-              case '>=': triggered = numValue >= rule.threshold; break;
-              case '<': triggered = numValue < rule.threshold; break;
-              case '<=': triggered = numValue <= rule.threshold; break;
-              case '==': triggered = numValue === rule.threshold; break;
-              case '!=': triggered = numValue !== rule.threshold; break;
-            }
-          }
-          return {
-            ruleId: rule.id,
-            severity: rule.severity,
-            description: rule.description ?? rule.id,
-            triggered,
-          };
-        });
-      }
-    } catch {
-      // Alert evaluation is best-effort; omit if unavailable
-    }
+    const defectDensity: Signal<QiDefectDensity> = derive(sloAnalytics, (analytics) => ({
+      observedDefectDensityProxyPer100Tests: analytics.defectDensity.observedDefectDensityProxyPer100Tests,
+      failureClusterDensityPer100Tests: analytics.defectDensity.failureClusterDensityPer100Tests,
+    }));
 
-    // Load metrics history (reuse existing MetricsStore, fail-closed if unseeded)
-    let metrics: QualityIntelligenceState['metrics'] = null;
-    try {
-      const metricsStore = new MetricsStore(METRICS_DIR);
-      const records = metricsStore.loadRecords();
-      if (records.length > 0) {
-        metrics = {
-          points: records.map((r) => ({
-            runId: r.runId,
-            passed: r.suite.passed,
-            failed: r.suite.failed,
-            evaluated: r.suite.total,
+    // Flake reads the registry directly, so an unseeded failure store never suppresses it — the two
+    // advisory signals are independent by design.
+    const flake: Signal<QiFlake> = derive(
+      derive(quarantineRegistry, (registry) => analyzeFlakes(executionHistory, registry)),
+      (flakeAnalytics) => ({
+        flakeRatePercent: sloAnalytics.available ? sloAnalytics.data.flake.flakeRatePercent : null,
+        quarantinedIds: flakeAnalytics.quarantinedIds,
+      }),
+    );
+
+    // ---- top failure clusters (advisory) ---------------------------------------------------
+    const failureClusters: Signal<QiFailureCluster[]> = resolveAdvisory(
+      failuresStoreSeeded,
+      `failure cluster store index (${failuresIndexPath})`,
+      () =>
+        new FailuresStore(failuresDir)
+          .loadAllClusters()
+          .sort((a, b) => b.occurrenceCount - a.occurrenceCount)
+          .slice(0, 5)
+          .map((cluster) => ({
+            clusterId: cluster.clusterId,
+            catalogId: cluster.catalogId,
+            failureClass: cluster.failureClass,
+            occurrenceCount: cluster.occurrenceCount,
+            affectedTests: cluster.affectedTests,
+            sampleFailureSummary: cluster.evidence.sampleFailureSummary,
+          })),
+    );
+
+    // ---- cross-run failure recurrence (advisory), from the immutable cluster records ---------
+    const recurrence: Signal<QiRecurrence> = resolveAdvisory(
+      failuresStoreSeeded,
+      `failure cluster store index (${failuresIndexPath})`,
+      () => buildFailureRecurrence(new FailuresStore(failuresDir).loadAllRecords()),
+    );
+
+    // ---- metrics history (advisory) ---------------------------------------------------------
+    // The latest record is kept for alert evaluation below so both consumers — this dashboard and
+    // `scripts/eval-alerts.ts` — evaluate the identical record and therefore produce identical fired
+    // alerts from the identical rules config. One store read serves both panels.
+    const metricsIndexPath = join(metricsDir, METRICS_INDEX_FILENAME);
+    let latestMetricsRecord: MetricsRecord | undefined;
+    const metrics: Signal<QiMetrics> = resolveAdvisory(
+      existsSync(metricsIndexPath),
+      `metrics store index (${metricsIndexPath})`,
+      () => {
+        const records = new MetricsStore(metricsDir).loadRecords();
+        if (records.length > 0) latestMetricsRecord = records[records.length - 1];
+        return {
+          points: records.map((record) => ({
+            runId: record.runId,
+            passed: record.suite.passed,
+            failed: record.suite.failed,
+            evaluated: record.suite.total,
           })),
         };
-      }
-    } catch {
-      // Metrics is best-effort; omit if unavailable
-    }
+      },
+    );
 
-    const slo = {
-      available: true,
+    // ---- alert rules (advisory), through the pure engine (reporting/metrics-alerts.ts) --------
+    // This module is the single source of truth for rule normalization, field resolution and
+    // comparison. It is deliberately evaluation only — no filesystem output and no exit-code
+    // decision, both of which remain the CLI's responsibility.
+    //
+    // An absent rules file is unseeded config, not corruption: the store is healthy, there is simply
+    // nothing configured to evaluate. Previously that case and a corrupt file both produced a bare
+    // `null`, which is the conflation Phase 18.3 exists to remove.
+    const alerts: Signal<QiAlerts> = !existsSync(alertRulesPath)
+      ? unseeded<QiAlerts>()
+      : latestMetricsRecord === undefined
+        ? unseeded<QiAlerts>()
+        : resolveAdvisory(true, `alert rules (${alertRulesPath})`, () => {
+            const { rules } = normalizeRules(JSON.parse(readFileSync(alertRulesPath, 'utf8')) as unknown);
+            return {
+              schemaVersion: METRICS_ALERT_SCHEMA_VERSION,
+              checked: rules.length,
+              fired: evaluateAlertRules(latestMetricsRecord!, rules),
+            };
+          });
+
+    // ---- slo (required) ---------------------------------------------------------------------
+    // The SLO itself needs only the trend point, so it stays available even when the advisory
+    // defect-density and flake signals do not resolve. Those two ride along as nullable payloads,
+    // exactly as before, so the panel keeps its existing shape.
+    const slo: Signal<QiSlo> = ok({
       targetPassRatePercent: SLO_TARGET_PASS_RATE_PERCENT,
       currentPassRate,
       met: sloMet,
       errorBudgetPercent: SLO_TARGET_PASS_RATE_PERCENT > 100 ? 0 : 100 - SLO_TARGET_PASS_RATE_PERCENT,
       errorBudgetConsumedPercent: errorBudgetConsumed,
       errorBudgetRemainingPercent: errorBudgetRemaining,
-      defectDensity,
-      flake,
-    };
+      defectDensity: defectDensity.available ? defectDensity.data : null,
+      flake: flake.available ? flake.data : null,
+    });
 
     // Build deterministic QA recommendations (AI-ready, safety-controlled, evidence-backed)
-    let recommendations: QualityIntelligenceState['recommendations'] = null;
+    // The envelopes are unwrapped here, at the boundary: an unresolved signal is handed to the pure
+    // module as `null`, which is the shape it already understands, so no rule has to learn about them.
+    let recommendations: Signal<QiRecommendation[]>;
     try {
-      recommendations = buildRecommendations({
-        policy,
-        failureGate,
-        slo,
-        failureClusters,
-        alerts,
-        metrics,
-        trend,
-      });
-    } catch {
-      // Recommendations is best-effort; omit if unavailable
-      recommendations = null;
+      recommendations = ok(
+        buildRecommendations({
+          policy: policy.available ? policy.data : null,
+          failureGate: failureGate.available ? failureGate.data : null,
+          slo: slo.available ? slo.data : null,
+          failureClusters: failureClusters.available ? failureClusters.data : null,
+          alerts: alerts.available ? alerts.data : null,
+          metrics: metrics.available ? metrics.data : null,
+          trend: trend.available ? trend.data : null,
+        }),
+      );
+    } catch (error) {
+      // `buildRecommendations` is documented never to throw, so this is a genuine unexpected fault.
+      recommendations = failed(`recommendations could not be computed: ${failureMessage(error)}`);
     }
 
-    // Build per-test risk scores and anomaly detection (deterministic, reuse existing evidence)
-    let risks: QualityIntelligenceState['risks'] = null;
-    let anomalies: QualityIntelligenceState['anomalies'] = null;
-    try {
-      const allRisks = buildRiskScores(entries);
-      risks = allRisks.slice(0, 20);
-      const trendPointsForAnomaly = trend.points.map((p) => ({ runId: p.runId, passRate: p.passRate }));
-      const metricsPointsForAnomaly = metrics?.points.map((p) => ({ runId: p.runId, evaluated: p.evaluated })) ?? null;
-      anomalies = detectAnomalies(trendPointsForAnomaly, metricsPointsForAnomaly);
-    } catch {
-      // Risks/anomalies is best-effort; omit if unavailable
-      risks = null;
-      anomalies = null;
-    }
+    // Per-test risk scores and anomaly detection (deterministic, reuse existing evidence).
+    // Resolved independently: previously one shared catch let a risk-score failure blank the anomaly
+    // panel as well, so a single bad manifest cost two panels and reported neither.
+    const risks: Signal<QiRisk[]> = resolveAdvisory(true, 'risk scores', () =>
+      buildRiskScores(entries).slice(0, 20),
+    );
 
-    return {
-      available: true,
-      error: null,
-      generatedAt: new Date().toISOString(),
-      policy,
-      failureGate,
-      slo,
-      failureClusters,
-      recurrence,
-      alerts,
-      metrics,
-      recommendations,
-      risks,
-      anomalies,
-      trend,
-    };
+    const anomalies: Signal<QiAnomaly[]> = resolveAdvisory(true, 'anomaly detection', () =>
+      detectAnomalies(
+        trendPoints.map((point) => ({ runId: point.runId, passRate: point.passRate })),
+        metrics.available ? metrics.data.points.map((point) => ({ runId: point.runId, evaluated: point.evaluated })) : null,
+      ),
+    );
+
+    return assembleQi(
+      { policy, failureGate, slo, failureClusters, recurrence, alerts, metrics, recommendations, risks, anomalies, trend },
+      // `defectDensity` and `flake` are advisory and ride inside the slo payload, so they are reported
+      // through `degraded` under their dotted names rather than as top-level signals.
+      [
+        ...(defectDensity.error === null ? [] : ['slo.defectDensity']),
+        ...(flake.error === null ? [] : ['slo.flake']),
+      ],
+    );
   } catch (error) {
-    return {
-      available: false,
-      error: `quality intelligence is unavailable: ${error instanceof Error ? error.message : String(error)}`,
-      generatedAt: new Date().toISOString(),
-      policy: null,
-      failureGate: null,
-      slo: null,
-      failureClusters: null,
-      recurrence: null,
-      alerts: null,
-      metrics: null,
-      recommendations: null,
-      risks: null,
-      anomalies: null,
-      trend: null,
-    };
+    // Defensive net: nothing above is expected to throw now that every signal is wrapped, but an
+    // unexpected fault must still fail closed rather than escaping to the HTTP layer as a 500.
+    return unavailableQi(`quality intelligence is unavailable: ${failureMessage(error)}`);
   }
 }
 

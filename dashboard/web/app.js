@@ -1232,7 +1232,10 @@
         })
         .then(function (qi) {
           qiStateError = null;
-          qiAnomaliesCache = (qi && qi.anomalies) || null;
+          // Phase 18.3 (F7): `anomalies` is a Signal envelope, so unwrap it here. Reading the
+          // envelope object itself would be truthy even when unresolved and would badge history rows
+          // against an anomaly set that was never actually computed.
+          qiAnomaliesCache = qi && qi.anomalies.available ? qi.anomalies.data : null;
           return qi;
         })
         .catch(function (error) {
@@ -2239,15 +2242,51 @@
     });
   }
 
-  function qualityIntelligenceNode(qi) {
-    qiCache = qi;
-    qiAnomaliesCache = qi.anomalies || null;
-    if (!qi.available) {
+function qualityIntelligenceNode(qiPayload) {
+    qiCache = qiPayload;
+    qiAnomaliesCache = qiPayload.anomalies.available ? qiPayload.anomalies.data : null;
+    if (!qiPayload.available) {
       return el('div', {
         class: 'alert alert-warn',
-        text: t('quality.unavailable', { message: qi.error || t('common.unknown') }),
+        text: t('quality.unavailable', { message: qiPayload.error || t('common.unknown') }),
       });
     }
+
+    // Phase 18.3 (F7): unwrap the per-signal envelopes once, here, into the plain shape this
+    // function has always read. Everything below is unchanged, so `null` now means "unresolved"
+    // with a reason recorded on the envelope rather than an unexplained blank panel.
+    //
+    // A resolved signal with empty content stays a real object: an empty array renders as an empty
+    // panel, which is correct. Only an unresolved or unseeded signal becomes null.
+    var unwrap = function (signal) { return signal.available ? signal.data : null; };
+    var qi = {
+      available: true,
+      error: null,
+      generatedAt: qiPayload.generatedAt,
+      degraded: qiPayload.degraded || [],
+      policy: unwrap(qiPayload.policy),
+      failureGate: unwrap(qiPayload.failureGate),
+      slo: unwrap(qiPayload.slo),
+      failureClusters: unwrap(qiPayload.failureClusters),
+      recurrence: unwrap(qiPayload.recurrence),
+      alerts: unwrap(qiPayload.alerts),
+      metrics: unwrap(qiPayload.metrics),
+      recommendations: unwrap(qiPayload.recommendations),
+      risks: unwrap(qiPayload.risks),
+      anomalies: unwrap(qiPayload.anomalies),
+      trend: unwrap(qiPayload.trend),
+    };
+
+    // Advisory signals that could not be read. This is the difference Phase 18.3 adds: before, a
+    // corrupt store produced the same empty panel as a clean checkout and said nothing. Now the
+    // reason is on the record, and required-signal failures have already returned above.
+    var degradedBanner = qi.degraded.length > 0
+      ? el('div', {
+          class: 'alert alert-warn',
+          text: t('quality.unavailable', { message: qi.degraded.join(', ') }),
+        })
+      : null;
+
     if (!qi.policy && !qi.slo) {
       var historyParts = failureGateNode(qi);
       historyParts.push(
@@ -2261,6 +2300,7 @@
 
     var parts = [];
     var supportParts = [];
+    if (degradedBanner !== null) parts.push(degradedBanner);
 
     var gateFailed = !!(qi.failureGate && qi.failureGate.failed);
     var policyBad = !!(qi.policy && (qi.policy.rollbackReviewRequired || (qi.policy.thresholdBreaches && qi.policy.thresholdBreaches.length > 0)));
@@ -2538,9 +2578,11 @@
       supportParts.push(el('p', { class: 'muted', text: t('quality.recurrence.empty') }));
     }
 
-    // Alert rules
-    if (qi.alerts && qi.alerts.length > 0) {
-      var firedCount = qi.alerts.filter(function (a) { return a.triggered; }).length;
+    // Alert rules — `fired` holds the pure engine's records verbatim, already evaluated and
+    // ordered by reporting/metrics-alerts.ts. This module renders; it never compares a rule.
+    if (qi.alerts && qi.alerts.checked > 0 && qi.alerts.fired) {
+      var firedAlerts = qi.alerts.fired;
+      var firedCount = firedAlerts.length;
       var alertCards = [];
       alertCards.push(card(
         t('quality.alerts.label'),
@@ -2548,13 +2590,13 @@
         '',
         firedCount > 0 ? 'bad' : 'ok',
       ));
-      for (var ai = 0; ai < qi.alerts.length; ai++) {
-        var alert = qi.alerts[ai];
+      for (var ai = 0; ai < firedAlerts.length; ai++) {
+        var alert = firedAlerts[ai];
         alertCards.push(card(
           alert.ruleId,
-          alert.triggered ? '\u26a0 ' + alert.severity : '\u2713 ' + alert.severity,
-          alert.description,
-          alert.triggered ? 'bad' : 'ok',
+          '\u26a0 ' + alert.severity,
+          alert.rule + ' (' + alert.field + ' ' + alert.op + ' ' + alert.threshold + ', actual ' + alert.value + ')',
+          'bad',
         ));
       }
       supportParts.push(el('div', { class: 'grid grid--thirds' }, alertCards));

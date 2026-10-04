@@ -5,7 +5,9 @@
  * to generate actionable, evidence-backed recommendations. No new analytics engine, no new store.
  *
  * Properties:
- * - Deterministic: same QI state → same recommendations (no randomness, no LLM by default).
+ * - Deterministic: same QI state → byte-identical recommendations. No randomness, no wall clock,
+ *   no locale-dependent ordering, no LLM by default. An identity is derived from the recommendation's
+ *   own facts and its position in the final capped order, never from the clock or a random draw.
  * - Evidence-backed: every recommendation cites observed facts (runIds, catalogIds, rates) and
  *   separates them from generated interpretation.
  * - Safety-controlled: AI-assisted generation is disabled by default (`AI_ASSIST_ENABLED=false`),
@@ -50,14 +52,29 @@ export interface Recommendation {
   };
   costCents: number;
   aiAssisted: boolean;
-  createdAt: string;
 }
 
+/**
+ * A recommendation before its identity is assigned.
+ *
+ * `id` is deliberately absent here: it is derived from the recommendation's kind and its index in
+ * the final severity-ranked, capped order, which is a pure function of the input. Binding it any
+ * earlier is where a wall clock or a random draw would creep back in.
+ */
+type DraftRecommendation = Omit<Recommendation, 'id'>;
+
+/**
+ * The Quality Intelligence signals this module consumes.
+ *
+ * Every field is nullable and carries no status flag: since Phase 18.3 (F7) the dashboard wraps each
+ * signal in a `Signal<T>` envelope and unwraps it here, at the boundary, so an unresolved signal
+ * arrives as `null` — the shape these rules already understood. This module therefore stays a pure
+ * function of its input and never learns about the envelope (ADR-0035).
+ */
 export interface RecommendationsInput {
   policy: TrendPolicyReport | null;
   failureGate: { failed: boolean; runId: string | null; failedCount: number; timedOutCount: number; incomplete: string | null; coverageGap: string | null } | null;
   slo: {
-    available: boolean;
     targetPassRatePercent: number;
     currentPassRate: number | null;
     met: boolean | null;
@@ -66,7 +83,12 @@ export interface RecommendationsInput {
     flake: { flakeRatePercent: number | null; quarantinedIds: string[] } | null;
   } | null;
   failureClusters: Array<{ clusterId: string; catalogId: string | null; occurrenceCount: number }> | null;
-  alerts: Array<{ ruleId: string; triggered: boolean }> | null;
+  /**
+   * Fired alerts as reported by the pure alert engine (reporting/metrics-alerts.ts). Declared for
+   * completeness of the QI state this module is handed; no rule below reads it, and the engine —
+   * not this module — remains the single place a rule is evaluated.
+   */
+  alerts: { schemaVersion: number; checked: number; fired: Array<{ ruleId: string; severity: string }> } | null;
   metrics: { points: Array<{ runId: string; passed: number; failed: number; evaluated: number }> } | null;
   trend: { points: Array<{ runId: string; passed: number; failed: number; passRate: number }> } | null;
 }
@@ -79,9 +101,8 @@ function rec(
   observedFacts: Record<string, unknown>,
   interpretation: string,
   evidence: Recommendation['evidence'],
-): Recommendation {
+): DraftRecommendation {
   return {
-    id: `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     kind,
     severity,
     title,
@@ -91,7 +112,6 @@ function rec(
     evidence,
     costCents: 0,
     aiAssisted: false,
-    createdAt: new Date().toISOString(),
   };
 }
 
@@ -104,7 +124,7 @@ export function buildRecommendations(input: RecommendationsInput): Recommendatio
   if (!RECOMMENDATIONS_ENABLED) return [];
   // Graceful degrade if AI assist requested but no provider — still deterministic
   const aiAssisted = AI_ASSIST_ENABLED && AI_COST_CENTS_LIMIT > 0 ? false : false; // deterministic fallback
-  const out: Recommendation[] = [];
+  const out: DraftRecommendation[] = [];
 
   // Observed facts first — never invent
   const policy = input.policy;
@@ -235,12 +255,21 @@ export function buildRecommendations(input: RecommendationsInput): Recommendatio
     );
   }
 
-  // Safety: cap, deterministic sort, cost 0
+  // Safety: cap, deterministic sort, cost 0.
+  //
+  // Ordering is severity descending, then kind ascending by plain code unit. `localeCompare` is
+  // never used here: its result depends on the machine's locale and collation table, so identical
+  // evidence could order differently on an operator's laptop than on a CI runner (ADR-0040). Each of
+  // the eight rules contributes at most one recommendation and their kinds are distinct, so this is
+  // a total order and the stable sort cannot inherit the input order as a tiebreak.
   const sorted = out.sort((a, b) => {
     const sev = { critical: 3, warn: 2, info: 1 } as const;
-    return (sev[b.severity] - sev[a.severity]) || a.kind.localeCompare(b.kind);
+    const bySeverity = sev[b.severity] - sev[a.severity];
+    if (bySeverity !== 0) return bySeverity;
+    if (a.kind === b.kind) return 0;
+    return a.kind < b.kind ? -1 : 1;
   });
   const capped = sorted.slice(0, MAX_RECOMMENDATIONS);
-  // Ensure deterministic IDs for test stability (replace random part with kind index)
+  // Identity from the capped order, so it is a pure function of the input — no clock, no random draw.
   return capped.map((r, idx) => ({ ...r, id: `${r.kind}-${idx}`, costCents: 0, aiAssisted }));
 }

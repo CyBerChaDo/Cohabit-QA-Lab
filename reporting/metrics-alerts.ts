@@ -26,6 +26,16 @@ export interface MetricsAlertRule {
   field: string;
   op: string;
   threshold: number;
+  /**
+   * What the rule asks the operator to do when it fires, carried from the rules config.
+   *
+   * `record` is the only supported action: delivery stays local-only by default (ADR-0024), so a
+   * fired alert is written to the CLI's JSON artifact and printed — never posted anywhere. Declaring
+   * it here keeps the config field visible and typed instead of surviving only as an unvalidated
+   * runtime extra; it deliberately does not reach `MetricsAlertRecord`, so the persisted artifact
+   * shape and the schema version are unaffected.
+   */
+  action?: 'record';
 }
 
 export interface MetricsAlertRecord {
