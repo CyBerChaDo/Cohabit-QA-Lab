@@ -2236,3 +2236,35 @@ discipline. Pinned by RISK-001 F7 matrix, REC-001, AF-001, METRICS-001, METRICS-
 `v1.0.0` tag remains untouched. No catalog entries added or changed. No snapshots updated. No
 configuration changed.
 
+---
+
+## Phase 19 — Observatory Read-Only Service
+
+**Status:** APPROVED (not yet implemented)
+**ADR:** ADR-0042
+**Scope:** Read-only HTTP projection over existing QA Lab evidence. Six GET endpoints under
+`/api/observatory`: runs, catalog, metrics, baseline, quarantine, failure-clusters. Hosted as an
+additive router branch in the existing `dashboard/server.ts`.
+
+**Dependencies on Phase 18 work:**
+- Phase 18.3 (F7): `Signal<T>` envelope is the response contract.
+- Phase 18.4 (S1–S8): all six endpoints delegate to the unified engines; no endpoint reimplements
+  any computation.
+
+**Safety boundaries:**
+- Read-only: every endpoint reads from existing artifacts. No writes of any kind.
+- Fail-closed: absent or corrupt artifacts return `available: false` with an `error` string.
+- Single source of truth: the API never caches or duplicates data.
+- Existing API contracts unchanged: `/api/state`, `/api/quality-intelligence`, `/api/trend` are
+  unaffected.
+- v1.0.0 tag: untouched.
+
+**Planned verification:**
+- `npm run typecheck` — PASS required
+- `npm run verify` — PASS required
+- `git diff --check` — PASS required
+- New spec tests: `tests/smoke/OBS-001.spec.ts`, `OBS-002.spec.ts`, `OBS-003.spec.ts`
+
+**Out of scope:** No new datastore, no write surface, no external targets, no AI/ML, no production
+execution, no modification to existing API contracts or frozen history.
+

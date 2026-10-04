@@ -1447,9 +1447,11 @@ parallel-safety hardening (ADR-0040), Phase 15 touch & API surface QA (A11Y-016.
 and Phase 16 guided first-run and safe-run trigger (OPS-004) at `acf82b5`. Phases 18.1-18.4
 (post-freeze engine unification, ADR-0041) are implemented in the working tree: deterministic
 recommendation identity, dashboard alert delegation, fail-closed Signal<T> contract, and eight
-slices unifying duplicated QI/reporting logic into single engines. Work that is still to be
-done is **not** claimed here: §10 separates the executed documentation-only Phase 17.1-17.3
-governance from the future capability that remains.
+slices unifying duplicated QI/reporting logic into single engines. **Phase 19 (Observatory
+Read-Only Service, ADR-0042) is approved and planned:** a read-only `/api/observatory` surface
+projecting existing evidence through the Phase 18.4 engines, with no new datastore, no writes,
+and no external targets. Work that is still to be done is **not** claimed here: §10 separates
+the executed documentation-only Phase 17.1-17.3 governance from the future capability that remains.
 
 **Explicitly out of scope — deferred, not planned:** all T ⚪ rows in §3 (real application journeys,
 APIs, headers, billing, messaging, load, monitored schedules, uploads, localisation, offline sync).
@@ -1682,7 +1684,7 @@ before it is planned. This section exists so a fresh reader can tell *executed g
 | Phase 17.2 — accepted-failure register | register the four known visual divergences (`RESP-002`, three `VISUAL-002` cases) as accepted failures, with owner, scope and re-review triggers, in `documentation/accepted-failures.md` | **executed** (documentation only) | — |
 | Phase 17.3 — frozen-tree CI record reconciliation | reconcile the `phase-status.md` / `CHANGELOG.md` disagreement about the frozen tree's CI state against the actual Git tag and history, as one internally consistent account | **executed** (documentation only) | — |
 | Phase 17.4+ | not defined here | **not started** | to be defined; no work implied |
-| Observatory read service | a read-only projection over evidence already collected (runs, catalog, metrics, baselines) | **not started** | written scope that adds no new write surface and no external target |
+| Observatory read service | a read-only projection over evidence already collected (runs, catalog, metrics, baselines) | **approved / planned** (ADR-0042) | ADR-0042 recorded; implementation pending |
 | Alerting v2 | delivery of existing metric-alert verdicts through a channel with durable, deduplicated state | **not started** | channel and ownership decision; must not become a chargeable/external dependency |
 | AI policy adapter seam | the existing deterministic `ai:policy` report gains an adapter boundary, keeping its verdict non-authoritative | **not started** | ADR recording that AI output stays advisory and never gates a pass |
 | Digital Twin | a **read-only evidence projection** of the Lab's own recorded state — never an authoritative domain model, never a second source of truth | **not started** | explicit read-only and single-source-of-truth ADRs, plus reconciliation against `phase-status.md` |

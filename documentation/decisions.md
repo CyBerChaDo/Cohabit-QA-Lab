@@ -2639,3 +2639,67 @@ renumbering historical entries, which would break references in `phase-status.md
 
 NOT YET EXECUTED. The shell was unavailable throughout implementation. `npm run typecheck` and
 `git diff --check` were requested but could not be run. No verification result is claimed.
+
+---
+
+## ADR-0042 — Phase 19: Observatory Read-Only Service
+
+**Date:** 2026-10-03
+**Status:** APPROVED (not yet implemented)
+**Amends:** ADR-0041 (Phase 18.4 engine unification)
+
+### Context
+
+Operators need a machine-readable window into the QA Lab's existing evidence without starting runs
+or contacting external targets. The Phase 18.4 "One Engine / One Truth" work established single
+authoritative engines for every QI/reporting computation. The observatory service projects those
+engines' outputs as a read-only HTTP API.
+
+### Decision
+
+Add a read-only `/api/observatory` surface to the existing `dashboard/server.ts` HTTP framework.
+The service is purely a projection layer — it reads existing artifacts and returns their contents
+wrapped in the Phase 18.3 `Signal<T>` envelope. No new datastore, no writes, no external services,
+no AI.
+
+**Six GET endpoints:**
+
+| Endpoint | Source module | Existing function |
+|---|---|---|
+| `/api/observatory/runs` | `reporting/history.ts` | `buildTrendState()`, `buildLatestState()` |
+| `/api/observatory/catalog` | `reporting/catalog-report.ts` | `buildCatalogReport()` |
+| `/api/observatory/metrics` | `reporting/metrics-alerts.ts` | `loadAlertRules()`, `evaluateAlertRules()` |
+| `/api/observatory/baseline` | `reporting/slo.ts` | `buildSloPointStatus()` |
+| `/api/observatory/quarantine` | `reporting/flake.ts` | `loadQuarantineRegistry()` |
+| `/api/observatory/failure-clusters` | `reporting/failures.ts` + `reporting/failure-recurrence.ts` | `loadAllClusters()`, `buildFailureRecurrence()` |
+
+### Preserved invariants
+
+- **Read-only**: every endpoint reads from `artifacts/`, `reporting/metrics/`, `reporting/failures/`,
+  `reporting/flake/`. No writes of any kind.
+- **Fail-closed**: absent or corrupt artifacts return `available: false` with an `error` string,
+  identical to the existing `/api/quality-intelligence` pattern.
+- **Single source of truth**: the API never caches or duplicates data; each request reads the live
+  artifact.
+- **Existing API contracts unchanged**: `/api/state`, `/api/quality-intelligence`, `/api/trend`
+  schemas are unchanged; the observatory surface is entirely additive.
+- **v1.0.0 tag**: untouched.
+
+### Dependencies on Phase 18 work
+
+- **Phase 18.3 (F7)**: `Signal<T>` envelope (`ok`/`unseeded`/`failed`) is the response contract.
+- **Phase 18.4 (S1–S8)**: all six endpoints delegate to the unified engines established in Phase 18.4.
+  No endpoint reimplements any computation.
+
+### Out of scope
+
+- No new datastore, no write surface, no external targets, no AI/ML, no production execution.
+- No modification to existing API contracts or frozen history.
+
+### Verification (planned)
+
+- `npm run typecheck` — PASS required
+- `npm run verify` — PASS required
+- `git diff --check` — PASS required
+- New spec tests: `tests/smoke/OBS-001.spec.ts` (endpoint smoke), `OBS-002.spec.ts` (negative/absent
+  artifacts), `OBS-003.spec.ts` (integration via `npm run dashboard` + curl)
