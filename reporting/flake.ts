@@ -1,6 +1,7 @@
 /** Deterministic flake analytics and advisory quarantine. */
-import type { HistoryEntry } from "./history.ts";
-import type { ManifestRecord } from "./manifest.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { historyRunKind, type HistoryEntry } from "./history.ts";
+import type { ManifestRecord, RunManifest } from "./manifest.ts";
 
 export const FLAKE_STORE_SCHEMA_VERSION = 1 as const;
 export const FLAKE_CANDIDATE_MIN_FLAKES = 2;
@@ -61,6 +62,38 @@ function isFlakyRun(records: ManifestRecord[]): boolean {
   return !hardFailure && passedAfterRetry;
 }
 
+/**
+ * Phase 18.4 (S5) — flake input assembly.
+ *
+ * Centralizes exactly what `scripts/flake-analytics.ts` assembled inline: the execution-only
+ * history plus the current run manifest as a `HistoryEntry`, appended when it is a new
+ * execution (never duplicated, never a zero-test invocation). Ordering is history order with
+ * the current entry last. No filesystem access: callers load history and the manifest.
+ * Semantics are shared with `assembleSloInput`, and equivalence is pinned by tests.
+ */
+export interface FlakeInput {
+  runs: HistoryEntry[];
+  currentEntry: HistoryEntry;
+}
+
+export function assembleFlakeInput(
+  history: readonly HistoryEntry[],
+  current: RunManifest,
+): FlakeInput {
+  const executions = history.filter((entry) => historyRunKind(entry) === "execution");
+  const currentEntry: HistoryEntry = {
+    runId: current.run.runId,
+    startedAt: current.run.startedAt,
+    manifest: current,
+  };
+  const runs =
+    executions.some((entry) => entry.runId === currentEntry.runId) ||
+    historyRunKind(currentEntry) !== "execution"
+      ? executions
+      : [...executions, currentEntry];
+  return { runs, currentEntry };
+}
+
 export function analyzeFlakes(history: readonly HistoryEntry[], registry: FlakeQuarantineRegistry = { schemaVersion: FLAKE_STORE_SCHEMA_VERSION, entries: [] }, asOf: string | null = null): FlakeAnalytics {
   if (registry.schemaVersion !== FLAKE_STORE_SCHEMA_VERSION) throw new Error("unsupported flake quarantine schema");
 
@@ -101,6 +134,20 @@ export function analyzeFlakes(history: readonly HistoryEntry[], registry: FlakeQ
     candidates,
     quarantinedIds
   };
+}
+
+/**
+ * Phase 18.4 (S8) — the single authority for loading a quarantine registry.
+ *
+ * Reads and parses a quarantine.json file, then validates it exactly as
+ * `validateQuarantineRegistry` does. An absent file yields the empty registry — the F7
+ * semantic that nothing quarantined is healthy, computable state, never missing evidence.
+ * A present but unreadable or malformed file throws the underlying error unwrapped, so each
+ * caller's corruption message and exit behavior stay exactly as before. No caching.
+ */
+export function loadQuarantineRegistry(path: string): FlakeQuarantineRegistry {
+  if (!existsSync(path)) return { schemaVersion: FLAKE_STORE_SCHEMA_VERSION, entries: [] };
+  return validateQuarantineRegistry(JSON.parse(readFileSync(path, "utf8")));
 }
 export function validateQuarantineRegistry(value: unknown): FlakeQuarantineRegistry {
   if (value === null || typeof value !== "object") throw new Error("invalid flake quarantine registry");

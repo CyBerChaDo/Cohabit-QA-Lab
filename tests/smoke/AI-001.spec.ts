@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { test, expect } from '../../fixtures/test.ts';
 import { TEST_CATALOG } from '../../test-cases/index.ts';
 import type { HistoryEntry } from '../../reporting/history.ts';
@@ -12,8 +13,10 @@ import {
   buildTrendPolicy,
 } from '../../reporting/trend-policy.ts';
 import { SLO_TARGET_PASS_RATE_PERCENT } from '../../reporting/slo.ts';
-import { buildSloAnalytics } from '../../reporting/slo.ts';
-import { analyzeFlakes } from '../../reporting/flake.ts';
+import { assembleSloInput, buildSloAnalytics, buildSloPointStatus } from '../../reporting/slo.ts';
+import { analyzeFlakes, assembleFlakeInput, FLAKE_STORE_SCHEMA_VERSION, loadQuarantineRegistry } from '../../reporting/flake.ts';
+import { buildTrendPoints } from '../../reporting/trend.ts';
+import type { RunManifest } from '../../reporting/manifest.ts';
 
 function entry(
   runId: string,
@@ -310,6 +313,180 @@ test.describe('AI-001 trend threshold policy', () => {
     expect(slo.defectDensity.observedDefectDensityProxyPer100Tests).toBeGreaterThan(0);
   });
 
+  test('Phase 18.4 (S1) — buildSloPointStatus maps null to all-null fields', { tag: ['@AI-001'] }, () => {
+    expect(buildSloPointStatus(null)).toEqual({
+      currentPassRate: null,
+      met: null,
+      errorBudgetConsumedPercent: null,
+      errorBudgetRemainingPercent: null,
+    });
+  });
+
+  test('Phase 18.4 (S1) — buildSloPointStatus threshold and boundary behavior', { tag: ['@AI-001'] }, () => {
+    // At exactly the target the SLO is met; a 1pp failure rate consumes the whole 1% budget.
+    expect(buildSloPointStatus(SLO_TARGET_PASS_RATE_PERCENT)).toEqual({
+      currentPassRate: SLO_TARGET_PASS_RATE_PERCENT,
+      met: true,
+      errorBudgetConsumedPercent: 100,
+      errorBudgetRemainingPercent: 0,
+    });
+    // Just below target: not met, consumption saturates at 100%.
+    const below = buildSloPointStatus(98.99);
+    expect(below.met).toBe(false);
+    expect(below.errorBudgetConsumedPercent).toBe(100);
+    expect(below.errorBudgetRemainingPercent).toBe(0);
+    // A perfect run consumes nothing.
+    expect(buildSloPointStatus(100)).toEqual({
+      currentPassRate: 100,
+      met: true,
+      errorBudgetConsumedPercent: 0,
+      errorBudgetRemainingPercent: 100,
+    });
+    // Half the budget consumed mid-range.
+    expect(buildSloPointStatus(99.5)).toEqual({
+      currentPassRate: 99.5,
+      met: true,
+      errorBudgetConsumedPercent: 50,
+      errorBudgetRemainingPercent: 50,
+    });
+  });
+
+  test('Phase 18.4 (S1) — buildSloPointStatus rounds to 2 decimals like the window analytics', { tag: ['@AI-001'] }, () => {
+    const status = buildSloPointStatus(99.5678);
+    expect(status.currentPassRate).toBe(99.5678);
+    expect(status.met).toBe(true);
+    expect(status.errorBudgetConsumedPercent).toBe(43.22);
+    expect(status.errorBudgetRemainingPercent).toBe(56.78);
+  });
+
+  test('Phase 18.4 (S5) — SLO/flake assemblers match the legacy CLI input assembly', { tag: ['@AI-001'] }, () => {
+    // The exact inline logic previously duplicated in scripts/slo-report.ts, kept here as the
+    // equivalence oracle: execution-only history, current appended only when it is a new
+    // execution, history order preserved.
+    const legacySloRuns = (history: HistoryEntry[], current: RunManifest): HistoryEntry[] => {
+      const executions = history.filter((entry) => entry.manifest.totals.total > 0);
+      const currentEntry: HistoryEntry = {
+        runId: current.run.runId,
+        startedAt: current.run.startedAt,
+        manifest: current,
+      };
+      return executions.some((entry) => entry.runId === currentEntry.runId)
+        ? executions
+        : currentEntry.manifest.totals.total > 0
+          ? [...executions, currentEntry]
+          : executions;
+    };
+    // The scripts/flake-analytics.ts variant, spelled differently but specified identically.
+    const legacyFlakeRuns = (history: HistoryEntry[], current: RunManifest): HistoryEntry[] => {
+      const executions = history.filter((entry) => entry.manifest.totals.total > 0);
+      const currentEntry: HistoryEntry = {
+        runId: current.run.runId,
+        startedAt: current.run.startedAt,
+        manifest: current,
+      };
+      return executions.some((entry) => entry.runId === currentEntry.runId)
+        ? executions
+        : [...executions, currentEntry].filter((entry) => entry.manifest.totals.total > 0);
+    };
+
+    const run1 = entry('run-1', '2026-09-19T20:00:00.000Z', 10);
+    const run2 = entry('run-2', '2026-09-19T21:00:00.000Z', 9, ['AI-001']);
+    const run3 = entry('run-3', '2026-09-19T22:00:00.000Z', 10);
+    const invocation = entry('invocation-1', '2026-09-19T22:30:00.000Z', 0);
+    const history = [run1, run2];
+
+    const cases: Array<[string, HistoryEntry[], RunManifest]> = [
+      ['current already recorded', history, run2.manifest],
+      ['new execution appended last', history, run3.manifest],
+      ['zero-test current excluded', history, invocation.manifest],
+      ['history invocations excluded', [run1, invocation, run2], run3.manifest],
+    ];
+
+    for (const [name, hist, current] of cases) {
+      const slo = assembleSloInput(hist, current);
+      const flake = assembleFlakeInput(hist, current);
+      const sloIds = slo.runs.map((entry) => entry.runId);
+      // Both assemblers agree with each legacy spelling, run for run in order.
+      expect(sloIds, `${name}: slo vs legacy-slo`).toEqual(
+        legacySloRuns(hist, current).map((entry) => entry.runId),
+      );
+      expect(sloIds, `${name}: slo vs legacy-flake`).toEqual(
+        legacyFlakeRuns(hist, current).map((entry) => entry.runId),
+      );
+      // ...and with each other, including the synthesized current entry.
+      expect(flake.runs.map((entry) => entry.runId), `${name}: slo vs flake`).toEqual(sloIds);
+      expect(flake.currentEntry, `${name}: current entry`).toEqual(slo.currentEntry);
+    }
+
+    // Spot-check the inclusion semantics directly.
+    expect(assembleSloInput(history, run3.manifest).runs.map((e) => e.runId)).toEqual([
+      'run-1',
+      'run-2',
+      'run-3',
+    ]);
+    expect(assembleSloInput(history, invocation.manifest).runs.map((e) => e.runId)).toEqual([
+      'run-1',
+      'run-2',
+    ]);
+  });
+
+  test('Phase 18.4 (S6) — a timeout-only run carries the engine fields for timeout tone', { tag: ['@AI-001'] }, () => {
+    // Nine passes plus one timeout: not green, zero failures, zero interruptions — the exact
+    // engine field combination the client timeout tone branches on. Rendered timeout-toned
+    // under both the old and the new mapping (agreement case).
+    const timeoutOnly = entry('timeout-1', '2026-09-19T22:00:00.000Z', 9, [], {
+      timedOutCatalogIds: ['AI-010'],
+    });
+    const points = buildTrendPoints([timeoutOnly]);
+    expect(points).toHaveLength(1);
+    expect(points[0]!.green).toBe(false);
+    expect(points[0]!.passRate).toBe(90);
+    expect(points[0]!.timedOut).toBe(1);
+    expect(points[0]!.failed).toBe(0);
+    expect(points[0]!.interrupted).toBe(0);
+  });
+
+  test('Phase 18.4 (S8) — loadQuarantineRegistry centralizes registry loading with F7 absent semantics', { tag: ['@AI-001'] }, () => {
+    const dir = join(tmpdir(), `cohabit-quarantine-${Math.random().toString(36).slice(2)}`);
+    mkdirSync(dir, { recursive: true });
+    try {
+      // An absent file yields the empty registry — healthy computable state, never an error.
+      expect(loadQuarantineRegistry(join(dir, 'does-not-exist.json'))).toEqual({
+        schemaVersion: FLAKE_STORE_SCHEMA_VERSION,
+        entries: [],
+      });
+
+      // A valid registry validates exactly like validateQuarantineRegistry.
+      const validPath = join(dir, 'quarantine.json');
+      writeFileSync(validPath, JSON.stringify({ schemaVersion: FLAKE_STORE_SCHEMA_VERSION, entries: [] }), 'utf8');
+      expect(loadQuarantineRegistry(validPath)).toEqual({
+        schemaVersion: FLAKE_STORE_SCHEMA_VERSION,
+        entries: [],
+      });
+
+      // A present-but-malformed file throws (callers surface it as corruption).
+      const corruptPath = join(dir, 'corrupt.json');
+      writeFileSync(corruptPath, '{ not json', 'utf8');
+      expect(() => loadQuarantineRegistry(corruptPath)).toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('Phase 18.4 (S8) — every quarantine.json reader delegates to loadQuarantineRegistry', { tag: ['@AI-001'] }, () => {
+    const serverSource = readFileSync(join(process.cwd(), 'dashboard', 'server.ts'), 'utf8');
+    expect(serverSource).toContain('loadQuarantineRegistry(quarantinePath)');
+    expect(serverSource).not.toContain('validateQuarantineRegistry(JSON.parse(readFileSync(quarantinePath)');
+
+    const sloSource = readFileSync(join(process.cwd(), 'scripts', 'slo-report.ts'), 'utf8');
+    expect(sloSource).toContain('loadQuarantineRegistry(');
+    expect(sloSource).not.toContain('validateQuarantineRegistry(JSON.parse');
+
+    const flakeSource = readFileSync(join(process.cwd(), 'scripts', 'flake-analytics.ts'), 'utf8');
+    expect(flakeSource).toContain('loadQuarantineRegistry(quarantinePath)');
+    expect(flakeSource).not.toContain('validateQuarantineRegistry(JSON.parse');
+  });
+
   test('SLO analytics computes defect density and flake rate from history', { tag: ['@AI-001'] }, () => {
     const runs = [
       entry('run-1', '2026-09-19T20:00:00.000Z', 10),
@@ -396,13 +573,14 @@ test.describe('AI-001 trend threshold policy', () => {
 
   test('Build 6.1 — malformed/missing optional data does not crash the dashboard', { tag: ['@AI-001'] }, () => {
     const serverSource = readFileSync(join(process.cwd(), 'dashboard', 'server.ts'), 'utf8');
-    // Defect density / flake, clusters, alerts are best-effort try/catch
+    // Phase 18.4: advisory signals resolve independently through resolveAdvisory/Signal envelopes
     expect(serverSource).toContain('defectDensity');
     expect(serverSource).toContain('failureClusters');
     expect(serverSource).toContain('alerts');
-    expect((serverSource.match(/\/\/ Defect density and flake data are best-effort/g) ?? []).length).toBeGreaterThanOrEqual(1);
-    expect((serverSource.match(/\/\/ Failure clusters are best-effort/g) ?? []).length).toBeGreaterThanOrEqual(1);
-    expect((serverSource.match(/\/\/ Alert evaluation is best-effort/g) ?? []).length).toBeGreaterThanOrEqual(1);
+    expect(serverSource).toContain('resolveAdvisory');
+    expect(serverSource).toContain('Signal<QiDefectDensity>');
+    expect(serverSource).toContain('Signal<QiFailureCluster[]>');
+    expect(serverSource).toContain('Signal<QiAlerts>');
     // Outer fail-closed
     expect(serverSource).toContain('quality intelligence is unavailable');
     expect(serverSource).toContain('available: false');
@@ -418,9 +596,9 @@ test.describe('AI-001 trend threshold policy', () => {
     expect(serverSource).toContain('passed');
     expect(serverSource).toContain('failed');
     expect(serverSource).toContain('evaluated');
-    // Fail-closed: unseeded/missing store must not throw
-    expect(serverSource).toContain('Metrics is best-effort');
-    expect(serverSource).toContain('metrics: null');
+    // Phase 18.4: metrics uses the Signal envelope via resolveAdvisory
+    expect(serverSource).toContain('Signal<QiMetrics>');
+    expect(serverSource).toContain('resolveAdvisory');
 
     const appSource = readFileSync(join(process.cwd(), 'dashboard', 'web', 'app.js'), 'utf8');
     expect(appSource).toContain('quality.metrics.label');
@@ -435,8 +613,8 @@ test.describe('AI-001 trend threshold policy', () => {
   test('Build 8.1 — quality intelligence exposes cross-run failure recurrence, fail-closed', { tag: ['@AI-001'] }, () => {
     const serverSource = readFileSync(join(process.cwd(), 'dashboard', 'server.ts'), 'utf8');
     expect(serverSource).toContain('buildFailureRecurrence');
-    expect(serverSource).toContain('recurrence: null');
-    expect(serverSource).toContain('Failure recurrence is best-effort');
+    expect(serverSource).toContain('Signal<QiRecurrence>');
+    expect(serverSource).toContain('resolveAdvisory');
     expect(serverSource).toContain('recurrence,');
 
     const appSource = readFileSync(join(process.cwd(), 'dashboard', 'web', 'app.js'), 'utf8');

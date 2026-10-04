@@ -24,8 +24,9 @@
  */
 
 import { isAbsolute, join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { ARTIFACTS_ROOT } from '../configuration/artifacts.ts';
-import type { RunManifest } from './manifest.ts';
+import { isRunManifest, type RunManifest } from './manifest.ts';
 import {
   HistoryStore,
   type HistoryEntry,
@@ -97,6 +98,34 @@ function assertRecordableRunManifest(manifest: RunManifest): void {
 export function recordRunToHistory(manifest: RunManifest, storeDir: string = HISTORY_STORE_DIR): void {
   assertRecordableRunManifest(manifest);
   new HistoryStore(storeDir).recordManifest(manifest);
+}
+
+/** Run ids are single path segments: letters, digits, dots, underscores and dashes. Anything
+ * else — including traversal — is not a recorded run. */
+const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/**
+ * Phase 18.4 (S8) — the single authority for reading one recorded run manifest.
+ *
+ * Read-only companion to the write boundary above: it opens no store and writes nothing.
+ * An invalid run id, a missing file, or a malformed manifest all yield null (the caller's
+ * 404/empty path), so readers never disagree on what counts as a recorded run. Validation is
+ * `isRunManifest` from reporting/manifest.ts; `HistoryStore` semantics are untouched.
+ */
+export function getRunManifest(historyDir: string, runId: string): RunManifest | null {
+  if (!RUN_ID_PATTERN.test(runId)) return null;
+  let raw: string;
+  try {
+    raw = readFileSync(join(historyDir, `${runId}.manifest.json`), 'utf8');
+  } catch {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isRunManifest(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 /** One source file offered to the isolation rule. `path` is repository-relative and POSIX-shaped. */

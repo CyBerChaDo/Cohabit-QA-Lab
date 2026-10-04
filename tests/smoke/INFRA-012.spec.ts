@@ -11,8 +11,11 @@
 
 import { test, expect } from '../../fixtures/test.ts';
 import { buildCatalogExport } from '../../test-cases/export.ts';
+import { buildCatalogReport } from '../../reporting/catalog-report.ts';
 import { TEST_CATALOG } from '../../test-cases/index.ts';
 import { isAutomated } from '../../test-cases/types.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 test(
   'catalog export matches the catalog, is versioned, and carries counts',
@@ -52,5 +55,76 @@ test(
     // Cohabit domains declared in this phase appear with entries.
     expect(domainCodes.has('SEC')).toBe(true);
     expect(domainCodes.has('API')).toBe(true);
+  },
+);
+
+test(
+  'Phase 18.4 (S3) — catalog report builder totals and groupings are internally consistent',
+  { tag: ['@INFRA-012', '@smoke', '@read-only', '@reporting'] },
+  () => {
+    const report = buildCatalogReport();
+
+    // Totals reconcile: every entry is counted exactly once.
+    expect(report.catalogTotal).toBe(TEST_CATALOG.length);
+    expect(report.automatedTotal + report.nonAutomatedTotal).toBe(report.nonRetiredTotal);
+    expect(report.nonRetiredTotal + report.retiredTotal).toBe(report.catalogTotal);
+    expect(Object.values(report.byStatus).reduce((a, b) => a + b, 0)).toBe(report.catalogTotal);
+
+    // byStatus spans the FULL catalog: every status key is present.
+    for (const status of ['automated', 'manual', 'planned', 'blocked', 'retired'] as const) {
+      expect(report.byStatus[status]).toBe(TEST_CATALOG.filter((e) => e.status === status).length);
+    }
+
+    // Groupings agree with the shared predicates and the unfinished list reconciles.
+    expect(report.automatedTotal).toBe(TEST_CATALOG.filter(isAutomated).length);
+    expect(report.unfinished).toHaveLength(report.nonAutomatedTotal);
+    for (const entry of report.unfinished) {
+      expect(isAutomated(entry)).toBe(false);
+    }
+
+    // Deterministic: same input yields an identical report.
+    expect(buildCatalogReport()).toEqual(report);
+  },
+);
+
+test(
+  'Phase 18.4 (S3) — byStatus counts the full catalog, including retired entries',
+  { tag: ['@INFRA-012', '@smoke', '@read-only', '@reporting'] },
+  () => {
+    const baseline = buildCatalogReport();
+    const synthetic = {
+      ...TEST_CATALOG[0]!,
+      id: 'SYN-RETIRED-1',
+      status: 'retired' as const,
+      retiredReason: 'synthetic S3 fixture',
+    };
+    const withRetired = buildCatalogReport([...TEST_CATALOG, synthetic]);
+
+    // The retired entry appears in the full-catalog status table and the catalog total...
+    expect(withRetired.byStatus['retired']).toBe(baseline.byStatus['retired']! + 1);
+    expect(withRetired.catalogTotal).toBe(TEST_CATALOG.length + 1);
+    expect(Object.values(withRetired.byStatus).reduce((a, b) => a + b, 0)).toBe(
+      withRetired.catalogTotal,
+    );
+    // ...while every live-only grouping excludes it, exactly as before.
+    expect(withRetired.nonRetiredTotal).toBe(baseline.nonRetiredTotal);
+    expect(withRetired.automatedTotal).toBe(baseline.automatedTotal);
+    expect(withRetired.unfinished).toEqual(baseline.unfinished);
+  },
+);
+
+test(
+  'Phase 18.4 (S3) — dashboard and CLI delegate to the same catalog builder',
+  { tag: ['@INFRA-012', '@smoke', '@read-only', '@reporting'] },
+  () => {
+    // Both consumers must compute through reporting/catalog-report.ts, never locally.
+    const serverSource = readFileSync(join(process.cwd(), 'dashboard', 'server.ts'), 'utf8');
+    expect(serverSource).toContain('buildCatalogReport()');
+    expect(serverSource).not.toContain('countsTowardTotalCoverage');
+
+    const cliSource = readFileSync(join(process.cwd(), 'scripts', 'catalog-report.ts'), 'utf8');
+    expect(cliSource).toContain('buildCatalogReport()');
+    expect(cliSource).not.toContain('countsTowardTotalCoverage');
+    expect(cliSource).not.toContain('countBy');
   },
 );

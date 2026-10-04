@@ -1291,14 +1291,27 @@
 
   /* ----------------------------------------------------------- overall status */
 
-  function overallStatus() {
+  /* Phase 18.4 (S6): the single source for the latest-run verdict. Every section below
+     maps this reason to its own labels and classes, so the verdict is computed once and
+     only presentation differs. Reasons: 'none' (nothing recorded), 'failed' (failures or
+     timeouts), 'incomplete' (missing tests or coverage gap), 'policy' (violations only),
+     'ok' (clean). Client-local by design: the inputs are latest-run fields, and each
+     mapping preserves the exact labels and classes the section rendered before. */
+  function latestRunVerdict() {
     var latest = state.latest;
-    if (!latest || !latest.available) return { label: t('status.noRun'), cls: 'note' };
+    if (!latest || !latest.available) return 'none';
     var totals = latest.totals;
-    var clean =
-      totals.failed === 0 && totals.timedOut === 0 && latest.completeness === null && latest.coverageGap === null;
-    if (clean) return { label: t('status.passing'), cls: 'ok' };
-    return { label: t('status.attention'), cls: 'bad' };
+    if (totals.failed > 0 || totals.timedOut > 0) return 'failed';
+    if (latest.completeness || latest.coverageGap) return 'incomplete';
+    if (latest.policyViolations > 0) return 'policy';
+    return 'ok';
+  }
+
+  function overallStatus() {
+    var verdict = latestRunVerdict();
+    if (verdict === 'none') return { label: t('status.noRun'), cls: 'note' };
+    if (verdict === 'failed' || verdict === 'incomplete') return { label: t('status.attention'), cls: 'bad' };
+    return { label: t('status.passing'), cls: 'ok' };
   }
 
   function bannerNode() {
@@ -1464,12 +1477,13 @@
         return el('div', {}, parts);
       }
       var totals = latest.totals;
+      var verdict = latestRunVerdict();
       var tone = 'ok';
       var label = t('run.passing');
-      if (totals.failed > 0 || totals.timedOut > 0) {
+      if (verdict === 'failed') {
         tone = 'bad';
         label = t('run.attention');
-      } else if (latest.completeness || latest.coverageGap || latest.policyViolations > 0) {
+      } else if (verdict === 'incomplete' || verdict === 'policy') {
         tone = 'warn';
         label = t('run.flagged');
       }
@@ -2077,6 +2091,12 @@
       return el('p', { class: 'muted', text: t('trend.none') });
     }
     var summary = trend.summary;
+    // Phase 18.4 (S6): the latest-rate card tone projects the latest trend point's engine
+    // verdict (see trendSegmentTone), never a re-thresholded pass rate.
+    var latestPoint = trend.points.length > 0 ? trend.points[trend.points.length - 1] : null;
+    var latestSegment = latestPoint === null ? null : trendSegmentTone(latestPoint);
+    var latestTone =
+      latestSegment === null ? 'info' : latestSegment === 'seg-passed' ? 'ok' : latestSegment === 'seg-timedOut' ? 'warn' : 'bad';
     return el('div', {}, [
       el('div', { class: 'grid' }, [
         card(
@@ -2089,7 +2109,7 @@
           t('trend.summary.latest.label'),
           rateLabel(summary.latestPassRate),
           summary.lastRunId ? t('trend.summary.latest.note', { runId: summary.lastRunId }) : t('common.na'),
-          rateTone(summary.latestPassRate),
+          latestTone,
         ),
         card(
           t('trend.summary.average.label'),
@@ -2115,17 +2135,20 @@
     return rate === null || rate === undefined ? t('common.na') : rate + '%';
   }
 
-  function rateTone(rate) {
-    if (rate === null || rate === undefined) return 'info';
-    if (rate >= 100) return 'ok';
-    if (rate > 0) return 'warn';
-    return 'bad';
+  /* Phase 18.4 (S6): trend segment tone comes from the engine's own outcome verdicts. A green
+     run renders passed-toned; a non-green run whose only non-passing outcomes are timeouts
+     renders timeout-toned; anything failing renders failed-toned. Previously this branched on
+     the pass rate, which painted failing runs timeout-yellow whenever anything had passed. */
+  function trendSegmentTone(point) {
+    if (point.green) return 'seg-passed';
+    if (point.timedOut > 0 && point.failed === 0 && point.interrupted === 0) return 'seg-timedOut';
+    return 'seg-failed';
   }
 
   function trendChart(points) {
     var rows = points.map(function (point) {
       var pct = Math.max(0, Math.min(100, point.passRate));
-      var tone = point.green ? 'seg-passed' : point.passRate > 0 ? 'seg-timedOut' : 'seg-failed';
+      var tone = trendSegmentTone(point);
       return el('div', { class: 'trend-row' }, [
         el('span', { class: 'trend-run mono' }, [
           el('span', { text: point.runId }),
@@ -2302,20 +2325,24 @@ function qualityIntelligenceNode(qiPayload) {
     var supportParts = [];
     if (degradedBanner !== null) parts.push(degradedBanner);
 
+    /* Phase 18.4 (S6): the panel verdict projects engine booleans — a failed gate or a
+       breached policy renders 'bad', a sub-target SLO renders 'warn', otherwise 'ok'. No
+       thresholds are invented here; gateFailed/policyBad/sloBelow come verbatim from the
+       Quality Intelligence payload, and the reasons below render each engine verdict as is. */
     var gateFailed = !!(qi.failureGate && qi.failureGate.failed);
     var policyBad = !!(qi.policy && (qi.policy.rollbackReviewRequired || (qi.policy.thresholdBreaches && qi.policy.thresholdBreaches.length > 0)));
     var sloBelow = !!(qi.slo && qi.slo.currentPassRate !== null && qi.slo.currentPassRate !== undefined && !qi.slo.met);
-    var verdictTone = gateFailed || policyBad ? 'bad' : sloBelow ? 'warn' : 'ok';
-    var verdictMark = verdictTone === 'ok' ? '\u2713' : verdictTone === 'bad' ? '\u2715' : '!';
-    var verdictReasons = [];
-    if (qi.failureGate) verdictReasons.push(qi.failureGate.failed ? t('quality.failureGate.failed') : t('quality.failureGate.passing'));
-    if (qi.slo) verdictReasons.push(qi.slo.met ? t('quality.slo.met') : t('quality.slo.notMet'));
-    if (qi.policy) verdictReasons.push(qi.policy.rollbackReviewRequired ? t('quality.policy.rollbackReviewRequired') : t('quality.policy.rollbackReviewNotRequired'));
-    parts.push(el('div', { class: 'verdict verdict-' + verdictTone, role: 'status' }, [
-      el('span', { class: 'verdict-mark', 'aria-hidden': 'true', text: verdictMark }),
+    var qiTone = gateFailed || policyBad ? 'bad' : sloBelow ? 'warn' : 'ok';
+    var qiToneMark = qiTone === 'ok' ? '✓' : qiTone === 'bad' ? '✕' : '!';
+    var qiToneNotes = [];
+    if (qi.failureGate) qiToneNotes.push(qi.failureGate.failed ? t('quality.failureGate.failed') : t('quality.failureGate.passing'));
+    if (qi.slo) qiToneNotes.push(qi.slo.met ? t('quality.slo.met') : t('quality.slo.notMet'));
+    if (qi.policy) qiToneNotes.push(qi.policy.rollbackReviewRequired ? t('quality.policy.rollbackReviewRequired') : t('quality.policy.rollbackReviewNotRequired'));
+    parts.push(el('div', { class: 'verdict verdict-' + qiTone, role: 'status' }, [
+      el('span', { class: 'verdict-mark', 'aria-hidden': 'true', text: qiToneMark }),
       el('div', {}, [
-        el('div', { class: 'verdict-label', text: t('quality.verdict.' + verdictTone) }),
-        el('div', { class: 'verdict-sub', text: t('quality.verdict.label') + ' \u00b7 ' + verdictReasons.join(' \u00b7 ') }),
+        el('div', { class: 'verdict-label', text: t('quality.verdict.' + qiTone) }),
+        el('div', { class: 'verdict-sub', text: t('quality.verdict.label') + ' \u00b7 ' + qiToneNotes.join(' \u00b7 ') }),
       ]),
     ]));
 
@@ -2345,11 +2372,14 @@ function qualityIntelligenceNode(qiPayload) {
         ),
       ]));
 
-      // Error budget progress bar
+      // Error budget progress bar. Values come from the engine (reporting/slo.ts via the
+      // server payload); the tone is structural, never a re-thresholded number: an exhausted
+      // budget renders 'bad', a touched one renders 'warn', an untouched one renders 'ok'.
+      // (Phase 18.4 S1 guarantees errorBudgetRemainingPercent is non-null here.)
       if (qi.slo.errorBudgetConsumedPercent !== null) {
         var consumed = qi.slo.errorBudgetConsumedPercent;
-        var remaining = qi.slo.errorBudgetRemainingPercent !== null ? qi.slo.errorBudgetRemainingPercent : 100 - consumed;
-        var barTone = consumed >= 100 ? 'bad' : consumed >= 50 ? 'warn' : 'ok';
+        var remaining = qi.slo.errorBudgetRemainingPercent;
+        var barTone = remaining <= 0 ? 'bad' : consumed > 0 ? 'warn' : 'ok';
         parts.push(el('div', { class: 'qi-panel' }, [
           el('div', { class: 'card-label-sm', text: t('quality.errorBudget.label') }),
           el('div', { class: 'progress-bar', role: 'img', 'aria-label': t('quality.errorBudget.consumed', { value: String(consumed) }) }, [
@@ -2375,12 +2405,15 @@ function qualityIntelligenceNode(qiPayload) {
             dd.failureClusterDensityPer100Tests !== null
               ? t('quality.defectDensity.clusterValue', { value: String(dd.failureClusterDensityPer100Tests) })
               : '',
-            dd.observedDefectDensityProxyPer100Tests !== null && dd.observedDefectDensityProxyPer100Tests > 0 ? 'warn' : 'ok',
+            // Phase 18.4 (S6): presence alone drives the tone — a reported observation renders
+            // 'warn', absence renders 'ok'. Engine rates are non-negative, so truthiness matches
+            // the previous "> 0" outcome exactly while inventing no threshold.
+            dd.observedDefectDensityProxyPer100Tests ? 'warn' : 'ok',
           ));
         }
         if (qi.slo.flake) {
           var fl = qi.slo.flake;
-          var flakeTone = fl.flakeRatePercent !== null && fl.flakeRatePercent > 0 ? 'warn' : 'ok';
+          var flakeTone = fl.flakeRatePercent ? 'warn' : 'ok';
           intelCards.push(card(
             t('quality.flake.label'),
             fl.flakeRatePercent !== null
@@ -2675,7 +2708,11 @@ function qualityIntelligenceNode(qiPayload) {
       supportParts.push(el('p', { class: 'muted', text: t('quality.recommendations.empty') }));
     }
 
-    // Risks — top 3 (BUILD 6.4 — per-test risk scoring, reuse cards)
+    // Risks — top 3 (BUILD 6.4 — per-test risk scoring, reuse cards).
+    // Phase 18.4 (S6): the first-3 window is display-only and stays. The authoritative risk
+    // selection is the server's top-20 ordering (dashboard/server.ts); this renders the first
+    // three of exactly that order, and the heatmap below aggregates everything received — so
+    // no second selection truth exists here to remove without changing the layout.
     supportParts.push(el('h3', { class: 'section-subhead', text: t('quality.risk.label') }));
     if (qi.risks && qi.risks.length > 0) {
       var topRisks = qi.risks.slice(0, 3);
@@ -2693,16 +2730,23 @@ function qualityIntelligenceNode(qiPayload) {
       supportParts.push(el('p', { class: 'muted', text: t('quality.risk.empty') }));
     }
 
-    // Domain risk heatmap (BUILD 6.5 — Risk by Domain, deterministic avg)
+    // Domain risk heatmap (BUILD 6.5 — Risk by Domain, deterministic avg).
+    // Phase 18.4 (S6): the average, sort, width and labels are presentation of engine scores,
+    // but the tone comes from the worst ENGINE severity among member risks — never from
+    // re-thresholding the average. severityForScore owns the 70/40 cut points
+    // (reporting/risk.ts); a domain hit by any high risk reads high even when its average
+    // sits below 70, which the old average thresholds understated.
     supportParts.push(el('h3', { class: 'section-subhead', text: t('quality.risk.heatmap') }));
     if (qi.risks && qi.risks.length > 0) {
       var domainMap = {};
       for (var ri = 0; ri < qi.risks.length; ri++) {
         var rr = qi.risks[ri];
         var code = (rr.catalogId || '').split('-')[0] || 'UNK';
-        if (!domainMap[code]) domainMap[code] = { code: code, total: 0, count: 0 };
+        if (!domainMap[code]) domainMap[code] = { code: code, total: 0, count: 0, worst: 'low' };
         domainMap[code].total += rr.riskScore;
         domainMap[code].count += 1;
+        if (rr.severity === 'high') domainMap[code].worst = 'high';
+        else if (rr.severity === 'medium' && domainMap[code].worst !== 'high') domainMap[code].worst = 'medium';
       }
       var domainEntries = Object.keys(domainMap).map(function (code) {
         var e = domainMap[code];
@@ -2713,11 +2757,11 @@ function qualityIntelligenceNode(qiPayload) {
             if (state.catalog.byDomain[di].code === code) { title = state.catalog.byDomain[di].title; break; }
           }
         }
-        return { code: code, title: title, avg: avg, count: e.count };
+        return { code: code, title: title, avg: avg, count: e.count, worst: e.worst };
       }).sort(function (a, b) { return b.avg - a.avg; });
       var heatmapCards = domainEntries.map(function (d) {
-        var tone = d.avg >= 70 ? 'bad' : d.avg >= 40 ? 'warn' : 'info';
-        var levelKey = d.avg >= 70 ? 'quality.risk.levelHigh' : d.avg >= 40 ? 'quality.risk.levelMedium' : 'quality.risk.levelLow';
+        var tone = d.worst === 'high' ? 'bad' : d.worst === 'medium' ? 'warn' : 'info';
+        var levelKey = d.worst === 'high' ? 'quality.risk.levelHigh' : d.worst === 'medium' ? 'quality.risk.levelMedium' : 'quality.risk.levelLow';
         var tip = t('quality.risk.heatmapTitle', { code: d.code, avg: String(d.avg), count: String(d.count) });
         return el('div', { class: 'card card-tone-' + tone + ' heatmap-card', title: tip }, [
           el('div', { class: 'label heatmap-label heatmap-label-' + tone, text: t(levelKey) }),
@@ -2996,21 +3040,22 @@ function renderGuidance() {
      var msg = '';
      var toneClass = 'info';
      var mark = 'i';
-     if (!hasData(latest)) {
+     var verdict = latestRunVerdict();
+     if (verdict === 'none') {
        toneClass = 'note';
-       mark = '\u25c7';
+       mark = '◇';
        msg = t('guidance.noRun');
-     } else if (latest.totals.failed > 0 || latest.totals.timedOut > 0) {
+     } else if (verdict === 'failed') {
        toneClass = 'bad';
-       mark = '\u2715';
+       mark = '✕';
        msg = t('guidance.failed');
-     } else if (latest.completeness || latest.coverageGap) {
+     } else if (verdict === 'incomplete') {
        toneClass = 'bad';
-       mark = '\u2715';
+       mark = '✕';
        msg = t('guidance.incomplete');
-     } else if (latest.policyViolations > 0) {
+     } else if (verdict === 'policy') {
        toneClass = 'bad';
-       mark = '\u2715';
+       mark = '✕';
        msg = t('guidance.policy');
      } else if (state.current && state.current.available && state.current.isPlaceholderTarget) {
        toneClass = 'note';

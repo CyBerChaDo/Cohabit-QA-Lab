@@ -2551,5 +2551,91 @@ rule for it.
 - `v1.0.0` and tagged history are untouched.
 
 **Verification:** NOT YET EXECUTED. The shell was unavailable throughout implementation (`echo` and
-`npm run typecheck` both timed out), so no command was run and no result is claimed. Phase 18.2's
-post-REC-001-fix typecheck is likewise still unverified.
+    `npm run typecheck` both timed out), so no command was run and no result is claimed. Phase 18.2's
+    post-REC-001-fix typecheck is likewise still unverified.
+
+---
+
+## ADR-0041 — Phase 18.4: One Engine / One Truth (engine unification)
+
+**Date:** 2026-10-04
+**Status:** IMPLEMENTED (verification pending — see below)
+**Amends:** ADR-0034-amend-1 (alert engine split), ADR-0035 (QI Signal contract), ADR-0040 (manifest ordering)
+
+### Context
+
+Phase 18.4 audited the QA Lab for duplicated or competing implementations of the same Quality
+Intelligence / reporting truth. The audit found that the dashboard and CLI consumers had
+independently reimplemented engine-owned math in several places, creating drift risk: two
+definitions of "execution run", two catalog-report implementations that disagreed on `byStatus`
+scope, a history rollup duplicated between `reporting/history.ts` and `dashboard/server.ts`, and
+client-side verdict recomputation in `dashboard/web/app.js` that invented thresholds the engines
+already owned.
+
+### Decision
+
+Establish exactly one authoritative deterministic engine for each QI/reporting computation.
+Consumers (dashboard, CLI, exports) read/use that engine rather than reimplementing its logic.
+
+**Slices implemented:**
+
+| Slice | Engine | Consumers unified |
+|---|---|---|
+| S1 | `buildSloPointStatus()` in `reporting/slo.ts` | `dashboard/server.ts` SLO signal |
+| S2 | `latestTwoExecutionRuns()` in `reporting/history.ts` | `dashboard/server.ts` QI assembly |
+| S3 | `buildCatalogReport()` in `reporting/catalog-report.ts` | `dashboard/server.ts` + `scripts/catalog-report.ts` |
+| S4 | `buildHistorySummary()` in `reporting/history.ts` | `dashboard/server.ts` history state |
+| S5 | `assembleSloInput()` / `assembleFlakeInput()` | `scripts/slo-report.ts` + `scripts/flake-analytics.ts` |
+| S6 | Render-only client (`latestRunVerdict()`, `trendSegmentTone()`) | `dashboard/web/app.js` |
+| S7 | Authoritative QI types (`Recommendation`, `PerTestRisk`, `Anomaly`) | `dashboard/server.ts` type aliases |
+| S8 | `loadAlertRules()` / `loadQuarantineRegistry()` / `getRunManifest()` | dashboard + 5 CLI scripts |
+
+### Preserved invariants
+
+- **Determinism:** all new engines are pure — no clock, no randomness, no locale-dependent ordering.
+- **Fail-closed semantics:** `Signal<T>` envelope unchanged; required/advisory signal gating unchanged.
+- **Payload shapes:** `/api/state`, `/api/quality-intelligence`, `/api/trend` schemas unchanged.
+- **Thresholds:** SLO target (99%), error budget (1%), trend-policy thresholds, risk severity
+  cut points (70/40) — all unchanged.
+- **Catalog:** no new entries, no count changes, no ID changes.
+- **v1.0.0 tag:** untouched.
+
+### Intentional S3 `byStatus` correction
+
+The dashboard counted `byStatus` over the **full catalog** (including retired); the CLI counted
+live-only over four statuses. The pinned authority is the **full catalog** — a retired entry is
+still a catalog entry, and a status table that silently drops a status is a lie by omission. The
+CLI output now includes a `retired` row. With today's catalog (zero retired entries) all numbers
+are unchanged.
+
+### S8 missing-quarantine behavior
+
+`loadQuarantineRegistry()` returns the empty registry for an absent file (F7 semantic: nothing
+quarantined is healthy, computable state). The two CLIs (`slo-report`, `flake-analytics`) previously
+crashed on a missing `quarantine.json`; they now proceed with the empty registry. The dashboard
+behavior is unchanged (it already treated absent as empty). Corrupt files throw identically in all
+consumers.
+
+### S6 render-only client
+
+`dashboard/web/app.js` no longer recomputes verdicts or thresholds. The latest-run verdict is
+computed once in `latestRunVerdict()`; trend segment tones come from `trendSegmentTone()` keyed
+on engine outcome fields (`green`, `timedOut`, `failed`, `interrupted`); the QI panel verdict
+projects engine booleans (`failureGate.failed`, `rollbackReviewRequired`, `slo.met`); the error
+budget bar reads the engine remainder directly; the heatmap tone keys on the worst engine
+severity among member risks. Four intentional corrections where old output contradicted engine
+truth: failing-with-passes runs rendered timeout-yellow (now failed-red); all-timed-out runs
+rendered failed-red (now timeout-yellow); budget touched-but-below-50% rendered ok (now warn);
+heatmap domains with a high-severity member but sub-70 average rendered medium (now high).
+
+### ADR numbering collision
+
+Two existing entries share the number ADR-0035: one for synthetic performance measurement (Phase 11,
+line 1639) and one for the QI fail-closed signal contract (Phase 18.3, line 2448). This ADR uses
+**ADR-0041**, the next genuinely unused number. The collision is documented here rather than
+renumbering historical entries, which would break references in `phase-status.md` and test code.
+
+### Verification
+
+NOT YET EXECUTED. The shell was unavailable throughout implementation. `npm run typecheck` and
+`git diff --check` were requested but could not be run. No verification result is claimed.

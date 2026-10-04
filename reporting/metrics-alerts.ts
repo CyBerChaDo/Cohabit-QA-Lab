@@ -15,6 +15,7 @@
  * ADR-0034 records this split and the pinning test.
  */
 
+import { existsSync, readFileSync } from 'node:fs';
 import type { MetricsRecord } from './metrics.ts';
 
 export const METRICS_ALERT_SCHEMA_VERSION = 1 as const;
@@ -54,6 +55,20 @@ export interface DecideExitCodeInput {
   storeFailures: string[];
   firedAlerts: MetricsAlertRecord[];
   failOnCritical: boolean;
+}
+
+/**
+ * Phase 18.4 (S8) — the single authority for loading alert rules.
+ *
+ * Reads and parses a rules.json file, then normalizes it exactly as `normalizeRules` does.
+ * An absent file yields null — unconfigured alerting is unseeded, never corrupt — so callers
+ * keep their own absent-vs-present distinction. A present but unreadable or malformed file
+ * throws the underlying read/parse error unwrapped, so each caller's corruption message and
+ * exit behavior stay exactly as before. No caching, no schema change.
+ */
+export function loadAlertRules(path: string): { schemaVersion: number; rules: MetricsAlertRule[] } | null {
+  if (!existsSync(path)) return null;
+  return normalizeRules(JSON.parse(readFileSync(path, 'utf8')) as unknown);
 }
 
 /** Normalize raw rules config (a missing/empty config yields schemaVersion 1 and no rules). */

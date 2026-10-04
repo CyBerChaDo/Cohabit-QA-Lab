@@ -12,6 +12,7 @@ import {
   RISK_SCHEMA_VERSION,
   MAX_RISK,
 } from '../../reporting/risk.ts';
+import { buildTrendPoints } from '../../reporting/trend.ts';
 
 function entry(
   runId: string,
@@ -640,5 +641,84 @@ test.describe('RISK-001 per-test risk and anomaly detection', () => {
         metrics.dispose();
       }
     });
+  });
+
+  /* ------------------------- Phase 18.4 (S6) — render-only dashboard client --- */
+
+  test('Phase 18.4 (S6) — client recomputation literals are gone from app.js', { tag: ['@RISK-001'] }, () => {
+    const appSource = readFileSync(join(process.cwd(), 'dashboard', 'web', 'app.js'), 'utf8');
+    // Removed verdict/threshold recomputation: the latest-run verdict lives in one helper,
+    // trend tones come from engine outcome verdicts, and budget/heatmap tones carry no
+    // re-thresholded numbers.
+    for (const forbidden of [
+      'rateTone',
+      'verdictTone',
+      'verdictReasons',
+      'point.passRate > 0',
+      'consumed >= 100',
+      'consumed >= 50',
+      '100 - consumed',
+      'd.avg >= 70',
+      'd.avg >= 40',
+    ]) {
+      expect(appSource).not.toContain(forbidden);
+    }
+  });
+
+  test('Phase 18.4 (S6) — client renders engine verdicts through one shared helper', { tag: ['@RISK-001'] }, () => {
+    const appSource = readFileSync(join(process.cwd(), 'dashboard', 'web', 'app.js'), 'utf8');
+    // One shared latest-run verdict helper serving every section.
+    expect(appSource).toContain('function latestRunVerdict()');
+    // Trend tones keyed on the engine point verdict via the shared helper, not a re-thresholded pass rate.
+    expect(appSource).toContain('function trendSegmentTone(point)');
+    expect(appSource).toContain('trendSegmentTone(point)');
+    // Panel verdict projects engine booleans; reasons render engine verdicts verbatim.
+    expect(appSource).toContain('gateFailed || policyBad');
+    expect(appSource).toContain('qi.slo.met ?');
+    expect(appSource).toContain('qi.failureGate.failed ?');
+    // Budget bar reads the engine remainder directly.
+    expect(appSource).toContain('qi.slo.errorBudgetRemainingPercent');
+    // Risk and recommendation cards map the engine severity verbatim.
+    expect(appSource).toContain("r.severity === 'high'");
+    expect(appSource).toContain("r.severity === 'critical'");
+    // Heatmap tone keys on the worst engine severity, and i18n contracts are untouched.
+    expect(appSource).toContain("worst === 'high'");
+    expect(appSource).toContain('quality.risk.levelHigh');
+    expect(appSource).toContain('Risque par domaine');
+  });
+
+  test('Phase 18.4 (S6) — trend points carry the exact engine fields the client mapping branches on', {
+    tag: ['@RISK-001'],
+  }, () => {
+    // The client tone mapping reads point.green, point.timedOut, point.failed,
+    // point.interrupted and point.passRate. This pins the engine side of that contract:
+    // the branch-determinant fields take the asserted values for seeded histories.
+    const green = entry('green-1', '2026-09-19T20:00:00.000Z', 1);
+    const greenPoints = buildTrendPoints([green]);
+    expect(greenPoints).toHaveLength(1);
+    expect(greenPoints[0]!.green).toBe(true);
+    expect(greenPoints[0]!.passRate).toBe(100);
+    expect(greenPoints[0]!.timedOut).toBe(0);
+    expect(greenPoints[0]!.failed).toBe(0);
+    expect(greenPoints[0]!.interrupted).toBe(0);
+
+    // A failing run with passes is NOT green and carries nonzero failures with zero timeouts:
+    // the engine-truthful mapping renders it failed-toned (previously timeout-toned).
+    const failing = entry('fail-1', '2026-09-19T21:00:00.000Z', 9, ['RISK-010']);
+    const failingPoints = buildTrendPoints([failing]);
+    expect(failingPoints).toHaveLength(1);
+    expect(failingPoints[0]!.green).toBe(false);
+    expect(failingPoints[0]!.passRate).toBe(90);
+    expect(failingPoints[0]!.failed).toBe(1);
+    expect(failingPoints[0]!.timedOut).toBe(0);
+    expect(failingPoints[0]!.interrupted).toBe(0);
+
+    // An all-failed run has a zero pass rate: failed-toned under both mappings.
+    const failedIds = Array.from({ length: 10 }, (_, i) => `RISK-${String(i + 1).padStart(3, '0')}`);
+    const allFailed = entry('fail-2', '2026-09-19T22:00:00.000Z', 0, failedIds);
+    const allFailedPoints = buildTrendPoints([allFailed]);
+    expect(allFailedPoints).toHaveLength(1);
+    expect(allFailedPoints[0]!.green).toBe(false);
+    expect(allFailedPoints[0]!.passRate).toBe(0);
   });
 });

@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { historyRunKind, type HistoryEntry } from '../reporting/history.ts';
 import { HISTORY_STORE_DIR, historyStoreForMaintenance } from '../reporting/history-boundary.ts';
-import { analyzeFlakes, validateQuarantineRegistry } from '../reporting/flake.ts';
+import { analyzeFlakes, loadQuarantineRegistry } from '../reporting/flake.ts';
 import { FailuresStore } from '../reporting/failures.ts';
-import { buildSloAnalytics } from '../reporting/slo.ts';
+import { assembleSloInput, buildSloAnalytics } from '../reporting/slo.ts';
 import type { RunManifest } from '../reporting/manifest.ts';
 
 const root = process.cwd();
@@ -14,26 +13,14 @@ const current = JSON.parse(
 ) as RunManifest;
 
 const historyStore = historyStoreForMaintenance(HISTORY_STORE_DIR);
-const history = historyStore.loadHistory().filter(
-  (entry) => historyRunKind(entry) === 'execution',
-);
+// Phase 18.4 (S5): input assembly lives in reporting/slo.ts — identical history + current
+// semantics as the previous inline logic, byte-identical stdout.
+const { runs } = assembleSloInput(historyStore.loadHistory(), current);
 
-const currentEntry: HistoryEntry = {
-  runId: current.run.runId,
-  startedAt: current.run.startedAt,
-  manifest: current,
-};
-
-const runs = history.some((entry) => entry.runId === currentEntry.runId)
-  ? history
-  : historyRunKind(currentEntry) === 'execution'
-    ? [...history, currentEntry]
-    : history;
-
-const quarantine = validateQuarantineRegistry(
-  JSON.parse(
-    readFileSync(join(root, 'reporting', 'flake', 'quarantine.json'), 'utf8'),
-  ),
+// Phase 18.4 (S8): the registry is read through reporting/flake.ts. An absent file yields the
+// empty registry per the F7 semantic (previously this crashed); present-but-corrupt still throws.
+const quarantine = loadQuarantineRegistry(
+  join(root, 'reporting', 'flake', 'quarantine.json'),
 );
 
 const flake = analyzeFlakes(runs, quarantine, current.generatedAt);

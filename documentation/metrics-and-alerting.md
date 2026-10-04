@@ -44,6 +44,48 @@ Rules live in `reporting/metrics/rules.json` (schemaVersion 1). Each rule:
 - **Default (local-only):** exit 0 after recording, even if critical alerts fired.
 - **Opt-in gating:** `METRICS_ALERT_FAIL_ON_CRITICAL=1` makes the command exit 1 when a critical alert fires (for operators who want alerting to gate their own pipeline).
 
+### Centralized rule loading (Phase 18.4 S8)
+
+All rules.json reads go through `loadAlertRules(path)` in `reporting/metrics-alerts.ts`. An absent
+file returns `null` (unconfigured, never an error); a present-but-corrupt file throws the raw
+parse error. Consumers: `dashboard/server.ts`, `scripts/eval-alerts.ts`, `scripts/perf-dashboard.ts`.
+
+### SLO point-status engine (Phase 18.4 S1)
+
+The dashboard's SLO signal uses `buildSloPointStatus(passRatePercent)` from `reporting/slo.ts` —
+the single engine owning the single-point SLO math (`met` verdict, error-budget consumed/remaining).
+The dashboard projects it; it never recomputes it.
+
+### Signal envelope / fail-closed semantics (Phase 18.3)
+
+Every Quality Intelligence signal is a `Signal<T>` envelope (`dashboard/signal.ts`):
+
+- `available: true` — the signal resolved; its content may legitimately be empty.
+- `available: false, unseeded: true` — no evidence exists yet (fresh checkout, nothing configured).
+  NOT a fault.
+- `available: false, unseeded: false, error: string` — evidence exists but could not be read
+  (corrupt, malformed, unreadable). This IS a fault, and the message names the artifact.
+
+Required signals (policy, failureGate, slo, trend) gate the whole panel. Advisory signals
+(failureClusters, recurrence, alerts, metrics, recommendations, risks, anomalies) degrade
+individually — one corrupt advisory artifact costs one panel, not the entire view.
+
+### Dashboard/client engine-driven verdict rendering (Phase 18.4 S6)
+
+The dashboard client (`dashboard/web/app.js`) renders engine-supplied verdicts rather than
+recomputing them:
+
+- Latest-run verdict: one shared `latestRunVerdict()` helper.
+- Trend segment tones: `trendSegmentTone()` keyed on engine outcome fields (`green`, `timedOut`,
+  `failed`, `interrupted`).
+- QI panel verdict: projects engine booleans (`failureGate.failed`, `rollbackReviewRequired`,
+  `slo.met`).
+- Error budget bar: reads the engine remainder directly.
+- Heatmap tone: keys on the worst engine severity among member risks.
+
+The client is presentation-only. It never invents a threshold or verdict the engines do not
+supply.
+
 ## Triggers
 
 Alerting is **on-demand**, not scheduled:

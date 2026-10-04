@@ -54,10 +54,9 @@ import { ARTIFACTS_ROOT } from '../configuration/artifacts.ts';
 import { qaConfig } from '../configuration/env.ts';
 import { buildRunPlan } from '../configuration/plan.ts';
 import { TEST_CATALOG } from '../test-cases/index.ts';
-import { countsTowardTotalCoverage, isAutomated } from '../test-cases/types.ts';
-import { DOMAINS } from '../test-cases/domains.ts';
-import { HISTORY_STORE_DIR, historyStoreForMaintenance } from '../reporting/history-boundary.ts';
-import { classifyHistoryEntries, historyRunKind, type HistoryEntry } from '../reporting/history.ts';
+import { buildCatalogReport } from '../reporting/catalog-report.ts';
+import { HISTORY_STORE_DIR, getRunManifest, historyStoreForMaintenance } from '../reporting/history-boundary.ts';
+import { buildHistorySummary, classifyHistoryEntries, historyRunKind, latestTwoExecutionRuns, type HistoryEntry } from '../reporting/history.ts';
 import {
   buildTrendPoints,
   compareLatestToPrevious,
@@ -66,18 +65,17 @@ import {
   type TrendPoint,
   type TrendSummary,
 } from '../reporting/trend.ts';
-import { findRunCompletenessDefect, findRunCoverageDefect, type RunManifest } from '../reporting/manifest.ts';
+import { findRunCompletenessDefect, findRunCoverageDefect, isRunManifest, type RunManifest } from '../reporting/manifest.ts';
 import { readLaunchReport } from '../helpers/browser-verdicts.ts';
 import { isPlaceholderOrigin } from '../helpers/origin.ts';
 import type { QaConfig } from '../configuration/env.ts';
 import type { RunPlan } from '../configuration/plan.ts';
 import { buildTrendPolicy, type TrendPolicyReport } from '../reporting/trend-policy.ts';
 import { evaluateHistoryFailureGate, type HistoryFailureGate } from '../reporting/history.ts';
-import { SLO_ERROR_BUDGET_PERCENT, SLO_TARGET_PASS_RATE_PERCENT, buildSloAnalytics, type SloAnalytics } from '../reporting/slo.ts';
+import { SLO_ERROR_BUDGET_PERCENT, SLO_TARGET_PASS_RATE_PERCENT, buildSloAnalytics, buildSloPointStatus, type SloAnalytics } from '../reporting/slo.ts';
 import {
-  FLAKE_STORE_SCHEMA_VERSION,
   analyzeFlakes,
-  validateQuarantineRegistry,
+  loadQuarantineRegistry,
   type FlakeQuarantineRegistry,
 } from '../reporting/flake.ts';
 import { FailuresStore } from '../reporting/failures.ts';
@@ -86,11 +84,11 @@ import { MetricsStore, type MetricsRecord } from '../reporting/metrics.ts';
 import {
   METRICS_ALERT_SCHEMA_VERSION,
   evaluateAlertRules,
-  normalizeRules,
+  loadAlertRules,
   type MetricsAlertRecord,
 } from '../reporting/metrics-alerts.ts';
-import { buildRecommendations } from '../reporting/recommendations.ts';
-import { buildRiskScores, detectAnomalies } from '../reporting/risk.ts';
+import { buildRecommendations, type Recommendation } from '../reporting/recommendations.ts';
+import { buildRiskScores, detectAnomalies, type Anomaly, type PerTestRisk } from '../reporting/risk.ts';
 import { ok, unseeded, failed, type Signal } from './signal.ts';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -105,8 +103,6 @@ const ALERT_RULES_PATH = join(REPO_ROOT, 'reporting', 'metrics', 'rules.json');
 const METRICS_DIR = join(REPO_ROOT, 'reporting', 'metrics');
 
 const DEFAULT_PORT = 4180;
-const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -164,14 +160,6 @@ function asArray(value: unknown): unknown[] | null {
   return Array.isArray(value) ? value : null;
 }
 
-function isRunManifest(value: unknown): value is RunManifest {
-  if (!isRecord(value)) return false;
-  if (!isRecord(value.run) || typeof value.run.runId !== 'string' || value.run.runId === '') return false;
-  if (!Array.isArray(value.tests)) return false;
-  if (!isRecord(value.totals)) return false;
-  return true;
-}
-
 /** Read and validate a JSON artifact; null when absent or malformed. */
 function readJsonFile(absPath: string, guard: (value: unknown) => boolean): unknown | null {
   let raw: string;
@@ -214,29 +202,18 @@ interface CatalogState {
   byRisk: { risk: string; count: number }[];
 }
 
+// Phase 18.4 (S3): catalog math lives in reporting/catalog-report.ts — the dashboard projects
+// the fields its payload owns, never recomputes them. Shape is unchanged.
 function buildCatalogState(): CatalogState {
-  const live = TEST_CATALOG.filter(countsTowardTotalCoverage);
-  const automated = live.filter(isAutomated);
-  const byStatus: Record<string, number> = {};
-  for (const status of ['automated', 'manual', 'planned', 'blocked', 'retired'] as const) {
-    byStatus[status] = TEST_CATALOG.filter((testCase) => testCase.status === status).length;
-  }
-  const byDomain = DOMAINS.map((domain) => {
-    const inDomain = live.filter((testCase) => testCase.feature === domain.code);
-    return { code: domain.code, title: domain.title, automated: inDomain.filter(isAutomated).length, total: inDomain.length };
-  });
-  const byRisk = (['read-only', 'mutating', 'destructive'] as const).map((risk) => ({
-    risk,
-    count: live.filter((testCase) => testCase.riskClass === risk).length,
-  }));
+  const report = buildCatalogReport();
   return {
-    catalogTotal: TEST_CATALOG.length,
-    nonRetiredTotal: live.length,
-    automatedTotal: automated.length,
-    nonAutomatedTotal: live.length - automated.length,
-    byStatus,
-    byDomain,
-    byRisk,
+    catalogTotal: report.catalogTotal,
+    nonRetiredTotal: report.nonRetiredTotal,
+    automatedTotal: report.automatedTotal,
+    nonAutomatedTotal: report.nonAutomatedTotal,
+    byStatus: report.byStatus,
+    byDomain: report.byDomain.map(({ code, title, automated, total }) => ({ code, title, automated, total })),
+    byRisk: report.byRisk.map(({ risk, count }) => ({ risk, count })),
   };
 }
 
@@ -536,7 +513,14 @@ interface HistoryState {
 
 const HISTORY_RECENT_LIMIT = 15;
 
-function buildHistoryState(): HistoryState {
+/**
+ * History state for the dashboard.
+ *
+ * `historyDir` is an optional override defaulting to the repository store, mirroring
+ * `buildTrendState`: Phase 18.4 (S4) tests drive this from an isolated temp directory without
+ * touching real history; every zero-argument caller keeps reading `HISTORY_DIR` as before.
+ */
+export function buildHistoryState(historyDir: string = HISTORY_DIR): HistoryState {
   const empty: HistoryState = {
     available: false,
     error: 'history store could not be read',
@@ -548,23 +532,14 @@ function buildHistoryState(): HistoryState {
   };
   let entries: HistoryEntry[];
   try {
-    entries = historyStoreForMaintenance(HISTORY_DIR).loadHistory();
+    entries = historyStoreForMaintenance(historyDir).loadHistory();
   } catch (error) {
     return { ...empty, error: `history store is corrupt or unreadable: ${error instanceof Error ? error.message : String(error)}` };
   }
 
-  const { executions, invocations } = classifyHistoryEntries(entries);
-  const cumulative = executions.reduce(
-    (acc, entry) => ({
-      runs: acc.runs + 1,
-      tests: acc.tests + entry.manifest.tests.length,
-      passed: acc.passed + entry.manifest.totals.passed,
-      failed: acc.failed + entry.manifest.totals.failed,
-      timedOut: acc.timedOut + entry.manifest.totals.timedOut,
-      flaky: acc.flaky + entry.manifest.totals.flaky,
-    }),
-    { runs: 0, tests: 0, passed: 0, failed: 0, timedOut: 0, flaky: 0 },
-  );
+  // Phase 18.4 (S4): counts come from the history engine — the dashboard projects them here,
+  // never recomputes them. The recent window stays dashboard presentation (briefs + limit).
+  const summary = buildHistorySummary(entries);
 
   const recent = [...entries]
     .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
@@ -574,10 +549,10 @@ function buildHistoryState(): HistoryState {
   return {
     available: true,
     error: null,
-    totalEntries: entries.length,
-    executions: executions.length,
-    invocations: invocations.length,
-    cumulative,
+    totalEntries: summary.totalEntries,
+    executions: summary.executions,
+    invocations: summary.invocations,
+    cumulative: summary.cumulative,
     recent,
   };
 }
@@ -713,42 +688,19 @@ export type QiMetrics = {
   }>;
 };
 
-export type QiRecommendation = {
-  id: string;
-  kind: string;
-  severity: string;
-  title: string;
-  description: string;
-  observedFacts: Record<string, unknown>;
-  interpretation: string;
-  evidence: { runIds?: string[]; catalogIds?: string[]; clusterIds?: string[] };
-  costCents: number;
-  aiAssisted: boolean;
-};
+/**
+ * Phase 18.4 (S7) — single-source QI payload types.
+ *
+ * These three signals reuse the authoritative engine types verbatim instead of maintaining
+ * widened mirrors (`kind`/`severity`/`factors`/`observedFacts` as `string`/`Record<string, …>`).
+ * A mirror could not catch a new engine kind or a reshaped facts payload; an alias cannot drift.
+ * The remaining `Qi*` types are documented display projections (subsets), not copies.
+ */
+export type QiRecommendation = Recommendation;
 
-export type QiRisk = {
-  catalogId: string;
-  riskScore: number;
-  severity: string;
-  factors: Record<string, number>;
-  observedFacts: Record<string, unknown>;
-  interpretation: string;
-  evidence: { runIds: string[]; flakeEvidenceRunIds: string[]; regressionRunIds: string[] };
-  costCents: number;
-  aiAssisted: boolean;
-};
+export type QiRisk = PerTestRisk;
 
-export type QiAnomaly = {
-  kind: string;
-  runId: string;
-  observedValue: number;
-  expectedRange: [number, number];
-  severity: string;
-  observedFacts: Record<string, unknown>;
-  interpretation: string;
-  costCents: number;
-  aiAssisted: boolean;
-};
+export type QiAnomaly = Anomaly;
 
 /** `TrendState` minus the status fields, which the `Signal` envelope now owns. */
 export type QiTrend = Omit<TrendState, 'available' | 'error'>;
@@ -927,10 +879,10 @@ export function buildQualityIntelligenceState(paths: QualityIntelligencePaths = 
     // Fewer than two usable executions means there is no baseline to compare against. That is a
     // fresh checkout, so every signal below is `unseeded()` — carrying no error, because nothing is
     // wrong. The gate still reports, since it needs no baseline.
-    const executionEntries = entries.filter((entry) => entry.manifest.totals.total > 0);
-    const current = executionEntries[executionEntries.length - 1];
-    const baseline = executionEntries[executionEntries.length - 2];
-    if (current === undefined || baseline === undefined) {
+    // Phase 18.4 (S2): the latest-two-execution selection lives in reporting/history.ts — the
+    // dashboard consumes it here, never reimplements it.
+    const { baseline, current } = latestTwoExecutionRuns(entries);
+    if (baseline === null || current === null) {
       return assembleQi({
         policy: unseeded(),
         failureGate,
@@ -956,24 +908,25 @@ export function buildQualityIntelligenceState(paths: QualityIntelligencePaths = 
 
     const trendPoints = trend.available ? trend.data.points : [];
     const currentTrendPoint = trendPoints.length > 0 ? trendPoints[trendPoints.length - 1] : null;
-    const currentPassRate = currentTrendPoint?.passRate ?? null;
-    const sloMet = currentPassRate !== null ? currentPassRate >= SLO_TARGET_PASS_RATE_PERCENT : null;
-    const errorBudgetConsumed = currentPassRate !== null ? Math.round(Math.min(100, (100 - currentPassRate) / SLO_ERROR_BUDGET_PERCENT * 100)) : null;
-    const errorBudgetRemaining = errorBudgetConsumed !== null ? Math.round(100 - errorBudgetConsumed) : null;
+    // Phase 18.4 (S1): the single-point SLO status lives in reporting/slo.ts — the dashboard
+    // projects it here, never recomputes it.
+    const sloPointStatus = buildSloPointStatus(currentTrendPoint?.passRate ?? null);
 
     // ---- SLO advisory signals: defect density and flake --------------------------------------
     // These two used to share one bare catch, so a corrupt flake registry silently removed the
     // defect-density card too. They are now resolved independently, and each names its own artifact.
-    const executionHistory = executionEntries.filter((e) => historyRunKind(e) === 'execution');
+    const executionHistory = classifyHistoryEntries(entries).executions;
     const failuresIndexPath = join(failuresDir, FAILURES_INDEX_FILENAME);
     const failuresStoreSeeded = existsSync(failuresIndexPath);
 
     // An absent quarantine file is a legitimate empty registry — nothing is quarantined — not missing
     // evidence, so flake analytics still resolve. Only a present-but-unreadable file is a failure.
-    const quarantineRegistry: Signal<FlakeQuarantineRegistry> = existsSync(quarantinePath)
-      ? resolveAdvisory(true, `quarantine registry (${quarantinePath})`, () =>
-          validateQuarantineRegistry(JSON.parse(readFileSync(quarantinePath, 'utf8'))))
-      : ok({ schemaVersion: FLAKE_STORE_SCHEMA_VERSION, entries: [] });
+    // Phase 18.4 (S8): the file is read through reporting/flake.ts, never directly.
+    const quarantineRegistry: Signal<FlakeQuarantineRegistry> = resolveAdvisory(
+      true,
+      `quarantine registry (${quarantinePath})`,
+      () => loadQuarantineRegistry(quarantinePath),
+    );
 
     const sloAnalytics: Signal<SloAnalytics> = quarantineRegistry.available
       ? resolveAdvisory(failuresStoreSeeded, `failure cluster store index (${failuresIndexPath})`, () => {
@@ -1062,18 +1015,23 @@ export function buildQualityIntelligenceState(paths: QualityIntelligencePaths = 
     // An absent rules file is unseeded config, not corruption: the store is healthy, there is simply
     // nothing configured to evaluate. Previously that case and a corrupt file both produced a bare
     // `null`, which is the conflation Phase 18.3 exists to remove.
-    const alerts: Signal<QiAlerts> = !existsSync(alertRulesPath)
-      ? unseeded<QiAlerts>()
-      : latestMetricsRecord === undefined
-        ? unseeded<QiAlerts>()
-        : resolveAdvisory(true, `alert rules (${alertRulesPath})`, () => {
-            const { rules } = normalizeRules(JSON.parse(readFileSync(alertRulesPath, 'utf8')) as unknown);
-            return {
-              schemaVersion: METRICS_ALERT_SCHEMA_VERSION,
-              checked: rules.length,
-              fired: evaluateAlertRules(latestMetricsRecord!, rules),
-            };
-          });
+    // Phase 18.4 (S8): rules are read through reporting/metrics-alerts.ts, never directly.
+    // Absent config is unseeded (nothing configured to evaluate); present-but-unreadable is a
+    // named failure. The messages match the previous resolveAdvisory wording exactly.
+    const alerts: Signal<QiAlerts> = (() => {
+      let loaded: ReturnType<typeof loadAlertRules>;
+      try {
+        loaded = loadAlertRules(alertRulesPath);
+      } catch (error) {
+        return failed<QiAlerts>(`alert rules (${alertRulesPath}) is corrupt or unreadable: ${failureMessage(error)}`);
+      }
+      if (loaded === null || latestMetricsRecord === undefined) return unseeded<QiAlerts>();
+      return ok<QiAlerts>({
+        schemaVersion: METRICS_ALERT_SCHEMA_VERSION,
+        checked: loaded.rules.length,
+        fired: evaluateAlertRules(latestMetricsRecord!, loaded.rules),
+      });
+    })();
 
     // ---- slo (required) ---------------------------------------------------------------------
     // The SLO itself needs only the trend point, so it stays available even when the advisory
@@ -1081,11 +1039,11 @@ export function buildQualityIntelligenceState(paths: QualityIntelligencePaths = 
     // exactly as before, so the panel keeps its existing shape.
     const slo: Signal<QiSlo> = ok({
       targetPassRatePercent: SLO_TARGET_PASS_RATE_PERCENT,
-      currentPassRate,
-      met: sloMet,
-      errorBudgetPercent: SLO_TARGET_PASS_RATE_PERCENT > 100 ? 0 : 100 - SLO_TARGET_PASS_RATE_PERCENT,
-      errorBudgetConsumedPercent: errorBudgetConsumed,
-      errorBudgetRemainingPercent: errorBudgetRemaining,
+      currentPassRate: sloPointStatus.currentPassRate,
+      met: sloPointStatus.met,
+      errorBudgetPercent: SLO_ERROR_BUDGET_PERCENT,
+      errorBudgetConsumedPercent: sloPointStatus.errorBudgetConsumedPercent,
+      errorBudgetRemainingPercent: sloPointStatus.errorBudgetRemainingPercent,
       defectDensity: defectDensity.available ? defectDensity.data : null,
       flake: flake.available ? flake.data : null,
     });
@@ -1237,12 +1195,6 @@ async function buildState(): Promise<StateRoot> {
     browsers: buildBrowserState(),
     environmentReport: buildEnvironmentState(),
   };
-}
-
-function readRecordedManifest(runId: string): RunManifest | null {
-  if (!RUN_ID_PATTERN.test(runId)) return null;
-  const value = readJsonFile(join(HISTORY_DIR, `${runId}.manifest.json`), isRunManifest);
-  return value === null ? null : (value as RunManifest);
 }
 
 function contentTypeFor(filePath: string): string {
@@ -1753,7 +1705,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
    if (pathname.startsWith('/api/run/')) {
     const runId = pathname.slice('/api/run/'.length);
-    const manifest = readRecordedManifest(runId);
+    const manifest = getRunManifest(HISTORY_DIR, runId);
     if (manifest === null) {
       sendJson(res, 404, { error: `no recorded run for id "${runId}"` });
       return;

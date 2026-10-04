@@ -16,10 +16,10 @@
  * Exit: 0 on success (or alerts fired but recorded), 1 on store corruption or (opt-in) a critical alert.
  */
 
-import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MetricsStore } from '../reporting/metrics.ts';
-import { decideExitCode, evaluateAlertRules, normalizeRules } from '../reporting/metrics-alerts.ts';
+import { decideExitCode, evaluateAlertRules, loadAlertRules, normalizeRules } from '../reporting/metrics-alerts.ts';
 
 const METRICS_DIR = join(process.cwd(), 'reporting', 'metrics');
 const RULES_PATH = join(METRICS_DIR, 'rules.json');
@@ -46,8 +46,10 @@ const latest = records[records.length - 1];
 if (!latest) {
   die('metrics:alerts failed — no latest record available in the store');
 }
-const rulesRaw = existsSync(RULES_PATH) ? JSON.parse(readFileSync(RULES_PATH, 'utf8')) : undefined;
-const { rules } = normalizeRules(rulesRaw);
+// Phase 18.4 (S8): rules are read through reporting/metrics-alerts.ts. An absent config
+// normalizes to zero rules (unchanged); a corrupt one throws the raw parse error (unchanged).
+const loadedRules = loadAlertRules(RULES_PATH);
+const { rules } = loadedRules ?? normalizeRules(undefined);
 
 const alertRecords = evaluateAlertRules(latest, rules);
 

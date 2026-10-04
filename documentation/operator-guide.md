@@ -133,6 +133,27 @@ scores and anomaly detection, and the cross-run failure-recurrence table (NEW / 
 RECOVERED). Everything shown here is computed read-only from recorded evidence; this panel never
 starts a run and never contacts anything.
 
+### Reading signal states (unseeded vs corrupt)
+
+Every Quality Intelligence signal carries a three-state envelope. The dashboard renders each state
+differently so you can tell them apart:
+
+- **Available** — the signal resolved. Its content may legitimately be empty (e.g. zero failure
+  clusters is a valid result).
+- **Unseeded** (`available: false, unseeded: true`) — the signal's evidence has never been
+  recorded or configured. This is a healthy "nothing yet" state, not a fault. Example: no
+  `cluster-index.json` exists because no failures have been clustered yet.
+- **Corrupt** (`available: false, unseeded: false`, with an error message) — the evidence exists
+  but could not be read: the file is present but malformed or unreadable. This IS a fault, and
+  the message names the artifact to fix (e.g. "cluster-index.json is corrupt or unreadable").
+
+**Required signals** (policy, failure gate, SLO, trend) gate the whole panel: if any of them is
+corrupt, the panel shows an unavailable state rather than a partial view. **Advisory signals**
+(failure clusters, recurrence, alerts, metrics, recommendations, risks, anomalies) degrade
+individually: one corrupt advisory artifact shows as a degraded banner naming that signal, while
+the rest of the panel stays available. The client never invents a verdict when a signal is
+unavailable — it renders the existing empty/degraded presentation.
+
 ### Recording metrics and checking alerts
 
 Metrics are recorded deliberately, one run at a time, after a finished suite run:

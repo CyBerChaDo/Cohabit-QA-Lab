@@ -1,5 +1,6 @@
-import type { HistoryEntry } from './history.ts';
+import { historyRunKind, type HistoryEntry } from './history.ts';
 import type { FlakeAnalytics } from './flake.ts';
+import type { RunManifest } from './manifest.ts';
 
 export const SLO_ANALYTICS_SCHEMA_VERSION = 1 as const;
 export const SLO_TARGET_PASS_RATE_PERCENT = 99;
@@ -51,6 +52,73 @@ function countOutcomes(history: readonly HistoryEntry[]) {
     evaluated += totals.passed + totals.failed + totals.timedOut + totals.interrupted;
   }
   return { evaluated, passed, hardFailures };
+}
+
+/**
+ * Phase 18.4 (S5) — SLO input assembly.
+ *
+ * Centralizes exactly what `scripts/slo-report.ts` assembled inline: the execution-only
+ * history plus the current run manifest as a `HistoryEntry`, appended when it is a new
+ * execution (never duplicated, never a zero-test invocation). Ordering is history order with
+ * the current entry last. No filesystem access: callers load history and the manifest.
+ * Semantics are shared with `assembleFlakeInput`, and equivalence is pinned by tests.
+ */
+export interface SloInput {
+  runs: HistoryEntry[];
+  currentEntry: HistoryEntry;
+}
+
+export function assembleSloInput(
+  history: readonly HistoryEntry[],
+  current: RunManifest,
+): SloInput {
+  const executions = history.filter((entry) => historyRunKind(entry) === 'execution');
+  const currentEntry: HistoryEntry = {
+    runId: current.run.runId,
+    startedAt: current.run.startedAt,
+    manifest: current,
+  };
+  const runs =
+    executions.some((entry) => entry.runId === currentEntry.runId) ||
+    historyRunKind(currentEntry) !== 'execution'
+      ? executions
+      : [...executions, currentEntry];
+  return { runs, currentEntry };
+}
+
+/**
+ * Phase 18.4 (S1) — single-point SLO status for the dashboard Quality Intelligence `slo` signal.
+ *
+ * The QI `slo` signal is required and must stay available from the latest trend point alone, even
+ * when the advisory failure-cluster evidence is unseeded or unreadable — so it cannot be a
+ * projection of `buildSloAnalytics` (which needs that evidence). This function is the single
+ * engine owning that point-status math: `met` against the SLO target and error-budget
+ * consumed/remaining from the failure rate over `SLO_ERROR_BUDGET_PERCENT`, using the same
+ * 2-decimal `round()` as the window analytics. A null pass rate yields all-null fields.
+ */
+export function buildSloPointStatus(passRatePercent: number | null): {
+  currentPassRate: number | null;
+  met: boolean | null;
+  errorBudgetConsumedPercent: number | null;
+  errorBudgetRemainingPercent: number | null;
+} {
+  if (passRatePercent === null) {
+    return {
+      currentPassRate: null,
+      met: null,
+      errorBudgetConsumedPercent: null,
+      errorBudgetRemainingPercent: null,
+    };
+  }
+  const errorBudgetConsumedPercent = round(
+    Math.min(100, ((100 - passRatePercent) / SLO_ERROR_BUDGET_PERCENT) * 100),
+  );
+  return {
+    currentPassRate: passRatePercent,
+    met: passRatePercent >= SLO_TARGET_PASS_RATE_PERCENT,
+    errorBudgetConsumedPercent,
+    errorBudgetRemainingPercent: round(100 - errorBudgetConsumedPercent),
+  };
 }
 
 export function buildSloAnalytics(

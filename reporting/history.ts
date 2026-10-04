@@ -364,6 +364,27 @@ export function latestExecutionRun(entries: readonly HistoryEntry[]): HistoryEnt
 }
 
 /**
+ * Phase 18.4 (S2) — the single authority for "the latest two execution runs".
+ *
+ * Uses only the existing classification (`historyRunKind`, via `classifyHistoryEntries`):
+ * zero-test invocations are excluded by the same rule that excludes them everywhere else, and
+ * the store's append order is preserved, so `current` is the newest execution and `baseline`
+ * the one before it. Both are null when fewer than two executions exist. No second
+ * classification algorithm is introduced.
+ */
+export function latestTwoExecutionRuns(entries: readonly HistoryEntry[]): {
+  baseline: HistoryEntry | null;
+  current: HistoryEntry | null;
+} {
+  const { executions } = classifyHistoryEntries(entries);
+  if (executions.length < 2) return { baseline: null, current: null };
+  return {
+    baseline: executions[executions.length - 2] ?? null,
+    current: executions[executions.length - 1] ?? null,
+  };
+}
+
+/**
  * The opt-in failure gate for `history:report --fail-on-failures`.
  *
  * It evaluates the most recent EXECUTION run only — never older history, and never a zero-test
@@ -434,6 +455,39 @@ function addRollup(r: Rollup, m: RunManifest): Rollup {
 }
 
 /**
+ * Structured history summary — Phase 18.4 (S4).
+ *
+ * The single authority for history counts. Both `buildHistoryReport` (text) and the dashboard
+ * state derive from this, so the cumulative algorithm (`classifyHistoryEntries` +
+ * `addRollup` over execution runs only) exists in exactly one place. Zero-test invocations
+ * contribute to `totalEntries`/`invocations` but never to `cumulative`, exactly as before.
+ */
+export interface HistorySummary {
+  totalEntries: number;
+  executions: number;
+  invocations: number;
+  cumulative: { runs: number; tests: number; passed: number; failed: number; timedOut: number; flaky: number };
+}
+
+export function buildHistorySummary(entries: readonly HistoryEntry[]): HistorySummary {
+  const { executions, invocations } = classifyHistoryEntries(entries);
+  const rollup = executions.reduce<Rollup>((acc, e) => addRollup(acc, e.manifest), emptyRollup());
+  return {
+    totalEntries: entries.length,
+    executions: executions.length,
+    invocations: invocations.length,
+    cumulative: {
+      runs: executions.length,
+      tests: rollup.total,
+      passed: rollup.passed,
+      failed: rollup.failed,
+      timedOut: rollup.timedOut,
+      flaky: rollup.flaky,
+    },
+  };
+}
+
+/**
  * Summarize the history. Execution runs and zero-test invocations are reported separately, and the
  * cumulative totals cover execution runs only: an invocation ran nothing, so letting it contribute
  * to "runs" would overstate both activity and confidence.
@@ -441,20 +495,19 @@ function addRollup(r: Rollup, m: RunManifest): Rollup {
 export function buildHistoryReport(entries: HistoryEntry[]): string {
   if (entries.length === 0) return 'No recorded runs yet.';
 
-  const { executions, invocations } = classifyHistoryEntries(entries);
-  const rollup = executions.reduce<Rollup>((acc, e) => addRollup(acc, e.manifest), emptyRollup());
+  const summary = buildHistorySummary(entries);
 
   const lines: string[] = [
     '',
     `=== EVIDENCE HISTORY (${entries.length} recorded entr(ies)) ===`,
     '',
-    `execution runs        : ${executions.length}`,
-    `zero-test invocations : ${invocations.length} (kept as evidence; not counted as runs)`,
-    `cumulative tests      : ${rollup.total}`,
-    `cumulative passed     : ${rollup.passed}`,
-    `cumulative failed     : ${rollup.failed}`,
-    `cumulative timed out  : ${rollup.timedOut}`,
-    `cumulative flaky      : ${rollup.flaky}`,
+    `execution runs        : ${summary.executions}`,
+    `zero-test invocations : ${summary.invocations} (kept as evidence; not counted as runs)`,
+    `cumulative tests      : ${summary.cumulative.tests}`,
+    `cumulative passed     : ${summary.cumulative.passed}`,
+    `cumulative failed     : ${summary.cumulative.failed}`,
+    `cumulative timed out  : ${summary.cumulative.timedOut}`,
+    `cumulative flaky      : ${summary.cumulative.flaky}`,
     '',
     'per entry:',
   ];

@@ -140,6 +140,26 @@ export interface RunManifest {
   tests: readonly ManifestRecord[];
 }
 
+/**
+ * Phase 18.4 (S8) — structural guard for a run manifest.
+ *
+ * True when the value carries a non-empty run id, a tests array, and totals: enough to treat
+ * it as a recorded run. Used by per-run history reads; identical in intent to the dashboard's
+ * former local guard, now shared so readers cannot disagree on what counts as a manifest.
+ */
+export function isRunManifest(value: unknown): value is RunManifest {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  const run = candidate.run;
+  if (typeof run !== 'object' || run === null) return false;
+  const runId = (run as Record<string, unknown>).runId;
+  if (typeof runId !== 'string' || runId === '') return false;
+  if (!Array.isArray(candidate.tests)) return false;
+  const totals = candidate.totals;
+  if (typeof totals !== 'object' || totals === null) return false;
+  return true;
+}
+
 /** Reduces arbitrary failure text to a single safe line, truncated to the manifest limit. */
 export function truncateFailureSummary(value: string | undefined): string | null {
   if (value === undefined) return null;

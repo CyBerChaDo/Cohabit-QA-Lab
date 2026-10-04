@@ -30,6 +30,7 @@ import {
   compare,
   evaluateAlertRules,
   decideExitCode,
+  loadAlertRules,
   type MetricsAlertRule,
   type MetricsAlertRecord,
 } from '../../reporting/metrics-alerts.ts';
@@ -353,5 +354,44 @@ test.describe('METRICS-002 metrics alert engine contract', () => {
     expect(entry).toBeDefined();
     expect(entry?.status).toBe('automated');
     expect(entry?.specPath).toBe('tests/smoke/METRICS-002.spec.ts');
+  });
+
+  test('Phase 18.4 (S8) — loadAlertRules centralizes rules file loading', { tag: ['@METRICS-002'] }, () => {
+    const store = tempDir('alert-rules-loader');
+    try {
+      // An absent file is not an error: null means unconfigured, never corrupt.
+      expect(loadAlertRules(join(store.dir, 'does-not-exist.json'))).toBeNull();
+
+      // A valid config normalizes exactly like normalizeRules.
+      const rule = { id: 'R1', severity: 'critical', field: 'suite.failed', op: '>', threshold: 0 };
+      const configPath = join(store.dir, 'rules.json');
+      writeFileSync(configPath, JSON.stringify({ schemaVersion: 1, rules: [rule] }), 'utf8');
+      expect(loadAlertRules(configPath)).toEqual({ schemaVersion: 1, rules: [rule] });
+
+      // A present-but-malformed file throws the raw parse error (callers surface it as corruption).
+      const corruptPath = join(store.dir, 'corrupt.json');
+      writeFileSync(corruptPath, '{ not json', 'utf8');
+      expect(() => loadAlertRules(corruptPath)).toThrow();
+
+      // The shipped config loads through the same loader.
+      const shipped = loadAlertRules(join(process.cwd(), 'reporting', 'metrics', 'rules.json'));
+      expect(shipped?.rules.map((r) => r.id)).toEqual(['METRICS-ALERT-001', 'METRICS-ALERT-002', 'METRICS-ALERT-003']);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('Phase 18.4 (S8) — every rules.json reader delegates to loadAlertRules', { tag: ['@METRICS-002'] }, () => {
+    const serverSource = readFileSync(join(process.cwd(), 'dashboard', 'server.ts'), 'utf8');
+    expect(serverSource).toContain('loadAlertRules(alertRulesPath)');
+    expect(serverSource).not.toContain('normalizeRules(JSON.parse(readFileSync(alertRulesPath)');
+
+    const cliSource = readFileSync(join(process.cwd(), 'scripts', 'eval-alerts.ts'), 'utf8');
+    expect(cliSource).toContain('loadAlertRules(RULES_PATH)');
+    expect(cliSource).not.toContain('JSON.parse(readFileSync(RULES_PATH)');
+
+    const perfSource = readFileSync(join(process.cwd(), 'scripts', 'perf-dashboard.ts'), 'utf8');
+    expect(perfSource).toContain('loadAlertRules(RULES_PATH)');
+    expect(perfSource).not.toContain('JSON.parse(readFileSync(RULES_PATH)');
   });
 });

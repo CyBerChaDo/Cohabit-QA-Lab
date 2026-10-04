@@ -49,7 +49,7 @@ import { ARTIFACTS_ROOT } from '../configuration/artifacts.ts';
 import { historyStoreForMaintenance } from '../reporting/history-boundary.ts';
 import type { HistoryEntry } from '../reporting/history.ts';
 import { MetricsStore } from '../reporting/metrics.ts';
-import { normalizeRules, type MetricsAlertRule } from '../reporting/metrics-alerts.ts';
+import { loadAlertRules, type MetricsAlertRule } from '../reporting/metrics-alerts.ts';
 import { PerfError, compareToBaseline, buildPerfEvidence, PERF_EVIDENCE_SCHEMA_VERSION, type PerfEnvironment, type PerfEvidence } from '../reporting/performance.ts';
 import {
   REAL_DATA_RATIO_LIMIT,
@@ -210,13 +210,18 @@ function readMetricsState(): { recordCount: number; rules: MetricsAlertRule[] } 
   if (records.length === 0) {
     die('perf:dashboard failed — the metrics store has no records; there is no real metrics data to fingerprint');
   }
-  let rulesRaw: unknown;
+  // Phase 18.4 (S8): rules are read through reporting/metrics-alerts.ts. A missing or
+  // unreadable config keeps the established fatal behavior and message, byte-for-byte.
+  let loadedRules: ReturnType<typeof loadAlertRules>;
   try {
-    rulesRaw = JSON.parse(readFileSync(RULES_PATH, 'utf8'));
+    loadedRules = loadAlertRules(RULES_PATH);
   } catch {
     die(`perf:dashboard failed — ${RULES_PATH} is missing or not valid JSON`);
   }
-  return { recordCount: records.length, rules: normalizeRules(rulesRaw).rules };
+  if (loadedRules === null) {
+    die(`perf:dashboard failed — ${RULES_PATH} is missing or not valid JSON`);
+  }
+  return { recordCount: records.length, rules: loadedRules.rules };
 }
 
 /** Real-data population counts, health-checked before any fingerprint is computed. */

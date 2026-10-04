@@ -1444,7 +1444,10 @@ justification that the Phase 13 freeze requires for post-freeze changes: Phase 9
 (ADR-0033), Phase 10 coverage expansion (ADR-0034), Phase 11 performance (ADR-0035..0038), Phase 12
 advanced accessibility (ADR-0039), Phase 13 final audit and freeze at `5018c9d`, Phase 14
 parallel-safety hardening (ADR-0040), Phase 15 touch & API surface QA (A11Y-016..026, API-002/003),
-and Phase 16 guided first-run and safe-run trigger (OPS-004) at `acf82b5`. Work that is still to be
+and Phase 16 guided first-run and safe-run trigger (OPS-004) at `acf82b5`. Phases 18.1-18.4
+(post-freeze engine unification, ADR-0041) are implemented in the working tree: deterministic
+recommendation identity, dashboard alert delegation, fail-closed Signal<T> contract, and eight
+slices unifying duplicated QI/reporting logic into single engines. Work that is still to be
 done is **not** claimed here: §10 separates the executed documentation-only Phase 17.1-17.3
 governance from the future capability that remains.
 

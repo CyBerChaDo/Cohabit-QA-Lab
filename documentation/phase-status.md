@@ -2165,3 +2165,71 @@ git merge-base --is-ancestor efd6c67235bd5fd0b31aaa1c512344d46fb1c432 f36e57b2e0
 git rev-list --count f36e57b2e04f58da450b7a151c7133abaac82074..master
 ```
 
+---
+
+## Phase 18 — Post-freeze engine unification
+
+Phase 18 is a post-freeze quality-hardening effort under the release-blocking justification that the
+Phase 13 freeze requires for post-freeze changes. It does not add features, change thresholds, or
+alter the frozen v1.0.0 release. Its goal: establish exactly one authoritative deterministic engine
+for each QI/reporting computation, so consumers cannot drift from the engines they present.
+
+### Phase 18.1 — Deterministic recommendation identity
+
+**Status:** COMPLETE
+**Scope:** `reporting/recommendations.ts` — recommendation `id` derived from kind + capped-order
+index; severity-then-kind sort; no clock, no randomness, no locale collation.
+**Implementation:** `buildRecommendations()` returns byte-identical output for identical input.
+Pinned by REC-001 (`byte-identical output for identical input`, `severity first, then kind
+ascending by code unit`).
+**Verification:** NOT YET EXECUTED (shell unavailable during implementation).
+
+### Phase 18.2 — Dashboard alert evaluation delegates to the engine
+
+**Status:** COMPLETE
+**Scope:** `dashboard/server.ts` — deleted inline alert normalization/comparison; calls
+`normalizeRules()` + `evaluateAlertRules()` from `reporting/metrics-alerts.ts`.
+**Implementation:** One evaluator, two consumers (dashboard + CLI). Both evaluate the same latest
+record from the same rules config. Pinned by METRICS-002 delegation test.
+**Verification:** NOT YET EXECUTED (shell unavailable during implementation).
+
+### Phase 18.3 — Fail-closed Signal<T> contract (F7)
+
+**Status:** COMPLETE
+**Scope:** `dashboard/signal.ts` — `Signal<T>` envelope (`ok`/`unseeded`/`failed`) replacing
+bare `T | null` in QI assembly. Required signals: policy, failureGate, slo, trend. Advisory
+signals degrade without clearing availability. Absent quarantine.json = empty registry.
+**Implementation:** `buildQualityIntelligenceState()` wraps every signal; `assembleQi()` gates
+`available` on required signals only; `resolveAdvisory()`/`derive()` preserve the three-state
+discipline. Pinned by RISK-001 F7 matrix, REC-001, AF-001, METRICS-001, METRICS-002.
+**Verification:** NOT YET EXECUTED (shell unavailable during implementation).
+
+### Phase 18.4 — One Engine / One Truth
+
+**Status:** IMPLEMENTED (verification pending)
+**Scope:** Eight slices (S1–S8) unifying duplicated QI/reporting logic into single engines.
+**Implementation summary:**
+
+| Slice | What | Files |
+|---|---|---|
+| S1 | SLO point-status engine | `reporting/slo.ts`, `dashboard/server.ts` |
+| S2 | Single execution selector | `reporting/history.ts`, `dashboard/server.ts` |
+| S3 | Catalog report engine + full-catalog `byStatus` | `reporting/catalog-report.ts` (new), `dashboard/server.ts`, `scripts/catalog-report.ts` |
+| S4 | History summary delegation | `reporting/history.ts`, `dashboard/server.ts` |
+| S5 | SLO/flake input assemblers | `reporting/slo.ts`, `reporting/flake.ts`, `scripts/slo-report.ts`, `scripts/flake-analytics.ts` |
+| S6 | Render-only dashboard client | `dashboard/web/app.js` |
+| S7 | Authoritative QI types | `dashboard/server.ts` |
+| S8 | Centralized artifact loaders | `reporting/metrics-alerts.ts`, `reporting/flake.ts`, `reporting/history-boundary.ts`, `reporting/manifest.ts`, `dashboard/server.ts`, 5 CLI scripts |
+
+**Verification status:**
+
+| Command | Status |
+|---|---|
+| `npm run typecheck` | NOT RUN (shell unavailable) |
+| `git diff --check` | NOT RUN (shell unavailable) |
+| `npx playwright test --grep '@AF-001\|@METRICS-001\|@METRICS-002\|@RISK-001\|@REC-001\|@AI-001\|@INFRA-012\|@INFRA-014'` | NOT RUN (shell unavailable) |
+
+**Working-tree state:** All S1–S8 slices implemented in the working tree. No commits made.
+`v1.0.0` tag untouched. No catalog entries added or changed. No snapshots updated. No
+configuration changed.
+

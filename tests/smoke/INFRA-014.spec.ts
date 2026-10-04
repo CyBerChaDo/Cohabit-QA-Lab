@@ -23,17 +23,20 @@ import {
   HISTORY_WRITE_OWNER,
   HistoryWriteError,
   findHistoryWriteIsolationViolations,
+  getRunManifest,
   historyStoreForMaintenance,
   recordRunToHistory,
   type HistoryWriteSource,
 } from '../../reporting/history-boundary.ts';
 import {
   buildHistoryReport,
+  buildHistorySummary,
   classifyHistoryEntries,
   evaluateHistoryFailureGate,
   filterHistorySince,
   historyRunKind,
   latestExecutionRun,
+  latestTwoExecutionRuns,
   type HistoryEntry,
 } from '../../reporting/history.ts';
 import { qaConfig } from '../../configuration/env.ts';
@@ -41,7 +44,7 @@ import { buildRunPlan, type RunPlan } from '../../configuration/plan.ts';
 import { ARTIFACTS_ROOT } from '../../configuration/artifacts.ts';
 import { ENVIRONMENT_NAMES } from '../../configuration/environments.ts';
 import type { TestCaseDefinition } from '../../test-cases/types.ts';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -298,5 +301,117 @@ test(
     // --since filters by start time; an out-of-window date excludes everything.
     expect(filterHistorySince(entries, '2026-09-01')).toHaveLength(2);
     expect(filterHistorySince(entries, '2026-09-17')).toEqual([]);
+  },
+);
+
+test(
+  'Phase 18.4 (S2) — latestTwoExecutionRuns selects the latest two executions in store order',
+  { tag: ['@INFRA-014', '@smoke', '@read-only', '@reporting', '@history'] },
+  () => {
+    const run1 = entryOf(manifestWith([reporterRecord()], '20260916100000000-14101'));
+    const run2 = entryOf(manifestWith([reporterRecord()], '20260916100000000-14102'));
+    const invocation = entryOf(manifestWith([], '20260916100000000-14103'));
+
+    // Mixed history: interleaved and trailing invocations never displace the executions.
+    expect(latestTwoExecutionRuns([run1, invocation, run2, invocation])).toEqual({
+      baseline: run1,
+      current: run2,
+    });
+
+    // Order follows the store order: baseline is the older of the two latest executions.
+    expect(latestTwoExecutionRuns([run1, run2])).toEqual({ baseline: run1, current: run2 });
+
+    // Zero-test entries are not executions: fewer than two executions yields nulls, never throws.
+    expect(() => latestTwoExecutionRuns([invocation])).not.toThrow();
+    expect(latestTwoExecutionRuns([invocation])).toEqual({ baseline: null, current: null });
+    expect(latestTwoExecutionRuns([run1])).toEqual({ baseline: null, current: null });
+    expect(latestTwoExecutionRuns([])).toEqual({ baseline: null, current: null });
+  },
+);
+
+test(
+  'Phase 18.4 (S4) — dashboard history state matches the history engine summary',
+  { tag: ['@INFRA-014', '@smoke', '@read-only', '@reporting', '@history'] },
+  async () => {
+    const { buildHistoryState } = await import('../../dashboard/server.ts');
+    const { dir, dispose } = tempHistoryDir();
+    try {
+      // Two executions plus a zero-test invocation, recorded into the isolated store.
+      recordRunToHistory(manifestWith([reporterRecord()], '20260916100000000-14201'), dir);
+      recordRunToHistory(manifestWith([], '20260916100000000-14202'), dir);
+      recordRunToHistory(
+        manifestWith([{ ...reporterRecord(), outcome: 'failed' }], '20260916100000000-14203'),
+        dir,
+      );
+
+      const state = buildHistoryState(dir);
+      const engine = buildHistorySummary(historyStoreForMaintenance(dir).loadHistory());
+
+      // The dashboard projects the engine counts exactly: no second rollup math.
+      expect(state.available).toBe(true);
+      expect(state.error).toBeNull();
+      expect(state.totalEntries).toBe(engine.totalEntries);
+      expect(state.executions).toBe(engine.executions);
+      expect(state.invocations).toBe(engine.invocations);
+      expect(state.cumulative).toEqual(engine.cumulative);
+
+      // Spot-check the seeded shape: 3 entries, 2 executions, and the invocation excluded
+      // from the cumulative totals.
+      expect(state.totalEntries).toBe(3);
+      expect(state.executions).toBe(2);
+      expect(state.invocations).toBe(1);
+      expect(state.cumulative).toEqual({
+        runs: 2,
+        tests: 2,
+        passed: 1,
+        failed: 1,
+        timedOut: 0,
+        flaky: 0,
+      });
+
+      // The recent window carries every entry (limit 15 respected) newest-first.
+      expect(state.recent).toHaveLength(3);
+      expect(state.recent.map((entry) => entry.runId)).toContain('20260916100000000-14201');
+    } finally {
+      dispose();
+    }
+  },
+);
+
+test(
+  'Phase 18.4 (S8) — getRunManifest reads one recorded run through the boundary',
+  { tag: ['@INFRA-014', '@smoke', '@read-only', '@reporting', '@history'] },
+  () => {
+    const { dir, dispose } = tempHistoryDir();
+    try {
+      const manifest = manifestWith([reporterRecord()], '20260916100000000-14301');
+      recordRunToHistory(manifest, dir);
+
+      // A recorded run resolves with its manifest.
+      expect(getRunManifest(dir, '20260916100000000-14301')?.run.runId).toBe('20260916100000000-14301');
+      expect(getRunManifest(dir, '20260916100000000-14301')?.run.runId).toBe(
+        '20260916100000000-14301',
+      );
+
+      // A missing file, a corrupt file, and an invalid run id all yield null — never throw.
+      expect(getRunManifest(dir, '20260916100000000-14999')).toBeNull();
+      writeFileSync(join(dir, '20260916100000000-14302.manifest.json'), '{ not json', 'utf8');
+      expect(getRunManifest(dir, '20260916100000000-14302')).toBeNull();
+      expect(getRunManifest(dir, '../escape')).toBeNull();
+      expect(getRunManifest(dir, '')).toBeNull();
+    } finally {
+      dispose();
+    }
+  },
+);
+
+test(
+  'Phase 18.4 (S8) — per-run history reads go through getRunManifest',
+  { tag: ['@INFRA-014', '@smoke', '@read-only', '@reporting', '@history'] },
+  () => {
+    const serverSource = readFileSync(join(process.cwd(), 'dashboard', 'server.ts'), 'utf8');
+    expect(serverSource).toContain('getRunManifest(HISTORY_DIR');
+    expect(serverSource).not.toContain('readRecordedManifest');
+    expect(serverSource).not.toContain('RUN_ID_PATTERN');
   },
 );
