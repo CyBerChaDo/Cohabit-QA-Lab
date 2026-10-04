@@ -2182,7 +2182,7 @@ index; severity-then-kind sort; no clock, no randomness, no locale collation.
 **Implementation:** `buildRecommendations()` returns byte-identical output for identical input.
 Pinned by REC-001 (`byte-identical output for identical input`, `severity first, then kind
 ascending by code unit`).
-**Verification:** NOT YET EXECUTED (shell unavailable during implementation).
+**Verification:** Verified during the Phase 18.4 closeout (see Phase 18.4 verification table below).
 
 ### Phase 18.2 — Dashboard alert evaluation delegates to the engine
 
@@ -2191,7 +2191,7 @@ ascending by code unit`).
 `normalizeRules()` + `evaluateAlertRules()` from `reporting/metrics-alerts.ts`.
 **Implementation:** One evaluator, two consumers (dashboard + CLI). Both evaluate the same latest
 record from the same rules config. Pinned by METRICS-002 delegation test.
-**Verification:** NOT YET EXECUTED (shell unavailable during implementation).
+**Verification:** Verified during the Phase 18.4 closeout (see Phase 18.4 verification table below).
 
 ### Phase 18.3 — Fail-closed Signal<T> contract (F7)
 
@@ -2202,11 +2202,11 @@ signals degrade without clearing availability. Absent quarantine.json = empty re
 **Implementation:** `buildQualityIntelligenceState()` wraps every signal; `assembleQi()` gates
 `available` on required signals only; `resolveAdvisory()`/`derive()` preserve the three-state
 discipline. Pinned by RISK-001 F7 matrix, REC-001, AF-001, METRICS-001, METRICS-002.
-**Verification:** NOT YET EXECUTED (shell unavailable during implementation).
+**Verification:** Verified during the Phase 18.4 closeout (see Phase 18.4 verification table below).
 
 ### Phase 18.4 — One Engine / One Truth
 
-**Status:** IMPLEMENTED (verification pending)
+**Status:** IMPLEMENTED — VERIFIED
 **Scope:** Eight slices (S1–S8) unifying duplicated QI/reporting logic into single engines.
 **Implementation summary:**
 
@@ -2225,11 +2225,14 @@ discipline. Pinned by RISK-001 F7 matrix, REC-001, AF-001, METRICS-001, METRICS-
 
 | Command | Status |
 |---|---|
-| `npm run typecheck` | NOT RUN (shell unavailable) |
-| `git diff --check` | NOT RUN (shell unavailable) |
-| `npx playwright test --grep '@AF-001\|@METRICS-001\|@METRICS-002\|@RISK-001\|@REC-001\|@AI-001\|@INFRA-012\|@INFRA-014'` | NOT RUN (shell unavailable) |
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS |
+| Targeted Phase 18.4 regression suite | 97 passed, 0 failed |
+| Full suite | 309 passed, 4 accepted known visual divergences, 0 policy violations |
+| `npm run preflight` | PASS |
+| `git diff --check` | PASS |
 
-**Working-tree state:** All S1–S8 slices implemented in the working tree. No commits made.
-`v1.0.0` tag untouched. No catalog entries added or changed. No snapshots updated. No
+**Commit:** `ff6ae89` (`refactor: centralize QA reporting engines`), pushed to `origin/master`.
+`v1.0.0` tag remains untouched. No catalog entries added or changed. No snapshots updated. No
 configuration changed.
 
