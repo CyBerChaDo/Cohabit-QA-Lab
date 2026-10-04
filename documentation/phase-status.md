@@ -2240,7 +2240,7 @@ configuration changed.
 
 ## Phase 19 — Observatory Read-Only Service
 
-**Status:** APPROVED (not yet implemented)
+**Status:** BUILD 1 & BUILD 2 COMPLETE · BUILD 3 PENDING
 **ADR:** ADR-0042
 **Scope:** Read-only HTTP projection over existing QA Lab evidence. Six GET endpoints under
 `/api/observatory`: runs, catalog, metrics, baseline, quarantine, failure-clusters. Hosted as an
@@ -2259,11 +2259,66 @@ additive router branch in the existing `dashboard/server.ts`.
   unaffected.
 - v1.0.0 tag: untouched.
 
+### Build 1 — Observatory Routes Implemented
+
+**Scope:** All six `/api/observatory/*` GET endpoints added to `dashboard/server.ts`,
+delegating to the unified Phase 18 engines. New catalog entries: `OBS-001`, `OBS-002` (OBS-003 remains planned).
+
+| Endpoint | Engine |
+|---|---|
+| `GET /api/observatory/runs` | `wrapTrend(buildTrendState())` |
+| `GET /api/observatory/catalog` | `buildCatalogReport()` wrapped in `ok()` |
+| `GET /api/observatory/metrics` | `resolveAdvisory()` → `MetricsStore.loadRecords()` |
+| `GET /api/observatory/baseline` | `buildTrendState()` + `buildSloPointStatus()` |
+| `GET /api/observatory/quarantine` | `resolveAdvisory()` → `loadQuarantineRegistry()` |
+| `GET /api/observatory/failure-clusters` | `resolveAdvisory()` → `FailuresStore.loadAllClusters()` |
+
+**Verification record — Build 1:**
+
+| Gate | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS |
+| `git diff --check` | PASS |
+| `v1.0.0` tag | untouched |
+| No commit/push | confirmed |
+
+---
+
+### Build 2 — OBS-001 + OBS-002 Implemented
+
+**Scope:** Deterministic spec coverage for `OBS-001` (observatory runs endpoint) and `OBS-002`
+(observatory catalog endpoint), pinned against the Phase 18 engines.
+
+**Verification record — Build 2:**
+
+| Gate | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS |
+| `OBS-001 + OBS-002` | 22/22 passed |
+| `npm run qa:all` | 332 passed, 4 failures, 0 timed out, 0 skipped |
+| `git diff --check` | PASS |
+| `v1.0.0` tag | untouched |
+| No commit/push | confirmed |
+
+The 4 failures in `qa:all` are the already-accepted RESP-002/VISUAL-002 visual divergences
+(RESP-002 viewport, VISUAL-002 default, VISUAL-002 details-expanded, VISUAL-002 echo-submitted).
+No snapshots were updated and no visual tests were modified.
+
+---
+
+### Build 3 — OBS-003 + Full Contract Verification · PENDING
+
+**Planned scope:** Spec coverage for `OBS-003` (observatory metrics/baseline/quarantine/failure-clusters
+endpoints), plus full contract verification across all six endpoints including error-path
+fail-closed tests.
+
 **Planned verification:**
 - `npm run typecheck` — PASS required
 - `npm run verify` — PASS required
 - `git diff --check` — PASS required
-- New spec tests: `tests/smoke/OBS-001.spec.ts`, `OBS-002.spec.ts`, `OBS-003.spec.ts`
+- New spec tests: `tests/smoke/OBS-003.spec.ts`
 
 **Out of scope:** No new datastore, no write surface, no external targets, no AI/ML, no production
 execution, no modification to existing API contracts or frozen history.

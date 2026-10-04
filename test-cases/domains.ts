@@ -41,6 +41,7 @@ export const DOMAINS: readonly DomainDefinition[] = [
   { code: 'AI', title: 'Trend threshold and rollback-review policy', intent: 'Deterministic comparison thresholds and advisory rollback-review signals for QA Lab execution history.' },
   { code: 'REC', title: 'QA recommendations', intent: 'Deterministic QA recommendations and failure investigation assistance synthesized from existing QA evidence.' },
   { code: 'RISK', title: 'Test risk and anomaly detection', intent: 'Deterministic per-test risk scoring and trend/metrics anomaly detection from existing QA evidence.' },
+  { code: 'OBS', title: 'Observatory read service', intent: 'Read-only HTTP projection of already-recorded QA Lab evidence (runs, catalog, metrics, baselines, quarantine, failure clusters) over the existing engines, with no new datastore and no write surface.' },
 ];
 
 export const DOMAIN_CODES: readonly string[] = DOMAINS.map((domain) => domain.code);

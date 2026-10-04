@@ -1675,6 +1675,92 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
+  // --- Phase 19: Observatory read-only API ---
+
+  if (pathname === '/api/observatory/runs') {
+    // `wrapTrend` is the existing Phase 18.3 projection: it moves `available`/`error` out of the
+    // payload so status lives in the envelope only, exactly as `/api/quality-intelligence` does.
+    sendJson(res, 200, wrapTrend(buildTrendState()));
+    return;
+  }
+
+  if (pathname === '/api/observatory/catalog') {
+    try {
+      const report = buildCatalogReport();
+      sendJson(res, 200, ok(report));
+    } catch (error) {
+      sendJson(res, 200, failed(`catalog report could not be computed: ${failureMessage(error)}`));
+    }
+    return;
+  }
+
+  if (pathname === '/api/observatory/metrics') {
+    const metricsIndexPath = join(METRICS_DIR, METRICS_INDEX_FILENAME);
+    const metrics: Signal<QiMetrics> = resolveAdvisory(
+      existsSync(metricsIndexPath),
+      `metrics store index (${metricsIndexPath})`,
+      () => {
+        const records = new MetricsStore(METRICS_DIR).loadRecords();
+        return {
+          points: records.map((record) => ({
+            runId: record.runId,
+            passed: record.suite.passed,
+            failed: record.suite.failed,
+            evaluated: record.suite.total,
+          })),
+        };
+      },
+    );
+    sendJson(res, 200, metrics);
+    return;
+  }
+
+  if (pathname === '/api/observatory/baseline') {
+    const trend = buildTrendState();
+    if (!trend.available) {
+      sendJson(res, 200, failed(trend.error ?? 'history store is corrupt or unreadable'));
+      return;
+    }
+    const points = trend.points;
+    const latestPoint = points.length > 0 ? points[points.length - 1] : null;
+    const status = buildSloPointStatus(latestPoint?.passRate ?? null);
+    sendJson(res, 200, ok(status));
+    return;
+  }
+
+  if (pathname === '/api/observatory/quarantine') {
+    const registry: Signal<FlakeQuarantineRegistry> = resolveAdvisory(
+      true,
+      `quarantine registry (${QUARANTINE_PATH})`,
+      () => loadQuarantineRegistry(QUARANTINE_PATH),
+    );
+    sendJson(res, 200, registry);
+    return;
+  }
+
+  if (pathname === '/api/observatory/failure-clusters') {
+    const failuresIndexPath = join(FAILURES_DIR, FAILURES_INDEX_FILENAME);
+    const clusters: Signal<QiFailureCluster[]> = resolveAdvisory(
+      existsSync(failuresIndexPath),
+      `failure cluster store index (${failuresIndexPath})`,
+      () =>
+        new FailuresStore(FAILURES_DIR)
+          .loadAllClusters()
+          .sort((a, b) => b.occurrenceCount - a.occurrenceCount)
+          .slice(0, 5)
+          .map((cluster) => ({
+            clusterId: cluster.clusterId,
+            catalogId: cluster.catalogId,
+            failureClass: cluster.failureClass,
+            occurrenceCount: cluster.occurrenceCount,
+            affectedTests: cluster.affectedTests,
+            sampleFailureSummary: cluster.evidence.sampleFailureSummary,
+          })),
+    );
+    sendJson(res, 200, clusters);
+    return;
+  }
+
   if (pathname === '/api/run/latest') {
     const manifest = readLatestManifest();
     if (manifest === null) {
