@@ -176,6 +176,42 @@ function readJsonFile(absPath: string, guard: (value: unknown) => boolean): unkn
   }
 }
 
+/**
+ * Parse and validate observatory path overrides from query parameters.
+ * Only allows paths under /tmp/cohabit-obs-* for test isolation safety.
+ * Returns undefined for any parameter not provided or invalid.
+ */
+function parseObservatoryOverrides(query: string): {
+  historyDir?: string;
+  metricsDir?: string;
+  failuresDir?: string;
+  quarantinePath?: string;
+} {
+  const params = new URLSearchParams(query);
+  const overrides: {
+    historyDir?: string;
+    metricsDir?: string;
+    failuresDir?: string;
+    quarantinePath?: string;
+  } = {};
+
+  const TEST_PATH_PREFIX = '/tmp/cohabit-obs-';
+
+  function validateTestPath(value: string | null): string | undefined {
+    if (value === null || value === '') return undefined;
+    const resolved = resolve(value);
+    if (!resolved.startsWith(TEST_PATH_PREFIX)) return undefined;
+    return resolved;
+  }
+
+  overrides.historyDir = validateTestPath(params.get('historyDir'));
+  overrides.metricsDir = validateTestPath(params.get('metricsDir'));
+  overrides.failuresDir = validateTestPath(params.get('failuresDir'));
+  overrides.quarantinePath = validateTestPath(params.get('quarantinePath'));
+
+  return overrides;
+}
+
 function readLatestManifest(): RunManifest | null {
   const value = readJsonFile(LATEST_MANIFEST_PATH, isRunManifest);
   return value === null ? null : (value as RunManifest);
@@ -1678,9 +1714,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   // --- Phase 19: Observatory read-only API ---
 
   if (pathname === '/api/observatory/runs') {
-    // `wrapTrend` is the existing Phase 18.3 projection: it moves `available`/`error` out of the
-    // payload so status lives in the envelope only, exactly as `/api/quality-intelligence` does.
-    sendJson(res, 200, wrapTrend(buildTrendState()));
+    const overrides = parseObservatoryOverrides(url.search);
+    const historyDir = overrides.historyDir ?? HISTORY_DIR;
+    sendJson(res, 200, wrapTrend(buildTrendState(historyDir)));
     return;
   }
 
@@ -1695,12 +1731,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (pathname === '/api/observatory/metrics') {
-    const metricsIndexPath = join(METRICS_DIR, METRICS_INDEX_FILENAME);
+    const overrides = parseObservatoryOverrides(url.search);
+    const metricsDir = overrides.metricsDir ?? METRICS_DIR;
+    const metricsIndexPath = join(metricsDir, METRICS_INDEX_FILENAME);
     const metrics: Signal<QiMetrics> = resolveAdvisory(
       existsSync(metricsIndexPath),
       `metrics store index (${metricsIndexPath})`,
       () => {
-        const records = new MetricsStore(METRICS_DIR).loadRecords();
+        const records = new MetricsStore(metricsDir).loadRecords();
         return {
           points: records.map((record) => ({
             runId: record.runId,
@@ -1716,7 +1754,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (pathname === '/api/observatory/baseline') {
-    const trend = buildTrendState();
+    const overrides = parseObservatoryOverrides(url.search);
+    const historyDir = overrides.historyDir ?? HISTORY_DIR;
+    const trend = buildTrendState(historyDir);
     if (!trend.available) {
       sendJson(res, 200, failed(trend.error ?? 'history store is corrupt or unreadable'));
       return;
@@ -1729,22 +1769,31 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (pathname === '/api/observatory/quarantine') {
+    const overrides = parseObservatoryOverrides(url.search);
+    const quarantinePath = overrides.quarantinePath ?? QUARANTINE_PATH;
     const registry: Signal<FlakeQuarantineRegistry> = resolveAdvisory(
       true,
-      `quarantine registry (${QUARANTINE_PATH})`,
-      () => loadQuarantineRegistry(QUARANTINE_PATH),
+      `quarantine registry (${quarantinePath})`,
+      () => loadQuarantineRegistry(quarantinePath),
     );
     sendJson(res, 200, registry);
     return;
   }
 
   if (pathname === '/api/observatory/failure-clusters') {
-    const failuresIndexPath = join(FAILURES_DIR, FAILURES_INDEX_FILENAME);
+    const overrides = parseObservatoryOverrides(url.search);
+    const failuresDir = overrides.failuresDir ?? FAILURES_DIR;
+    const failuresIndexPath = join(failuresDir, FAILURES_INDEX_FILENAME);
     const clusters: Signal<QiFailureCluster[]> = resolveAdvisory(
       existsSync(failuresIndexPath),
       `failure cluster store index (${failuresIndexPath})`,
-      () =>
-        new FailuresStore(FAILURES_DIR)
+      () => {
+        const store = new FailuresStore(failuresDir);
+        // Fail-closed on a present-but-corrupt index via the Phase 18 store loader.
+        // loadAllClusters() derives from records/ and never opens the index, so without
+        // this the corrupt file above would be ignored and reported as a resolved empty list.
+        store.loadIndex();
+        return store
           .loadAllClusters()
           .sort((a, b) => b.occurrenceCount - a.occurrenceCount)
           .slice(0, 5)
@@ -1755,7 +1804,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
             occurrenceCount: cluster.occurrenceCount,
             affectedTests: cluster.affectedTests,
             sampleFailureSummary: cluster.evidence.sampleFailureSummary,
-          })),
+          }));
+      },
     );
     sendJson(res, 200, clusters);
     return;

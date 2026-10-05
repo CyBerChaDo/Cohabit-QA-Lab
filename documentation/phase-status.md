@@ -2240,7 +2240,7 @@ configuration changed.
 
 ## Phase 19 — Observatory Read-Only Service
 
-**Status:** BUILD 1 & BUILD 2 COMPLETE · BUILD 3 PENDING
+**Status:** BUILD 1–3 COMPLETE
 **ADR:** ADR-0042
 **Scope:** Read-only HTTP projection over existing QA Lab evidence. Six GET endpoints under
 `/api/observatory`: runs, catalog, metrics, baseline, quarantine, failure-clusters. Hosted as an
@@ -2308,18 +2308,33 @@ No snapshots were updated and no visual tests were modified.
 
 ---
 
-### Build 3 — OBS-003 + Full Contract Verification · PENDING
+### Build 3 — OBS-003 + Full Contract Verification · COMPLETE
 
-**Planned scope:** Spec coverage for `OBS-003` (observatory metrics/baseline/quarantine/failure-clusters
+**Scope:** Spec coverage for `OBS-003` (observatory metrics/baseline/quarantine/failure-clusters
 endpoints), plus full contract verification across all six endpoints including error-path
-fail-closed tests.
+fail-closed tests. Implemented in `tests/smoke/OBS-003.spec.ts` (15 tests).
 
-**Planned verification:**
-- `npm run typecheck` — PASS required
-- `npm run verify` — PASS required
-- `git diff --check` — PASS required
-- New spec tests: `tests/smoke/OBS-003.spec.ts`
+**Verification record — Build 3:**
+
+| Gate | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run verify` | PASS — 88 entries / 77 automated / 11 not automated / 77 spec files |
+| `npm run qa:smoke -- --grep @OBS-003` | 15 passed / 0 failed |
+| `npm run qa:all` | 347 passed / 4 accepted known visual failures / 0 timed out / 0 skipped |
+| `npm run preflight` | PASS |
+| `git diff --check` | PASS |
+| `npm run audit:deps` | 0 vulnerabilities |
+| `v1.0.0` tag | untouched |
+| No commit/push | confirmed |
+
+The 4 failures in `qa:all` are the pre-existing accepted RESP-002/VISUAL-002 divergences
+(RESP-002 viewport, VISUAL-002 default, VISUAL-002 details-expanded, VISUAL-002 echo-submitted)
+and are not Build 3 regressions. No snapshots were updated and no visual tests were modified.
+
+Build 3 initially exposed one real failure-clusters corrupt-index defect, which was fixed in
+`dashboard/server.ts` and then verified by the 15/15 OBS-003 rerun.
 
 **Out of scope:** No new datastore, no write surface, no external targets, no AI/ML, no production
-execution, no modification to existing API contracts or frozen history.
+execution, no modification to existing API contracts or frozen history. `v1.0.0` remains untouched.
 
