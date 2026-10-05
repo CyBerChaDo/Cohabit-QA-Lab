@@ -2703,3 +2703,61 @@ no AI.
 - `git diff --check` — PASS required
 - New spec tests: `tests/smoke/OBS-001.spec.ts` (endpoint smoke), `OBS-002.spec.ts` (negative/absent
   artifacts), `OBS-003.spec.ts` (integration via `npm run dashboard` + curl)
+
+---
+
+## ADR-0043 — Phase 20: Observatory Dashboard Surface
+
+**Date:** 2026-10-04
+**Status:** APPROVED (not yet implemented)
+**Amends:** ADR-0042 (Phase 19 Observatory Read-Only Service)
+
+### Context
+
+Phase 19 (BUILD 1–3 COMPLETE) delivers six verified read-only `/api/observatory/*` endpoints
+projecting existing QA Lab evidence through the Phase 18.4 engines under the Phase 18.3
+`Signal<T>` envelope. The endpoints are machine-verified (OBS-001/002/003) but have no
+operator-visible dashboard surface: `dashboard/web/` fetches only `/api/state`, `/api/readiness`,
+`/api/trend`, `/api/quality-intelligence` and `/api/run/*`, and renders no observatory section.
+
+### Decision
+
+Add one read-only `#observatory` dashboard section projecting the existing six
+`/api/observatory/*` endpoints (runs, catalog, metrics, baseline, quarantine, failure-clusters).
+
+1. **The client is projection/render-only.** It fetches the existing endpoints and renders their
+   `data` payloads as-is. No client-side recomputation of verdicts, thresholds, SLOs, risk, flake,
+   or catalog math.
+2. **Phase 18 `Signal<T>` three-state semantics are preserved:** `available` renders the table,
+   `unseeded` renders a muted empty state, `failed` renders the artifact-naming error. No state is
+   conflated.
+3. **EN/FR copy only for new UI text.** Identifiers, run ids, commands and service-provided strings
+   stay unchanged per ADR-0018.
+4. **Additive only.** No new API endpoint, store, engine, dependency, external service, production
+   execution, or Cohabit integration.
+
+### Preserved invariants
+
+- **Read-only:** GET only; no writes of any kind.
+- **Existing API contracts unchanged:** `/api/state`, `/api/quality-intelligence`, `/api/trend`
+  and all six `/api/observatory/*` schemas are unchanged.
+- **v1.0.0 tag:** frozen and untouched.
+- **Existing accepted RESP-002/VISUAL-002 failures:** untouched; no snapshot or baseline change.
+
+### Planned contract test and verification gates (not yet implemented)
+
+- Planned spec: `tests/smoke/OBS-004.spec.ts` (planned `OBS-004` catalog entry) — seeded/empty/corrupt
+  matrix over HTTP asserting the rendered surface equals the endpoint JSON (equivalence oracle, no
+  second implementation); `available`/`unseeded`/`failed` each render the correct node; override-refusal
+  and read-only evidence-hash checks following the OBS-003 pattern; EN/FR key presence. Existing
+  `OBS-001/002/003`, `AI-001`, `RISK-001`, `REC-001` unchanged.
+- Planned gates: `npm run typecheck` → `npm run verify` → `npm run qa:smoke -- --grep @OBS-004` →
+  `npm run qa:smoke -- --grep @OBS-` → `npm run qa:all` (same 4 accepted visual failures, 0 timed
+  out/skipped) → `npm run preflight` → `git diff --check` → `npm run audit:deps` (0 vulnerabilities).
+
+### Out of scope
+
+- No new endpoint, store, engine, threshold, policy, or catalog-math change.
+- No snapshot/baseline update and no visual-test modification.
+- No CI workflow, dependency, configuration, or production-execution change.
+- No Cohabit integration and no external target.

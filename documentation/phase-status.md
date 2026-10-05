@@ -2338,3 +2338,30 @@ Build 3 initially exposed one real failure-clusters corrupt-index defect, which 
 **Out of scope:** No new datastore, no write surface, no external targets, no AI/ML, no production
 execution, no modification to existing API contracts or frozen history. `v1.0.0` remains untouched.
 
+---
+
+## Phase 20 — Observatory Dashboard Surface · APPROVED (not yet implemented)
+
+**ADR:** ADR-0043
+**Scope:** One read-only `#observatory` dashboard section projecting the existing six
+`/api/observatory/*` endpoints (runs, catalog, metrics, baseline, quarantine, failure-clusters).
+The client is projection/render-only: it renders endpoint `data` as-is and performs no
+client-side recomputation of verdicts, thresholds, SLOs, risk, flake, or catalog math. Phase 18
+`Signal<T>` three-state semantics (`available` / `unseeded` / `failed`) are preserved, and new UI
+copy is EN/FR per ADR-0018.
+
+**Planned contract test (not yet implemented):** `tests/smoke/OBS-004.spec.ts` (planned `OBS-004`
+catalog entry) — seeded/empty/corrupt matrix over HTTP asserting the rendered surface equals the
+endpoint JSON (equivalence oracle); each signal state renders its correct node; override-refusal and
+read-only evidence-hash checks following the OBS-003 pattern; EN/FR key presence.
+
+**Planned verification gates (not yet executed):** `npm run typecheck` → `npm run verify` →
+`npm run qa:smoke -- --grep @OBS-004` → `npm run qa:smoke -- --grep @OBS-` → `npm run qa:all`
+(same 4 accepted visual failures, 0 timed out/skipped) → `npm run preflight` →
+`git diff --check` → `npm run audit:deps` (0 vulnerabilities).
+
+**Out of scope:** No new API endpoint, store, engine, dependency, external service, production
+execution, or Cohabit integration. No threshold, policy, or catalog-math change. No snapshot or
+baseline change; the existing accepted RESP-002/VISUAL-002 failures remain untouched. `v1.0.0`
+remains frozen and untouched. No commit or push accompanies this approval record.
+
