@@ -2378,3 +2378,79 @@ threshold/policy change, snapshot/baseline change, CI/dependency/config change, 
 execution, Cohabit integration, or external target was introduced. `v1.0.0` remains frozen and
 untouched. No commit or push accompanies this close-out record.
 
+---
+
+## Phase 21.1A — Frozen-tree Git forensics · READ-ONLY
+
+**Status:** EVIDENCE RECOVERED — tag object peels to the frozen commit; verdict **CONSISTENT** after live read-only gate verification.
+
+Read directly from `.git` (no writes, tag untouched):
+
+| Fact | Value | Source |
+|---|---|---|
+| `v1.0.0` tag object / peeled commit | tag ref contains **`f36e57b2e04f58da450b7a151c7133abaac82074`** (annotated tag object); `git rev-parse 'v1.0.0^{commit}'` peels it to **`fb9f243e21fe0137faf8e64dfa0184b16e181cdc`** | `.git/refs/tags/v1.0.0`; tag object; live git peel check |
+| CI run `36979733180` commit | **`efd6c67235bd5fd0b31aaa1c512344d46fb1c432`** ("test: serialize OPS-004 across CI browsers") | `.git/logs/HEAD` entry 88, `.git/logs/refs/heads/master` entry 86 |
+| Green run `36380511181` commit | **`43d441ab4b1ddcb7a7860907309b70443672941f`** ("Add CI visual regression baselines") | reflogs entries 50/52 |
+| `master` / `origin/master` / `HEAD` | **`b8d7fffb08b501e3a3fbfa5920049b692876b9f3`** (Phase 20) | `.git/refs/heads/master`, `.git/refs/remotes/origin/master` |
+| Ordering | `43d441a → … → efd6c67 → fb9f243e → … → b8d7fff` linear; `f36e57b2` in **zero** of 99 HEAD + 97 master reflog entries | both reflogs |
+
+Rendering-path narrowing (from spec/catalog reads): all four divergences capture
+`page.goto('/')` — the placeholder root page — **not** the dashboard, so the Phase 16
+dashboard live-region changes are not in the rendering path. Suspect set narrows to
+`test-data/pages/placeholder.html`, `scripts/serve-local-placeholder.ts`,
+`helpers/visual-regression/`, `configuration/web-server.ts`, plus runner/engine/font
+environment. No concrete rendering-affecting change identified; the `43d441a..efd6c67`
+diff/stat could not run (shell wedged — even `echo hi` timed out). Stale-baseline
+hypothesis: **neither proven nor disproven**.
+
+## Phase 21.1B — Release-truth gate · IMPLEMENTED
+
+**Scope:** pure engine `reporting/release-truth.ts` + thin read-only CLI
+`scripts/release-truth.ts` (`npm run release:truth`) + contract spec
+`tests/smoke/OPS-005.spec.ts` + catalog entry `OPS-005`. The gate checks that tag commit,
+recorded CI run/commit, ancestry, and the four accepted pixel counts agree, and always
+reports `causalityProven: false` — consistency only, never a visual-causality finding.
+Fail-closed (non-zero) on any mismatch or unreadable evidence; no writes of any kind.
+
+**Verification verdict: CONSISTENT (exit 0)** — the annotated `v1.0.0` tag object `f36e57b2…`
+peels to the expected commit `fb9f243e…`; CHANGELOG CI run/commit evidence, ancestry, and
+all four accepted pixel counts also match. The gate intentionally reports
+`causalityProven: false`, so this consistency result does not prove the visual root cause.
+
+**Out of scope (preserved):** tag, snapshots, baselines, thresholds, VISUAL-002/RESP-002
+tests, Playwright config, CI workflows, dashboard/production code, Phase 20 code — all
+untouched. No commit or push accompanies this record.
+
+---
+
+## Phase 21.1C — Visual-divergence environment correlation · READ-ONLY
+
+**Finding:** current local reproduction confirms the four accepted divergence counts exactly, but
+does **not** prove the historical CI container switch was the root cause.
+
+**Local reproduction evidence:** on the current Debian/Chromium environment, the existing frozen
+snapshots reproduced the exact recorded pixel counts without modifying snapshots or baselines:
+
+| Spec/state | Current local differing pixels | Accepted register |
+|---|---:|---:|
+| RESP-002 canonical viewport | 12,715 | 12,715 |
+| VISUAL-002 default | 12,715 | 12,715 |
+| VISUAL-002 details-expanded | 13,786 | 13,786 |
+| VISUAL-002 echo-submitted | 13,342 | 13,342 |
+
+**Rendering-path evidence:** both RESP-002 and VISUAL-002 navigate to `/`, the placeholder root.
+Between the known-green baseline commit `43d441a…` and known-failing commit `efd6c67…`,
+`test-data/pages/placeholder.html`, `helpers/visual-regression/`, `configuration/web-server.ts`,
+and `playwright.config.ts` have no diff. `scripts/serve-local-placeholder.ts` changed only to add
+strict `/api/*` JSON routes; its non-API `/` static-file path remains unchanged.
+
+**Environment transition:** CI changed from the Ubuntu-host browser installation flow to the
+pinned `mcr.microsoft.com/playwright:v1.63.0-noble` container at commit `21a6ce8` on 2026-10-02.
+The recorded failing commit `efd6c67…` followed on 2026-10-03. This is a strong temporal and
+reproduction correlation, not a proof of causality. Historical CI job/artifact retrieval is not
+available through the current GitHub connection, so no claim stronger than correlation is made.
+
+**Decision:** do not regenerate snapshots, change visual thresholds, or alter CI solely from this
+evidence. `causalityProven` remains **false** and the four accepted divergences remain explicitly
+accepted rather than silently normalized.
+

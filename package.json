@@ -49,7 +49,8 @@
     "qa:compare-manifests": "node scripts/compare-run-manifests.ts",
     "flake:analytics": "node scripts/flake-analytics.ts",
     "slo:report": "node scripts/slo-report.ts",
-    "ai:policy": "node scripts/trend-policy-report.ts"
+    "ai:policy": "node scripts/trend-policy-report.ts",
+    "release:truth": "node scripts/release-truth.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

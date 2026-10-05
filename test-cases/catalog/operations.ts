@@ -159,4 +159,38 @@ export const operationsCases: readonly TestCaseDefinition[] = [
     notes:
       'Local-only endpoint contract by design: the spec spawns its own isolated dashboard on 127.0.0.1, stages only synthetic /tmp fixtures it owns, and never triggers a successful smoke run — the endpoint’s fixed spawn configuration stays code-review enforced by dashboard/server.ts. Not productionSafe: it describes the QA Lab operator machinery, not the product.',
   },
+  {
+    id: 'OPS-005',
+    title: 'Release-truth gate checks tag, CI and accepted-divergence evidence agree without proving visual causality',
+    feature: 'OPS',
+    category: 'reliability',
+    priority: 'P2',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: [
+      'None beyond the release-truth engine; the gate is pure logic over synthetic evidence fixtures and starts no browser, runs no git command and reads no repository file.',
+    ],
+    dataRequirements: [
+      'None. Evidence fixtures are built in memory by the spec; no tag, CHANGELOG, register or Cohabit page is read or written.',
+    ],
+    steps: [
+      'Assert fully consistent synthetic evidence evaluates CONSISTENT with causalityProven false.',
+      'Assert a wrong tag commit, a wrong CI commit record, a failed ancestry check and a pixel-count drift each evaluate INCONSISTENT.',
+      'Assert missing or malformed evidence (unresolvable tag, unreadable CHANGELOG/register, indeterminate ancestry) fails closed.',
+    ],
+    expected:
+      'The frozen-tree evidence gate is provably fail-closed: agreement of tag, CI run/commit, ancestry and accepted pixel counts is reported as consistency only, any mismatch or unreadable evidence is reported as inconsistency, and a CONSISTENT verdict can never be mistaken for a proven visual root cause.',
+    tags: ['release-truth', 'read-only', 'governance', 'phase21'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/OPS-005.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'Governance pin by design: the spec exercises only the pure evaluator in reporting/release-truth.ts with in-memory fixtures — the CLI’s git/file gathering stays outside the suite, and the engine never writes. Not productionSafe: it describes the QA Lab release evidence, not the product.',
+  },
 ];
