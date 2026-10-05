@@ -387,6 +387,26 @@
       'quality.section.slo': 'A. SLO / Error Budget',
       'quality.section.policy': 'B. Policy / Rollback',
 
+      'sec.observatory.title': 'Observatory',
+      'sec.observatory.desc':
+        'Read-only projections of recorded QA evidence — runs, catalog, metrics, baseline, quarantine, and failure clusters.',
+      'observatory.loading': 'Loading observatory…',
+      'observatory.unavailable': 'Observatory data is unavailable: {message}',
+      'observatory.empty': 'No evidence recorded yet.',
+      'observatory.runs.label': 'Runs',
+      'observatory.catalog.label': 'Catalog',
+      'observatory.metrics.label': 'Metrics history',
+      'observatory.baseline.label': 'Baseline',
+      'observatory.quarantine.label': 'Quarantine',
+      'observatory.clusters.label': 'Failure clusters',
+      'observatory.catalog.total': 'Catalog total',
+      'observatory.catalog.automated': 'Automated',
+      'observatory.catalog.nonRetired': 'Non-retired',
+      'observatory.catalog.byStatus': 'Entries by status',
+      'observatory.quarantine.th.id': 'quarantine id',
+      'observatory.quarantine.th.reason': 'reason',
+      'observatory.quarantine.th.evidence': 'evidence runs',
+
       'browsers.none':
         'No browser-launch verdict recorded yet. Run "npm run probe:browsers" to establish which browsers can start on this machine.',
       'th.browser': 'browser',
@@ -888,6 +908,26 @@
       'quality.trend.sparklineLabel': 'Mini-graphique tendance (taux de réussite)',
       'quality.section.slo': 'A. SLO / Budget d\u2019erreur',
       'quality.section.policy': 'B. Politique / Repli',
+
+      'sec.observatory.title': 'Observatoire',
+      'sec.observatory.desc':
+        'Projections en lecture seule des preuves QA enregistr\u00e9es — ex\u00e9cutions, catalogue, m\u00e9triques, base, quarantaine et clusters d\u2019\u00e9checs.',
+      'observatory.loading': 'Chargement de l\u2019observatoire…',
+      'observatory.unavailable': 'Donn\u00e9es de l\u2019observatoire indisponibles : {message}',
+      'observatory.empty': 'Aucune preuve enregistr\u00e9e pour l\u2019instant.',
+      'observatory.runs.label': 'Ex\u00e9cutions',
+      'observatory.catalog.label': 'Catalogue',
+      'observatory.metrics.label': 'Historique des m\u00e9triques',
+      'observatory.baseline.label': 'Base',
+      'observatory.quarantine.label': 'Quarantaine',
+      'observatory.clusters.label': 'Clusters d\u2019\u00e9checs',
+      'observatory.catalog.total': 'Total du catalogue',
+      'observatory.catalog.automated': 'Automatis\u00e9es',
+      'observatory.catalog.nonRetired': 'Non retir\u00e9es',
+      'observatory.catalog.byStatus': 'Entr\u00e9es par statut',
+      'observatory.quarantine.th.id': 'id de quarantaine',
+      'observatory.quarantine.th.reason': 'motif',
+      'observatory.quarantine.th.evidence': 'ex\u00e9cutions de preuve',
       'trend.footer':
         'La comparaison ici porte sur l’exécution précédente, pas sur une base figée. Pour une comparaison figée, utilisez « npm run trend:report -- --baseline=<runId> ».',
 
@@ -3267,6 +3307,7 @@ function renderGuidance() {
     'h-history',
     'h-trend',
     'h-quality-intelligence',
+    'h-observatory',
     'h-browsers',
     'h-environment',
     'h-config'
@@ -3403,6 +3444,237 @@ function renderGuidance() {
     updateBackToTop();
   }
 
+  /* ------------------------------------------------------------- observatory --- */
+
+  // Phase 20 (ADR-0043): read-only projection of the six existing
+  // /api/observatory/* endpoints. This module renders; it never recomputes catalog math,
+  // SLO math, thresholds, risk, flake, verdicts, sorting, or pass rates. Every value below
+  // is read field-for-field from the endpoint payload, and every Signal<T> state keeps its
+  // meaning: available renders data, unseeded renders a muted empty state, failed renders
+  // the server error text verbatim (never a stack trace).
+  var OBSERVATORY_PANELS = [
+    { key: 'runs', url: '/api/observatory/runs' },
+    { key: 'catalog', url: '/api/observatory/catalog' },
+    { key: 'metrics', url: '/api/observatory/metrics' },
+    { key: 'baseline', url: '/api/observatory/baseline' },
+    { key: 'quarantine', url: '/api/observatory/quarantine' },
+    { key: 'failure-clusters', url: '/api/observatory/failure-clusters' }
+  ];
+
+  function fetchObservatoryPanel(url) {
+    return fetch(url).then(function (res) {
+      if (!res.ok) throw new Error('observatory API returned ' + res.status);
+      return res.json();
+    });
+  }
+
+  function renderObservatory() {
+    var section = document.getElementById('observatory');
+    if (!section) return;
+    renderInto(section, function () {
+      return el('div', { class: 'muted', text: t('observatory.loading') });
+    });
+    var pending = OBSERVATORY_PANELS.map(function (panel) {
+      return fetchObservatoryPanel(panel.url).then(function (signal) {
+        return { key: panel.key, signal: signal };
+      }).catch(function (error) {
+        // Per-panel failure: a transport fault on one endpoint must not blank the other five.
+        // The synthesized envelope keeps the failed shape so the shared branch below renders it.
+        return {
+          key: panel.key,
+          signal: { available: false, unseeded: false, error: error.message || String(error), data: null }
+        };
+      });
+    });
+    Promise.all(pending).then(function (results) {
+      // Re-entrant: renderInto clears first, so a language switch mid-flight cannot duplicate panels.
+      renderInto(section, function () {
+        return observatoryNode(results);
+      });
+    });
+  }
+
+  // Shared Signal<T> branch. `occupied(data)` renders resolved content and returns null when the
+  // resolved payload is legitimately empty (an empty array is a valid resolution, not a failure).
+  function observatorySignalNode(signal, occupied) {
+    if (!signal || typeof signal !== 'object') {
+      return el('div', { class: 'alert alert-warn', text: t('observatory.unavailable', { message: t('common.unknown') }) });
+    }
+    if (signal.available) {
+      var content = occupied(signal.data);
+      return content === null
+        ? el('p', { class: 'muted', text: t('observatory.empty') })
+        : content;
+    }
+    if (signal.unseeded) {
+      return el('p', { class: 'muted', text: t('observatory.empty') });
+    }
+    return el('div', { class: 'alert alert-warn', text: t('observatory.unavailable', { message: signal.error || t('common.unknown') }) });
+  }
+
+  function observatoryPanel(titleKey, signal, occupied) {
+    return el('div', {}, [
+      el('h3', { class: 'section-subhead', text: t(titleKey) }),
+      observatorySignalNode(signal, occupied)
+    ]);
+  }
+
+  function observatoryNode(results) {
+    var byKey = {};
+    results.forEach(function (entry) {
+      byKey[entry.key] = entry.signal;
+    });
+    return el('div', {}, [
+      observatoryPanel('observatory.runs.label', byKey.runs, observatoryRunsContent),
+      observatoryPanel('observatory.catalog.label', byKey.catalog, observatoryCatalogContent),
+      observatoryPanel('observatory.metrics.label', byKey.metrics, observatoryMetricsContent),
+      observatoryPanel('observatory.baseline.label', byKey.baseline, observatoryBaselineContent),
+      observatoryPanel('observatory.quarantine.label', byKey.quarantine, observatoryQuarantineContent),
+      observatoryPanel('observatory.clusters.label', byKey['failure-clusters'], observatoryClustersContent)
+    ]);
+  }
+
+  function observatoryRunsContent(data) {
+    if (!data || !data.summary || !data.points || data.points.length === 0) return null;
+    var summary = data.summary;
+    var rows = data.points.map(function (point) {
+      return el('tr', {}, [
+        el('td', { class: 'mono', text: point.runId }),
+        el('td', { class: 'mono', text: point.passed + '/' + point.total }),
+        el('td', { class: 'mono', text: point.passRate + '%' }),
+        el('td', {}, [chip(point.green ? t('trend.green.yes') : t('trend.green.no'), point.green ? 'passed' : 'failed')]),
+        el('td', { class: 'mono', text: String(point.flaky) })
+      ]);
+    });
+    return el('div', {}, [
+      el('div', { class: 'grid' }, [
+        card(t('trend.summary.runs.label'), String(summary.runs), t('trend.summary.runs.note', { greens: summary.greenRuns, consecutive: summary.consecutiveGreen }), 'info'),
+        card(t('trend.summary.latest.label'), rateLabel(summary.latestPassRate), summary.lastRunId ? t('trend.summary.latest.note', { runId: summary.lastRunId }) : t('common.na'), 'info'),
+        card(t('trend.summary.average.label'), rateLabel(summary.averagePassRate), t('trend.summary.average.note', { runs: summary.runs }), 'info'),
+        card(t('trend.summary.flaky.label'), String(summary.totalFlaky), t('trend.summary.flaky.note'), 'info')
+      ]),
+      tableWrap(
+        el('table', {}, [
+          el('thead', {}, [el('tr', {}, ['th.runId', 'th.passedTotal', 'th.trendPassRate', 'th.trendGreen', 'th.trendFlaky'].map(function (head) {
+            return el('th', { scope: 'col', text: t(head) });
+          }))]),
+          el('tbody', {}, rows)
+        ]),
+        true
+      )
+    ]);
+  }
+
+  function observatoryCatalogContent(data) {
+    if (!data) return null;
+    var statusNames = Object.keys(data.byStatus || {}).sort();
+    var statusRows = statusNames.map(function (name) {
+      return el('tr', {}, [
+        el('td', { text: name }),
+        el('td', { class: 'mono', text: String(data.byStatus[name]) })
+      ]);
+    });
+    return el('div', {}, [
+      el('div', { class: 'grid' }, [
+        card(t('observatory.catalog.total'), String(data.catalogTotal), t('coverage.catalogTotal.note', { retired: data.retiredTotal }), 'info'),
+        card(t('observatory.catalog.automated'), String(data.automatedTotal), '', 'info'),
+        card(t('observatory.catalog.nonRetired'), String(data.nonRetiredTotal), '', 'info')
+      ]),
+      el('h3', { class: 'section-subhead', text: t('observatory.catalog.byStatus') }),
+      tableWrap(
+        el('table', {}, [
+          el('thead', {}, [el('tr', {}, ['th.status', 'th.value'].map(function (head) {
+            return el('th', { scope: 'col', text: t(head) });
+          }))]),
+          el('tbody', {}, statusRows)
+        ]),
+        true
+      )
+    ]);
+  }
+
+  function observatoryMetricsContent(data) {
+    if (!data || !data.points || data.points.length === 0) return null;
+    var rows = data.points.map(function (point) {
+      return el('tr', {}, [
+        el('td', { class: 'mono', text: point.runId }),
+        el('td', { class: 'mono', text: String(point.passed) }),
+        el('td', { class: 'mono', text: String(point.failed) }),
+        el('td', { class: 'mono', text: String(point.evaluated) })
+      ]);
+    });
+    return tableWrap(
+      el('table', {}, [
+        el('thead', {}, [el('tr', {}, ['th.runId', 'quality.metrics.passed', 'quality.metrics.failed', 'quality.metrics.evaluated'].map(function (head) {
+          return el('th', { scope: 'col', text: t(head) });
+        }))]),
+        el('tbody', {}, rows)
+      ]),
+      true
+    );
+  }
+
+  function observatoryBaselineContent(data) {
+    if (!data) return null;
+    var verdict = data.met === null || data.met === undefined
+      ? t('common.na')
+      : data.met ? t('quality.slo.met') : t('quality.slo.notMet');
+    return el('ul', { class: 'meta' }, [
+      metaRow(t('quality.slo.current'), data.currentPassRate === null || data.currentPassRate === undefined ? t('common.na') : data.currentPassRate + '%'),
+      metaRow(t('quality.verdict.label'), verdict),
+      metaRow(t('quality.errorBudget.consumed'), data.errorBudgetConsumedPercent === null || data.errorBudgetConsumedPercent === undefined ? t('common.na') : t('quality.errorBudget.consumed', { value: data.errorBudgetConsumedPercent })),
+      metaRow(t('quality.errorBudget.remaining'), data.errorBudgetRemainingPercent === null || data.errorBudgetRemainingPercent === undefined ? t('common.na') : t('quality.errorBudget.remaining', { value: data.errorBudgetRemainingPercent }))
+    ]);
+  }
+
+  function observatoryQuarantineContent(data) {
+    if (!data || !data.entries || data.entries.length === 0) return null;
+    var rows = data.entries.map(function (entry) {
+      return el('tr', {}, [
+        el('td', { class: 'mono', text: entry.id }),
+        el('td', { text: entry.reason || '\u2014' }),
+        el('td', { class: 'mono', text: (entry.evidenceRunIds || []).join(', ') || '\u2014' })
+      ]);
+    });
+    return tableWrap(
+      el('table', {}, [
+        el('thead', {}, [el('tr', {}, ['observatory.quarantine.th.id', 'observatory.quarantine.th.reason', 'observatory.quarantine.th.evidence'].map(function (head) {
+          return el('th', { scope: 'col', text: t(head) });
+        }))]),
+        el('tbody', {}, rows)
+      ]),
+      true
+    );
+  }
+
+  function observatoryClustersContent(data) {
+    if (!data || data.length === 0) return null;
+    var rows = data.map(function (cluster) {
+      return el('tr', {}, [
+        el('td', { class: 'mono', text: cluster.clusterId }),
+        el('td', { text: cluster.catalogId || '\u2014' }),
+        el('td', { text: cluster.failureClass || '\u2014' }),
+        el('td', { class: 'mono', text: String(cluster.occurrenceCount) }),
+        el('td', { class: 'mono muted', text: cluster.sampleFailureSummary ? cluster.sampleFailureSummary.slice(0, 80) : '\u2014' })
+      ]);
+    });
+    return tableWrap(
+      el('table', {}, [
+        el('thead', {}, [el('tr', {}, [
+          'qi.clusters.th.id',
+          'th.catalogId',
+          'qi.clusters.th.class',
+          'qi.clusters.th.occurrences',
+          'qi.clusters.th.sample'
+        ].map(function (head) {
+          return el('th', { scope: 'col', text: t(head) });
+        }))]),
+        el('tbody', {}, rows)
+      ]),
+      true
+    );
+  }
+
   /* ---------------------------------------------------------------- bootstrap --- */
 
   function renderAll() {
@@ -3417,6 +3689,7 @@ function renderGuidance() {
     renderHistory();
     renderTrend();
     renderQualityIntelligence();
+    renderObservatory();
     renderBrowsers();
     renderEnvironment();
     renderConfig();
@@ -3453,7 +3726,7 @@ function renderGuidance() {
       runSection.appendChild(el('div', { class: 'alert alert-warn', text: String(message) }));
     }
     // Clear other dashboard section placeholders as appropriate
-    var extraSections = ['coverage', 'history', 'trend', 'quality-intelligence', 'browsers', 'environment', 'config'];
+    var extraSections = ['coverage', 'history', 'trend', 'quality-intelligence', 'observatory', 'browsers', 'environment', 'config'];
     for (var i = 0; i < extraSections.length; i++) {
       var sec = document.getElementById(extraSections[i]);
       if (sec && sec.querySelector('p.muted')) sec.textContent = '';

@@ -2340,28 +2340,41 @@ execution, no modification to existing API contracts or frozen history. `v1.0.0`
 
 ---
 
-## Phase 20 — Observatory Dashboard Surface · APPROVED (not yet implemented)
+## Phase 20 — Observatory Dashboard Surface · COMPLETE
 
 **ADR:** ADR-0043
 **Scope:** One read-only `#observatory` dashboard section projecting the existing six
 `/api/observatory/*` endpoints (runs, catalog, metrics, baseline, quarantine, failure-clusters).
 The client is projection/render-only: it renders endpoint `data` as-is and performs no
 client-side recomputation of verdicts, thresholds, SLOs, risk, flake, or catalog math. Phase 18
-`Signal<T>` three-state semantics (`available` / `unseeded` / `failed`) are preserved, and new UI
-copy is EN/FR per ADR-0018.
+`Signal<T>` three-state semantics are rendered per panel: `available` renders data,
+`unseeded`/empty renders a muted empty state, and `failed` renders the server error naming the
+artifact. New UI copy is EN/FR per ADR-0018; identifiers, run ids, and artifact names stay
+untranslated.
 
-**Planned contract test (not yet implemented):** `tests/smoke/OBS-004.spec.ts` (planned `OBS-004`
-catalog entry) — seeded/empty/corrupt matrix over HTTP asserting the rendered surface equals the
-endpoint JSON (equivalence oracle); each signal state renders its correct node; override-refusal and
-read-only evidence-hash checks following the OBS-003 pattern; EN/FR key presence.
+**Contract test:** `tests/smoke/OBS-004.spec.ts` (`OBS-004` catalog entry, automated) — genuine
+endpoint envelopes replayed to the page through request interception; rendered surface asserted
+equal to the endpoint JSON (equivalence oracle); each signal state renders its correct node;
+override-refusal and read-only evidence-hash checks following the OBS-003 pattern; EN/FR key
+presence with identifier byte-identity.
 
-**Planned verification gates (not yet executed):** `npm run typecheck` → `npm run verify` →
-`npm run qa:smoke -- --grep @OBS-004` → `npm run qa:smoke -- --grep @OBS-` → `npm run qa:all`
-(same 4 accepted visual failures, 0 timed out/skipped) → `npm run preflight` →
-`git diff --check` → `npm run audit:deps` (0 vulnerabilities).
+**Verification record:**
 
-**Out of scope:** No new API endpoint, store, engine, dependency, external service, production
-execution, or Cohabit integration. No threshold, policy, or catalog-math change. No snapshot or
-baseline change; the existing accepted RESP-002/VISUAL-002 failures remain untouched. `v1.0.0`
-remains frozen and untouched. No commit or push accompanies this approval record.
+| Gate | Result |
+|---|---|
+| OBS suite (`@OBS-`) | 45 passed |
+| Full suite (`npm run qa:all`) | 354 passed / 4 accepted visual divergences / 0 timed out / 0 skipped / 0 policy violations |
+| `npm run preflight` | PASS |
+| `git diff --check` | PASS |
+| `npm run audit:deps` | 0 vulnerabilities |
+| `v1.0.0` tag | untouched |
+| No commit/push | confirmed |
+
+The 4 full-suite divergences are the pre-existing accepted RESP-002/VISUAL-002 visual
+divergences and are not Phase 20 regressions. No snapshots or baselines were changed.
+
+**Out of scope (preserved):** No new API endpoint, reporting engine, store, write operation,
+threshold/policy change, snapshot/baseline change, CI/dependency/config change, production
+execution, Cohabit integration, or external target was introduced. `v1.0.0` remains frozen and
+untouched. No commit or push accompanies this close-out record.
 

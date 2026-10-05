@@ -2709,7 +2709,7 @@ no AI.
 ## ADR-0043 — Phase 20: Observatory Dashboard Surface
 
 **Date:** 2026-10-04
-**Status:** APPROVED (not yet implemented)
+**Status:** APPROVED — IMPLEMENTED (Phase 20 complete; record below preserves the approval verbatim)
 **Amends:** ADR-0042 (Phase 19 Observatory Read-Only Service)
 
 ### Context
@@ -2744,16 +2744,16 @@ Add one read-only `#observatory` dashboard section projecting the existing six
 - **v1.0.0 tag:** frozen and untouched.
 - **Existing accepted RESP-002/VISUAL-002 failures:** untouched; no snapshot or baseline change.
 
-### Planned contract test and verification gates (not yet implemented)
+### Contract test and verification gates (implemented)
 
-- Planned spec: `tests/smoke/OBS-004.spec.ts` (planned `OBS-004` catalog entry) — seeded/empty/corrupt
+- Spec: `tests/smoke/OBS-004.spec.ts` (`OBS-004` catalog entry, automated) — seeded/empty/corrupt
   matrix over HTTP asserting the rendered surface equals the endpoint JSON (equivalence oracle, no
   second implementation); `available`/`unseeded`/`failed` each render the correct node; override-refusal
-  and read-only evidence-hash checks following the OBS-003 pattern; EN/FR key presence. Existing
-  `OBS-001/002/003`, `AI-001`, `RISK-001`, `REC-001` unchanged.
-- Planned gates: `npm run typecheck` → `npm run verify` → `npm run qa:smoke -- --grep @OBS-004` →
-  `npm run qa:smoke -- --grep @OBS-` → `npm run qa:all` (same 4 accepted visual failures, 0 timed
-  out/skipped) → `npm run preflight` → `git diff --check` → `npm run audit:deps` (0 vulnerabilities).
+  and read-only evidence-hash checks following the OBS-003 pattern; EN/FR key presence with identifier
+  byte-identity. Existing `OBS-001/002/003`, `AI-001`, `RISK-001`, `REC-001` unchanged.
+- Verification: OBS suite 45 passed; full suite 354 passed / 4 accepted visual divergences
+  (pre-existing RESP-002/VISUAL-002, not regressions) / 0 timed out / 0 skipped / 0 policy violations;
+  `npm run preflight` PASS; `git diff --check` PASS; `npm run audit:deps` 0 vulnerabilities.
 
 ### Out of scope
 

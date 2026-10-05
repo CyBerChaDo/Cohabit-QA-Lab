@@ -146,4 +146,44 @@ export const observatoryCases: readonly TestCaseDefinition[] = [
     notes:
       'Fail-closed and error-path coverage for Build 3 (ADR-0042), closing the gap the first two builds leave: OBS-001 pins the fail-closed semantics in-process and OBS-002 pins the HTTP contract against the repository real evidence, so neither can manufacture a present-but-broken artifact. Isolation is provided by parseObservatoryOverrides() in dashboard/server.ts, which honours a path only when it resolves under /tmp/cohabit-obs- and otherwise ignores it, leaving the route on its normal default; the first test pins that refusal, since a seam aimable anywhere would be a defect rather than a seam. Every expectation calls the same engine the route calls. No production behaviour changes when no override is supplied. Not productionSafe: it describes the QA Lab observatory surface, not the product.',
   },
+  {
+    id: 'OBS-004',
+    title: 'The observatory dashboard section renders the six endpoint payloads verbatim with no recomputation',
+    feature: 'OBS',
+    category: 'api',
+    priority: 'P2',
+    severity: 'LOW',
+    roles: [],
+    environments: ['local'],
+    preconditions: [
+      'The dashboard module is importable and bindable on an isolated loopback port derived from the Playwright project name.',
+    ],
+    dataRequirements: [
+      'Synthetic evidence only, written into mkdtemp directories under the /tmp/cohabit-obs- prefix for genuine endpoint envelopes that are replayed to the page through request interception; the repository evidence itself is never written. No external target, no run.',
+    ],
+    steps: [
+      'Spawn an isolated dashboard child on 127.0.0.1 and wait for the catalog route to answer.',
+      'Assert the observatory section is wired into the nav and the section router, renders one panel per endpoint, and hides with the other sections.',
+      'Assert live endpoint JSON renders the same values in the matching panel, branching honestly on the envelope the repository is actually in.',
+      'Assert a genuine unseeded metrics envelope replayed to the page renders a muted empty state with no error styling.',
+      'Assert a genuine corrupt failure-cluster envelope replayed to the page renders a warning naming the failure cluster store index.',
+      'Assert EN and FR render the translated copy while run ids, cluster ids and artifact names stay byte-identical.',
+      'Content-hash the repository recorded-evidence trees and the global run-control paths before and after every page visit and assert they are byte-identical.',
+      'Assert an evidence-path override outside /tmp/cohabit-obs- leaves the metrics and failure-clusters routes on their defaults.',
+      'Assert the catalog binds OBS-004 to this spec as an automated read-only api entry.',
+    ],
+    expected:
+      'The observatory dashboard section is a faithful read-only projection: every panel shows exactly what its endpoint returned, absence of evidence renders as a muted empty state rather than an error, corruption renders as a named warning, translations never touch identifiers, and no visit starts a run or changes a byte of recorded evidence.',
+    tags: ['api', 'read-only', 'observatory', 'analytics', 'phase20'],
+    status: 'automated',
+    regression: 'active',
+    riskClass: 'read-only',
+    productionSafe: false,
+    expectedSideEffects: 'none',
+    specPath: 'tests/smoke/OBS-004.spec.ts',
+    blockedReason: null,
+    retiredReason: null,
+    notes:
+      'UI contract coverage for Phase 20 Slice 2 (ADR-0043). The page cannot be pointed at temporary evidence because the client fetches fixed endpoint paths, so genuine endpoint envelopes (seeded, unseeded, corrupt) are fetched over HTTP first and replayed to the page through request interception; every expectation therefore still comes from the engine the route calls, never from a reimplementation. Not productionSafe: it describes the QA Lab observatory surface, not the product.',
+  },
 ];
