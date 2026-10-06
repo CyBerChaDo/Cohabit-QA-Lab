@@ -9,6 +9,121 @@
     <link rel="stylesheet" href="/app.css" />
   </head>
   <body>
+    <div id="launch-screen" class="launch-screen" role="dialog" aria-modal="true" aria-labelledby="launch-title">
+      <div class="launch-stars launch-stars-back" aria-hidden="true"></div>
+      <div class="launch-stars launch-stars-front" aria-hidden="true"></div>
+      <div class="launch-nebula" aria-hidden="true"></div>
+      <!-- The central moving station was intentionally removed.
+           It read as an unexplained polygonal object and distracted from the observatory. -->
+      <div class="launch-orbit launch-orbit-one" aria-hidden="true"></div>
+      <div class="launch-orbit launch-orbit-two" aria-hidden="true"></div>
+      <div class="launch-core" aria-hidden="true"></div>
+
+      <div id="observatory-map" class="observatory-map" aria-label="Interactive QA Lab observatory">
+        <div class="observatory-starfield" aria-hidden="true"></div>
+        <div class="observatory-volume">
+          <div class="observatory-route observatory-route-a" aria-hidden="true"></div>
+          <div class="observatory-route observatory-route-b" aria-hidden="true"></div>
+          <div class="observatory-node node-status" data-node="status" tabindex="0" role="button" aria-label="Status component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">STATUS</span>
+        </div>
+        <div class="observatory-node node-run" data-node="run" tabindex="0" role="button" aria-label="Latest Run component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">LATEST RUN</span>
+        </div>
+        <div class="observatory-node node-coverage" data-node="coverage" tabindex="0" role="button" aria-label="Coverage component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">COVERAGE</span>
+        </div>
+        <div class="observatory-node node-history" data-node="history" tabindex="0" role="button" aria-label="History component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">HISTORY</span>
+        </div>
+        <div class="observatory-node node-trend" data-node="trend" tabindex="0" role="button" aria-label="Trend component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">TREND</span>
+        </div>
+        <div class="observatory-node node-intelligence" data-node="intelligence" tabindex="0" role="button" aria-label="Quality Intelligence component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">QUALITY INTELLIGENCE</span>
+        </div>
+        <div class="observatory-node node-observatory" data-node="observatory" tabindex="0" role="button" aria-label="Observatory component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">OBSERVATORY</span>
+        </div>
+        <div class="observatory-node node-browsers" data-node="browsers" tabindex="0" role="button" aria-label="Browsers component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">BROWSERS</span>
+        </div>
+        <div class="observatory-node node-environment" data-node="environment" tabindex="0" role="button" aria-label="Environment component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">ENVIRONMENT</span>
+        </div>
+        <div class="observatory-node node-config" data-node="config" tabindex="0" role="button" aria-label="Next Run Configuration component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">NEXT RUN CONFIG</span>
+        </div>
+        <div class="observatory-node node-failures" data-node="failures" tabindex="0" role="button" aria-label="Failures component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">FAILURES</span>
+        </div>
+        <div class="observatory-node node-first-run" data-node="first-run" tabindex="0" role="button" aria-label="First Run component">
+          <span class="node-orb" aria-hidden="true"></span><span class="node-label">FIRST RUN</span>
+        </div>
+        </div>
+      </div>
+
+      <div class="observatory-card" id="observatory-card" aria-live="polite" hidden>
+        <button id="observatory-card-close" class="observatory-card-close" type="button" aria-label="Close component details">×</button>
+        <div class="observatory-card-kicker">GOD-EYE FOCUS</div>
+        <h2 id="observatory-card-title"></h2>
+        <p id="observatory-card-copy"></p>
+        <div id="observatory-card-metric" class="observatory-card-metric" aria-live="polite"></div>
+        <div class="observatory-vector-readout" aria-hidden="true">
+          <span>ORBITAL VECTOR</span>
+          <strong id="observatory-vector-value">LOCKED</strong>
+          <span>SELECT AGAIN TO DIVE</span>
+        </div>
+        <div id="observatory-card-path" class="observatory-card-path" aria-live="polite"></div>
+        <div class="observatory-card-controls" aria-label="Observatory component navigation">
+          <button id="observatory-prev" class="observatory-card-nav" type="button" aria-label="Previous component">←</button>
+          <button id="observatory-follow" class="observatory-card-follow" type="button">Follow Signal</button>
+          <button id="observatory-launch" class="observatory-card-launch" type="button">Launch ↗</button>
+          <button id="observatory-next" class="observatory-card-nav" type="button" aria-label="Next component">→</button>
+        </div>
+        <div class="observatory-card-hint">Select a world · drag to orbit · scroll to change depth.</div>
+      </div>
+
+      <div class="launch-content">
+        <div class="launch-eyebrow">
+          <span class="launch-live-dot" aria-hidden="true"></span>
+          LOCAL QUALITY OBSERVATORY
+        </div>
+        <div class="launch-mark" aria-hidden="true">QA</div>
+        <p class="launch-kicker">COHABIT</p>
+        <h1 id="launch-title">QA LAB</h1>
+        <p class="launch-subtitle">Make quality visible.</p>
+        <div class="launch-actions">
+          <button id="launch-explore" class="launch-enter launch-explore" type="button">
+            <span>Explore the Observatory</span>
+            <span class="launch-enter-icon" aria-hidden="true">✦</span>
+          </button>
+          <button id="launch-enter" class="launch-enter launch-dashboard" type="button">
+            <span>Launch</span>
+            <span class="launch-enter-icon" aria-hidden="true">↗</span>
+          </button>
+        </div>
+        <p class="launch-hint">Move · look around · follow the signal</p>
+      </div>
+
+      <div class="launch-immersive-ui" aria-hidden="true">
+        <div class="immersive-topline">
+          <span class="immersive-status-dot" aria-hidden="true"></span>
+          OBSERVATORY MODE
+        </div>
+        <p class="immersive-copy">You are outside the Lab. Move your pointer or drag to look around.</p>
+        <div class="observatory-camera" role="group" aria-label="Camera mode">
+          <button type="button" class="observatory-camera-btn is-active" data-camera-mode="god-eye" aria-pressed="true">GOD-EYE</button>
+          <button type="button" class="observatory-camera-btn" data-camera-mode="orbit" aria-pressed="false">ORBIT</button>
+          <button type="button" class="observatory-camera-btn" data-camera-mode="dive" aria-pressed="false">DIVE</button>
+        </div>
+        <div class="immersive-actions">
+          <button id="immersive-enter" type="button">Launch ↗</button>
+          <button id="immersive-return" type="button">Return to Launch</button>
+        </div>
+      </div>
+    </div>
+
     <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
 
     <div id="sr-announcer" class="sr-only" role="status" aria-live="polite"></div>
@@ -42,6 +157,10 @@
             <span class="lang-check" aria-hidden="true">✓</span>
           </button>
         </div>
+        <button id="return-to-launch" class="return-to-launch" type="button">
+          <span aria-hidden="true">←</span>
+          <span data-i18n="returnToLaunch">Return to Launch</span>
+        </button>
         <div id="top-status" class="status-pill" aria-live="polite">
           <span class="spinner" aria-hidden="true"></span>
           <span data-i18n="status.loading">Loading status…</span>
@@ -187,6 +306,8 @@
       <div class="noscript" data-i18n="noscript">Enable JavaScript to view the QA Lab dashboard.</div>
     </noscript>
 
+    <script src="/launch-space.js"></script>
+    <script src="/arrival-assembly.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

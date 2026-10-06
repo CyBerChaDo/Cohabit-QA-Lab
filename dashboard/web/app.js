@@ -14,6 +14,19 @@
 
   var STORAGE_KEY = 'cohabit-qa-lang';
   var state = null;
+
+  function emitDashboardObservatoryState() {
+    var detail = {
+      latest: state && state.latest ? state.latest : null,
+      catalog: state && state.catalog ? state.catalog : null,
+      quality: null,
+      failures: null,
+      target: state && state.current ? state.current : null
+    };
+    window.__qaObservatoryState = detail;
+    window.dispatchEvent(new CustomEvent('qa-observatory-state', { detail: detail }));
+  }
+
   var currentLang = 'en';
   var qiAnomaliesCache = null;
   var qiCache = null;
@@ -394,6 +407,8 @@
       'observatory.unavailable': 'Observatory data is unavailable: {message}',
       'observatory.empty': 'No evidence recorded yet.',
       'observatory.runs.label': 'Runs',
+      'observatory.runs.recentNote': 'Showing the latest {shown} of {total} recorded runs.',
+      'observatory.runs.indexLabel': 'All recorded run IDs',
       'observatory.catalog.label': 'Catalog',
       'observatory.metrics.label': 'Metrics history',
       'observatory.baseline.label': 'Baseline',
@@ -502,6 +517,7 @@
         '), and the resolved configuration. Nothing is stored or invented here, the dashboard is read-only, and evidence files are only served when the latest run manifest explicitly records them.',
       'footer.refreshed': 'Refreshed {date} — reload the page to pull fresh results.',
       'backToTop': 'Back to top',
+      'returnToLaunch': 'Return to Launch',
 
       'common.na': 'n/a',
       'common.unknown': 'unknown',
@@ -916,6 +932,8 @@
       'observatory.unavailable': 'Donn\u00e9es de l\u2019observatoire indisponibles : {message}',
       'observatory.empty': 'Aucune preuve enregistr\u00e9e pour l\u2019instant.',
       'observatory.runs.label': 'Ex\u00e9cutions',
+      'observatory.runs.recentNote': 'Affichage des {shown} dernières exécutions sur {total}.',
+      'observatory.runs.indexLabel': 'Tous les identifiants d’exécution enregistrés',
       'observatory.catalog.label': 'Catalogue',
       'observatory.metrics.label': 'Historique des m\u00e9triques',
       'observatory.baseline.label': 'Base',
@@ -1006,6 +1024,7 @@
         '), et la configuration résolue. Rien n’est stocké ni inventé ici, le tableau de bord est en lecture seule, et les fichiers de preuve ne sont servis que lorsque le manifeste de la dernière exécution les enregistre explicitement.',
       'footer.refreshed': 'Actualisé {date} — rechargez la page pour obtenir des résultats frais.',
       'backToTop': 'Haut de page',
+      'returnToLaunch': 'Retour au lancement',
 
       'common.na': 'n/d',
       'common.unknown': 'inconnu',
@@ -1077,6 +1096,9 @@
     updateLangSwitcher();
     applyStaticTranslations();
     if (state) renderAll();
+    // Observatory renders independently from the aggregate state API, so it also needs its
+    // headings/panel content refreshed explicitly when the language changes.
+    renderObservatory();
   }
 
   function initLanguage() {
@@ -1456,6 +1478,7 @@
             ? t('overview.latestRun.noteRun', { runId: latest.runId })
             : t('overview.latestRun.noteNone'),
           latestState,
+          total > 0 ? passed / total : null,
         ),
       );
       cards.push(
@@ -1469,6 +1492,9 @@
             pct: fmtPercent(state.catalog.automatedTotal, state.catalog.nonRetiredTotal),
           }),
           'info',
+          state.catalog.nonRetiredTotal > 0
+            ? state.catalog.automatedTotal / state.catalog.nonRetiredTotal
+            : null,
         ),
       );
       cards.push(
@@ -1494,13 +1520,33 @@
     });
   }
 
-  function card(label, value, note, tone) {
+  function card(label, value, note, tone, ratio) {
     var cls = tone ? ' card card-tone-' + tone : ' card';
-    return el('div', { class: cls }, [
-      el('div', { class: 'label', text: label }),
-      el('div', { class: 'value', text: value }),
+    var children = [
+      el('div', { class: 'card-label-row' }, [
+        el('span', { class: 'card-signal-dot', 'aria-hidden': 'true' }),
+        el('div', { class: 'label', text: label }),
+      ]),
+      el('div', { class: 'card-value-row' }, [
+        el('div', { class: 'value', text: value }),
+      ]),
       el('div', { class: 'note', text: note }),
-    ]);
+    ];
+    if (typeof ratio === 'number' && Number.isFinite(ratio)) {
+      var clamped = Math.max(0, Math.min(1, ratio));
+      children.splice(2, 0, el('div', {
+        class: 'card-progress',
+        role: 'img',
+        'aria-label': Math.round(clamped * 100) + '%',
+      }, [
+        el('span', {
+          class: 'card-progress-fill',
+          style: 'width:' + Math.round(clamped * 100) + '%',
+          'aria-hidden': 'true',
+        }),
+      ]));
+    }
+    return el('div', { class: cls }, children);
   }
 
   /* ------------------------------------------------------------ latest run --- */
@@ -3120,7 +3166,7 @@ function renderGuidance() {
      if (!node) return;
      node.textContent = '';
 
-     var readiness = state.readiness;
+     var readiness = state && state.readiness;
      if (!readiness) return;
 
      var checks = [
@@ -3309,6 +3355,8 @@ function renderGuidance() {
     'h-quality-intelligence',
     'h-observatory',
     'h-browsers',
+    'h-firstrun',
+    'h-failures',
     'h-environment',
     'h-config'
   ];
@@ -3337,7 +3385,16 @@ function renderGuidance() {
 
     var conditionalElements = document.querySelectorAll('#guidance, #firstrun, #failures-wrap, #tests-wrap');
     for (var k = 0; k < conditionalElements.length; k++) {
-      conditionalElements[k].hidden = true;
+      var conditional = conditionalElements[k];
+      conditional.hidden = true;
+    }
+    if (targetId === 'h-firstrun') {
+      var firstRunSection = document.getElementById('firstrun');
+      if (firstRunSection) firstRunSection.hidden = false;
+    }
+    if (targetId === 'h-failures') {
+      var failuresSection = document.getElementById('failures-wrap');
+      if (failuresSection) failuresSection.hidden = false;
     }
 
     var navLinks = document.querySelectorAll('.sections-nav-list .sections-nav-link');
@@ -3453,12 +3510,12 @@ function renderGuidance() {
   // meaning: available renders data, unseeded renders a muted empty state, failed renders
   // the server error text verbatim (never a stack trace).
   var OBSERVATORY_PANELS = [
-    { key: 'runs', url: '/api/observatory/runs' },
-    { key: 'catalog', url: '/api/observatory/catalog' },
-    { key: 'metrics', url: '/api/observatory/metrics' },
-    { key: 'baseline', url: '/api/observatory/baseline' },
-    { key: 'quarantine', url: '/api/observatory/quarantine' },
-    { key: 'failure-clusters', url: '/api/observatory/failure-clusters' }
+    { key: 'runs', url: '/api/observatory/runs', titleKey: 'observatory.runs.label', occupied: observatoryRunsContent },
+    { key: 'catalog', url: '/api/observatory/catalog', titleKey: 'observatory.catalog.label', occupied: observatoryCatalogContent },
+    { key: 'metrics', url: '/api/observatory/metrics', titleKey: 'observatory.metrics.label', occupied: observatoryMetricsContent },
+    { key: 'baseline', url: '/api/observatory/baseline', titleKey: 'observatory.baseline.label', occupied: observatoryBaselineContent },
+    { key: 'quarantine', url: '/api/observatory/quarantine', titleKey: 'observatory.quarantine.label', occupied: observatoryQuarantineContent },
+    { key: 'failure-clusters', url: '/api/observatory/failure-clusters', titleKey: 'observatory.clusters.label', occupied: observatoryClustersContent }
   ];
 
   function fetchObservatoryPanel(url) {
@@ -3471,27 +3528,92 @@ function renderGuidance() {
   function renderObservatory() {
     var section = document.getElementById('observatory');
     if (!section) return;
+
+    // This projection has independent asynchronous panel requests. Re-rendering the section
+    // while those requests are in flight would detach their hosts and leave the visible DOM
+    // permanently on "Loading". Keep one live shell and only refresh its headings on later calls
+    // (for example after a language change).
+    if (section._observatoryReady) {
+      section.querySelectorAll('[data-observatory-title-key]').forEach(function (heading) {
+        heading.textContent = t(heading.getAttribute('data-observatory-title-key'));
+      });
+      if (section._observatorySignals) {
+        OBSERVATORY_PANELS.forEach(function (panel) {
+          var signal = section._observatorySignals[panel.key];
+          if (signal) {
+            var host = section._observatoryHosts && section._observatoryHosts[panel.key];
+            if (host) renderInto(host, function () { return observatorySignalNode(signal, panel.occupied); });
+          }
+        });
+      }
+      return;
+    }
+
+    // Render the observable structure immediately. Endpoint latency must never make the
+    // dashboard look broken or leave the section stuck on "Loading observatory…".
+    var hosts = {};
     renderInto(section, function () {
-      return el('div', { class: 'muted', text: t('observatory.loading') });
+      return el('div', {}, OBSERVATORY_PANELS.map(function (panel) {
+        var contentHost = el('div', {}, [
+          el('p', { class: 'muted', text: t('observatory.loading') })
+        ]);
+        var host = el('div', {}, [
+          el('h3', { class: 'section-subhead', 'data-observatory-title-key': panel.titleKey, text: t(panel.titleKey) }),
+          contentHost
+        ]);
+        hosts[panel.key] = contentHost;
+        return host;
+      }));
     });
-    var pending = OBSERVATORY_PANELS.map(function (panel) {
+    section._observatoryHosts = hosts;
+    section._observatorySignals = {};
+    section._observatoryReady = true;
+
+    function renderPanelSignal(panel, signal) {
+      section._observatorySignals[panel.key] = signal;
+      var host = hosts[panel.key];
+      if (!host) return;
+      host.className = signal && signal.unseeded
+        ? 'muted'
+        : signal && signal.available === false
+          ? 'alert alert-warn'
+          : '';
+      renderInto(host, function () {
+        return observatorySignalNode(signal, panel.occupied);
+      });
+      if (host.firstElementChild && host.firstElementChild.classList.contains('muted')) {
+        host.className = 'muted';
+      }
+    }
+
+    function loadPanel(panel) {
       return fetchObservatoryPanel(panel.url).then(function (signal) {
-        return { key: panel.key, signal: signal };
+        renderPanelSignal(panel, signal);
       }).catch(function (error) {
         // Per-panel failure: a transport fault on one endpoint must not blank the other five.
-        // The synthesized envelope keeps the failed shape so the shared branch below renders it.
-        return {
-          key: panel.key,
-          signal: { available: false, unseeded: false, error: error.message || String(error), data: null }
-        };
+        var signal = { available: false, unseeded: false, error: error.message || String(error), data: null };
+        renderPanelSignal(panel, signal);
       });
-    });
-    Promise.all(pending).then(function (results) {
-      // Re-entrant: renderInto clears first, so a language switch mid-flight cannot duplicate panels.
-      renderInto(section, function () {
-        return observatoryNode(results);
+    }
+
+    // The runs projection is the operator's anchor and can be the slowest local evidence read.
+    // Give it the first browser connection, then fan out the remaining five panels after that
+    // response resolves. This prevents six concurrent local API reads from starving the primary
+    // execution signal and leaving the Observatory visibly stuck on "Loading".
+    var priority = ['runs', 'metrics', 'baseline', 'quarantine', 'failure-clusters', 'catalog'];
+    var firstPanel = OBSERVATORY_PANELS.find(function (entry) { return entry.key === priority[0]; });
+    var remainingPanels = priority.slice(1).map(function (key) {
+      return OBSERVATORY_PANELS.find(function (entry) { return entry.key === key; });
+    }).filter(Boolean);
+    if (firstPanel) {
+      // Prioritize the Runs request without serializing the whole Observatory. A slow Runs
+      // projection must never keep another panel on its initial "Loading" state long enough to
+      // look broken or make an otherwise independent endpoint unverifiable.
+      loadPanel(firstPanel);
+      remainingPanels.forEach(function (panel, index) {
+        window.setTimeout(function () { loadPanel(panel); }, 50 + (index * 50));
       });
-    });
+    }
   }
 
   // Shared Signal<T> branch. `occupied(data)` renders resolved content and returns null when the
@@ -3537,7 +3659,8 @@ function renderGuidance() {
   function observatoryRunsContent(data) {
     if (!data || !data.summary || !data.points || data.points.length === 0) return null;
     var summary = data.summary;
-    var rows = data.points.map(function (point) {
+    var points = data.points.slice(-20);
+    var rows = points.map(function (point) {
       return el('tr', {}, [
         el('td', { class: 'mono', text: point.runId }),
         el('td', { class: 'mono', text: point.passed + '/' + point.total }),
@@ -3547,6 +3670,15 @@ function renderGuidance() {
       ]);
     });
     return el('div', {}, [
+      data.points.length > points.length
+        ? el('p', { class: 'muted observatory-history-note', text: t('observatory.runs.recentNote', { shown: points.length, total: data.points.length }) })
+        : null,
+      data.points.length > points.length
+        ? el('details', { class: 'observatory-run-index' }, [
+            el('summary', { text: t('observatory.runs.indexLabel') }),
+            el('p', { class: 'mono muted', text: data.points.map(function (point) { return point.runId; }).join(' · ') })
+          ])
+        : null,
       el('div', { class: 'grid' }, [
         card(t('trend.summary.runs.label'), String(summary.runs), t('trend.summary.runs.note', { greens: summary.greenRuns, consecutive: summary.consecutiveGreen }), 'info'),
         card(t('trend.summary.latest.label'), rateLabel(summary.latestPassRate), summary.lastRunId ? t('trend.summary.latest.note', { runId: summary.lastRunId }) : t('common.na'), 'info'),
@@ -3675,6 +3807,759 @@ function renderGuidance() {
     );
   }
 
+  /* --------------------------------------------------------------- launch screen */
+
+  function initLaunchScreen() {
+    var screen = document.getElementById('launch-screen');
+    var enter = document.getElementById('launch-enter');
+    var explore = document.getElementById('launch-explore');
+    var immersiveEnter = document.getElementById('immersive-enter');
+    var immersiveReturn = document.getElementById('immersive-return');
+    var returnToLaunchButton = document.getElementById('return-to-launch');
+    var immersiveUi = document.querySelector('.launch-immersive-ui');
+    var immersiveCopy = immersiveUi ? immersiveUi.querySelector('.immersive-copy') : null;
+    var observatoryCameraButtons = document.querySelectorAll('.observatory-camera-btn');
+    if (!screen || !enter || !explore || !immersiveEnter || !immersiveReturn) return;
+
+    var root = document.documentElement;
+    var opened = false;
+    var immersive = false;
+    var observatoryMap = document.getElementById('observatory-map');
+    var observatoryCard = document.getElementById('observatory-card');
+    var observatoryCardClose = document.getElementById('observatory-card-close');
+    var observatoryTitle = document.getElementById('observatory-card-title');
+    var observatoryCopy = document.getElementById('observatory-card-copy');
+    var observatoryMetric = document.getElementById('observatory-card-metric');
+    var observatoryVectorValue = document.getElementById('observatory-vector-value');
+    var observatoryTelemetryPrimary = document.getElementById('observatory-telemetry-primary');
+    var observatoryTelemetryHealth = document.getElementById('observatory-telemetry-health');
+    var observatoryTelemetryEvidence = document.getElementById('observatory-telemetry-evidence');
+    var observatoryTraceRange = document.getElementById('observatory-trace-range');
+    var observatorySparklinePath = document.getElementById('observatory-sparkline-path');
+    var observatorySparklinePoint = document.getElementById('observatory-sparkline-point');
+    var observatoryCardPath = document.getElementById('observatory-card-path');
+    var observatoryPrev = document.getElementById('observatory-prev');
+    var observatoryFollow = document.getElementById('observatory-follow');
+    var observatoryLaunch = document.getElementById('observatory-launch');
+    var observatoryNext = document.getElementById('observatory-next');
+    var selectedNodeId = null;
+    var observatoryOrder = [
+      'status', 'run', 'coverage', 'history', 'trend', 'intelligence',
+      'observatory', 'browsers', 'environment', 'config', 'failures', 'first-run'
+    ];
+    var observatoryTargets = {
+      status: 'h-overview',
+      run: 'h-run',
+      coverage: 'h-coverage',
+      history: 'h-history',
+      trend: 'h-trend',
+      intelligence: 'h-quality-intelligence',
+      observatory: 'h-observatory',
+      browsers: 'h-browsers',
+      environment: 'h-environment',
+      config: 'h-config',
+      failures: 'h-failures',
+      'first-run': 'h-firstrun'
+    };
+    var observatoryLive = {
+      runs: null,
+      intelligence: null,
+      failures: null
+    };
+    var observatoryLiveLoading = false;
+    var observatoryCameraMode = 'god-eye';
+    var nodeInfo = {
+      status: ['Status', 'The Lab health signal: overall verdict, latest state, and the first things an operator should know.'],
+      run: ['Latest Run', 'The most recent suite execution, its verdict, evidence, duration, and recorded run metadata.'],
+      coverage: ['Coverage', 'The automated and non-retired test surface: how much of the Lab is actually exercised.'],
+      history: ['History', 'The memory of previous runs: outcomes, recurrence, recovery, and evidence over time.'],
+      trend: ['Trend', 'The direction of quality across runs — not a test result itself, but the signal around change.'],
+      intelligence: ['Quality Intelligence', 'Deterministic analysis of failures, recurrence, quarantine, flake behavior, and quality signals.'],
+      observatory: ['Observatory', 'The Lab\'s read-only visual and operational view: a place to see the system without changing it.'],
+      browsers: ['Browsers', 'The browser execution boundary: Chromium locally, with Firefox and WebKit reserved for CI/remote verification.'],
+      environment: ['Environment', 'The execution context: target boundary, runtime, browser, platform, and other conditions that shape a run.'],
+      config: ['Next Run Configuration', 'The safe configuration surface for the next run: what is allowed, what is fixed, and what remains intentionally constrained.'],
+      failures: ['Failures', 'Where the Lab makes failure visible: clusters, evidence, recurrence, and the distinction between new and known problems.'],
+      'first-run': ['First Run', 'The guided entry point for a safe local smoke run against the QA Lab placeholder.']
+    };
+    if (window.initLaunchSpace) window.initLaunchSpace(screen);
+
+    function setObservatoryCameraMode(mode) {
+      var allowed = ['god-eye', 'orbit', 'dive'];
+      if (allowed.indexOf(mode) < 0) mode = 'god-eye';
+      observatoryCameraMode = mode;
+      if (observatoryMap) {
+        observatoryMap.dataset.camera = mode;
+        observatoryMap.classList.toggle('is-zoomed', mode === 'dive' && !!selectedNodeId);
+        observatoryMap.classList.toggle('is-traveling', mode === 'dive' && !!selectedNodeId);
+        observatoryMap.classList.toggle('is-dive-transition', mode === 'dive');
+        if (mode === 'god-eye') {
+          observatoryMap.dataset.zoom = '1';
+          observatoryMap.style.removeProperty('--observatory-wheel-zoom');
+        } else if (mode === 'orbit') {
+          observatoryMap.dataset.zoom = '1';
+          observatoryMap.style.setProperty('--observatory-wheel-zoom', '1');
+        } else {
+          observatoryMap.dataset.zoom = '1';
+          observatoryMap.style.setProperty('--observatory-wheel-zoom', '1');
+          observatoryMap.style.setProperty('--observatory-dive-depth', '520px');
+        }
+        if (mode !== 'dive') {
+          observatoryMap.style.removeProperty('--observatory-dive-depth');
+          observatoryMap.style.removeProperty('--observatory-pan-x');
+          observatoryMap.style.removeProperty('--observatory-pan-y');
+        }
+        if (mode === 'dive' && selectedNodeId) {
+          var selectedNode = observatoryMap.querySelector('.observatory-node[data-node="' + selectedNodeId + '"]');
+          if (selectedNode) {
+            var focusX = selectedNode.offsetLeft / Math.max(1, observatoryMap.clientWidth);
+            var focusY = selectedNode.offsetTop / Math.max(1, observatoryMap.clientHeight);
+            observatoryMap.style.setProperty('--observatory-pan-x', ((0.5 - focusX) * 420) + 'px');
+            observatoryMap.style.setProperty('--observatory-pan-y', ((0.5 - focusY) * 300) + 'px');
+          }
+        }
+      }
+      observatoryCameraButtons.forEach(function (button) {
+        var active = button.dataset.cameraMode === mode;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      if (immersiveCopy) {
+        immersiveCopy.textContent = mode === 'god-eye'
+          ? 'Stable overview — every world stays in context. Move the pointer to shift the field.'
+          : mode === 'orbit'
+            ? 'Independent orbital motion — each world follows its own path. Drag to change attitude.'
+            : 'Dive — the selected world becomes the focus while the rest recede. Press GOD-EYE to return.';
+      }
+      if (observatoryCard && mode === 'dive') {
+        // The information card belongs to selection, not to the dive view.
+        // Hide it so Dive reads as a spatial state rather than a card zoom.
+        observatoryCard.hidden = true;
+      }
+      window.dispatchEvent(new CustomEvent('qa-observatory-camera', { detail: { mode: mode } }));
+      if (mode === 'dive' && !selectedNodeId && observatoryMap) {
+        var coreNode = observatoryMap.querySelector('.observatory-node[data-node="observatory"]');
+        if (coreNode) {
+          selectNode(coreNode);
+          if (observatoryCard) observatoryCard.hidden = true;
+        }
+      }
+    }
+
+    observatoryCameraButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        setObservatoryCameraMode(button.dataset.cameraMode);
+      });
+    });
+
+    function loadObservatoryLiveData() {
+      if (observatoryLiveLoading) return;
+      observatoryLiveLoading = true;
+      var requests = [
+        fetch('/api/observatory/runs').then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; }),
+        fetch('/api/quality-intelligence').then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; }),
+        fetch('/api/observatory/failure-clusters').then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; })
+      ];
+      Promise.all(requests).then(function (values) {
+        observatoryLive.runs = values[0] && values[0].data ? values[0].data : null;
+        observatoryLive.intelligence = values[1] || null;
+        observatoryLive.failures = values[2] && values[2].data ? values[2].data : null;
+        observatoryLiveLoading = false;
+        window.dispatchEvent(new CustomEvent('qa-observatory-state', {
+          detail: {
+            latest: state && state.latest ? state.latest : null,
+            catalog: state && state.catalog ? state.catalog : null,
+            quality: observatoryLive.intelligence,
+            failures: observatoryLive.failures,
+            target: state && state.current ? state.current : null
+          }
+        }));
+        if (selectedNodeId && observatoryMetric) observatoryMetric.textContent = nodeMetric(selectedNodeId);
+        if (selectedNodeId) updateTelemetry(selectedNodeId);
+      });
+    }
+
+    function renderSignalTrace(id) {
+      if (!observatorySparklinePath || !observatorySparklinePoint || !observatoryTraceRange) return;
+      var points = observatoryLive.runs && Array.isArray(observatoryLive.runs.points)
+        ? observatoryLive.runs.points
+        : [];
+      if (!points.length) {
+        observatorySparklinePath.setAttribute('d', '');
+        observatorySparklinePoint.setAttribute('cx', '0');
+        observatorySparklinePoint.setAttribute('cy', '0');
+        observatoryTraceRange.textContent = 'NO TRACE';
+        return;
+      }
+
+      var windowed = points.slice(-12).filter(function (point) {
+        return point && typeof point.passRate === 'number' && Number.isFinite(point.passRate);
+      });
+      if (!windowed.length) {
+        observatorySparklinePath.setAttribute('d', '');
+        observatoryTraceRange.textContent = 'NO TRACE';
+        return;
+      }
+
+      var left = 8;
+      var right = 312;
+      var top = 8;
+      var bottom = 50;
+      var span = Math.max(1, windowed.length - 1);
+      var coords = windowed.map(function (point, index) {
+        var rate = Math.max(0, Math.min(100, point.passRate));
+        return {
+          x: left + (right - left) * (index / span),
+          y: bottom - (bottom - top) * (rate / 100),
+          rate: rate
+        };
+      });
+      var d = coords.map(function (point, index) {
+        return (index === 0 ? 'M' : 'L') + point.x.toFixed(1) + ' ' + point.y.toFixed(1);
+      }).join(' ');
+      observatorySparklinePath.setAttribute('d', d);
+      var lastPoint = coords[coords.length - 1];
+      observatorySparklinePoint.setAttribute('cx', lastPoint.x.toFixed(1));
+      observatorySparklinePoint.setAttribute('cy', lastPoint.y.toFixed(1));
+      observatorySparklinePoint.dataset.rate = String(lastPoint.rate);
+      observatoryTraceRange.textContent = 'LAST ' + String(windowed.length) + ' RUNS · ' + String(lastPoint.rate) + '%';
+
+      var label = id === 'trend' ? 'Recent pass-rate trend' : 'Recent QA pass-rate trace';
+      var sparkline = document.getElementById('observatory-card-sparkline');
+      if (sparkline) sparkline.setAttribute('aria-label', label);
+    }
+
+    function updateTelemetry(id) {
+      var primary = '—';
+      var health = 'QUIET';
+      var evidence = 'LOCAL / READ ONLY';
+      var healthClass = 'quiet';
+      var latest = state && state.latest && state.latest.available ? state.latest : null;
+      var catalog = state && state.catalog ? state.catalog : {};
+      var history = state && state.history ? state.history : {};
+      var current = state && state.current ? state.current : null;
+      var runs = observatoryLive.runs;
+      var summary = runs && runs.summary ? runs.summary : null;
+      var qi = observatoryLive.intelligence;
+      var policy = qi && qi.policy && qi.policy.data ? qi.policy.data : null;
+      var clusters = Array.isArray(observatoryLive.failures) ? observatoryLive.failures.length : 0;
+
+      if (id === 'status') {
+        primary = latest ? String(latest.totals.passed || 0) + '/' + String(latest.totals.total || 0) : 'NO RUN';
+        health = latest ? (Number(latest.totals.failed || 0) + Number(latest.totals.timedOut || 0) > 0 ? 'ATTENTION' : 'OPERATIONAL') : 'NO EVIDENCE';
+        healthClass = health === 'ATTENTION' ? 'alert' : latest ? 'ok' : 'quiet';
+        evidence = latest ? String(latest.status || 'VERDICT RECORDED') : 'NO EXECUTION EVIDENCE';
+      } else if (id === 'run') {
+        primary = latest ? String(latest.totals.passed || 0) + '/' + String(latest.totals.total || 0) : '—';
+        health = latest ? (Number(latest.totals.failed || 0) + Number(latest.totals.timedOut || 0) > 0 ? 'FAILED SIGNALS' : 'CLEAN') : 'NO RUN';
+        healthClass = health === 'FAILED SIGNALS' ? 'alert' : latest ? 'ok' : 'quiet';
+        evidence = latest && latest.durationMs ? Math.round(latest.durationMs / 1000) + 's · RECORDED' : 'RUN METADATA';
+      } else if (id === 'coverage') {
+        primary = String(catalog.automatedTotal || 0) + '/' + String(catalog.nonRetiredTotal || 0);
+        health = Number(catalog.nonAutomated || catalog.nonAutomatedTotal || 0) > 0 ? 'GAP PRESENT' : 'COMPLETE';
+        healthClass = health === 'GAP PRESENT' ? 'warn' : 'ok';
+        evidence = String(catalog.nonAutomated || catalog.nonAutomatedTotal || 0) + ' NOT AUTOMATED';
+      } else if (id === 'history') {
+        primary = String(history.executions || 0);
+        health = history.executions ? 'MEMORY ONLINE' : 'NO HISTORY';
+        healthClass = history.executions ? 'ok' : 'quiet';
+        evidence = String(history.totalEntries || 0) + ' RECORDED ENTRIES';
+      } else if (id === 'trend') {
+        primary = summary ? String(summary.latestPassRate) + '%' : 'n/a';
+        health = summary ? 'TREND AVAILABLE' : 'WAITING FOR RUNS';
+        healthClass = summary ? 'ok' : 'quiet';
+        evidence = summary ? String(summary.runs || 0) + ' RUNS · AVG ' + String(summary.averagePassRate) + '%' : 'COMPARE OVER TIME';
+      } else if (id === 'intelligence') {
+        var breachCount = policy && Array.isArray(policy.thresholdBreaches) ? policy.thresholdBreaches.length : 0;
+        primary = String(breachCount);
+        health = breachCount || (policy && policy.rollbackReviewRequired === true) ? 'REVIEW' : 'POLICY HEALTHY';
+        healthClass = health === 'REVIEW' ? 'alert' : policy ? 'ok' : 'quiet';
+        evidence = 'DETERMINISTIC SIGNALS';
+      } else if (id === 'observatory') {
+        primary = '6';
+        health = 'LIVE';
+        healthClass = 'ok';
+        evidence = 'READ-ONLY PROJECTIONS';
+      } else if (id === 'browsers') {
+        primary = '1 LOCAL';
+        health = 'CHROMIUM READY';
+        healthClass = 'ok';
+        evidence = 'FIREFOX + WEBKIT · CI';
+      } else if (id === 'environment') {
+        primary = latest ? String(latest.environment || 'LOCAL') : 'LOCAL';
+        health = current && current.available ? 'TARGET RESOLVED' : 'TARGET BOUNDARY';
+        healthClass = 'ok';
+        evidence = latest && latest.baseUrlHost ? latest.baseUrlHost : '127.0.0.1:4173';
+      } else if (id === 'config') {
+        primary = current && current.available ? String(current.environment || 'LOCAL') : 'LOCAL';
+        health = 'SAFE CONFIG';
+        healthClass = 'ok';
+        evidence = current && current.baseUrlHost ? current.baseUrlHost : 'PLACEHOLDER TARGET';
+      } else if (id === 'failures') {
+        primary = String(clusters);
+        health = clusters ? 'ATTENTION' : 'CLEAR';
+        healthClass = clusters ? 'alert' : 'ok';
+        evidence = clusters ? 'ACTIVE CLUSTER(S)' : 'NO ACTIVE CLUSTERS';
+      } else if (id === 'first-run') {
+        primary = 'LOCAL';
+        health = state && state.readiness && state.readiness.ready ? 'READY' : 'SAFE ENTRY';
+        healthClass = 'ok';
+        evidence = 'CHROMIUM · PLACEHOLDER';
+      }
+
+      renderSignalTrace(id);
+      if (observatoryTelemetryPrimary) observatoryTelemetryPrimary.textContent = primary;
+      if (observatoryTelemetryHealth) {
+        observatoryTelemetryHealth.textContent = health;
+        observatoryTelemetryHealth.dataset.health = healthClass;
+      }
+      if (observatoryTelemetryEvidence) observatoryTelemetryEvidence.textContent = evidence;
+    }
+
+    var observatoryFlightTimer = null;
+
+    function selectNode(node) {
+      if (!node || !nodeInfo[node.dataset.node]) return;
+      loadObservatoryLiveData();
+      var previousNodeId = selectedNodeId;
+      var id = node.dataset.node;
+      var info = nodeInfo[id];
+      selectedNodeId = id;
+      document.querySelectorAll('.observatory-node.is-selected').forEach(function (el) {
+        el.classList.remove('is-selected');
+      });
+      node.classList.add('is-selected');
+      if (observatoryMap) {
+        observatoryMap.classList.toggle('is-traveling', observatoryCameraMode === 'dive' && !!selectedNodeId);
+      }
+      if (observatoryTitle) observatoryTitle.textContent = info[0];
+      if (observatoryCopy) observatoryCopy.textContent = info[1];
+      if (observatoryMetric) observatoryMetric.textContent = nodeMetric(id);
+      if (observatoryVectorValue) {
+        var orbitIndex = observatoryOrder.indexOf(id);
+        var depthBand = node && node.style.getPropertyValue('--depth-band');
+        observatoryVectorValue.textContent = String(Math.max(1, orbitIndex + 1)).padStart(2, '0') + '  ·  ' + (depthBand || 'DEEP FIELD');
+      }
+      updateTelemetry(id);
+      if (observatoryCard) observatoryCard.hidden = false;
+      if (observatoryMap) observatoryMap.classList.add('has-selection');
+      root.style.setProperty('--observatory-focus-x', node.offsetLeft + 'px');
+      root.style.setProperty('--observatory-focus-y', node.offsetTop + 'px');
+      if (observatoryMap) {
+        var nx = node.offsetLeft / Math.max(1, observatoryMap.clientWidth);
+        var ny = node.offsetTop / Math.max(1, observatoryMap.clientHeight);
+        var panXStrength = observatoryCameraMode === 'dive' ? 420 : 0;
+        var panYStrength = observatoryCameraMode === 'dive' ? 300 : 0;
+        observatoryMap.style.setProperty('--observatory-pan-x', ((0.5 - nx) * panXStrength) + 'px');
+        observatoryMap.style.setProperty('--observatory-pan-y', ((0.5 - ny) * panYStrength) + 'px');
+        observatoryMap.classList.toggle('is-zoomed', observatoryCameraMode === 'dive' || previousNodeId === id);
+
+        if (observatoryFlightTimer) window.clearTimeout(observatoryFlightTimer);
+        observatoryMap.classList.remove('is-flying');
+        if (previousNodeId !== id) {
+          void observatoryMap.offsetWidth;
+          observatoryMap.classList.add('is-flying');
+          observatoryFlightTimer = window.setTimeout(function () {
+            observatoryMap.classList.remove('is-flying');
+          }, 2500);
+        }
+      }
+      if (observatoryPrev) {
+        observatoryPrev.disabled = false;
+        observatoryPrev.setAttribute('aria-label', 'Previous component: ' + info[0]);
+      }
+      if (observatoryNext) {
+        observatoryNext.disabled = false;
+        observatoryNext.setAttribute('aria-label', 'Next component: ' + info[0]);
+      }
+      if (observatoryLaunch) {
+        observatoryLaunch.disabled = !observatoryTargets[id];
+      }
+      window.dispatchEvent(new CustomEvent('qa-observatory-selection', { detail: { id: id } }));
+      updateFollowControl(id);
+    }
+
+    function nodeMetric(id) {
+      var profiles = {
+        status: 'THE CORE · SYSTEM STATE',
+        run: 'ORBIT · RECENT EXECUTION MEMORY',
+        coverage: 'FIELD · TEST SURFACE',
+        history: 'ARCHIVE · TEMPORAL MEMORY',
+        trend: 'VECTOR · DIRECTION OF CHANGE',
+        intelligence: 'MIND · PATTERN SIGNALS',
+        observatory: 'EYE · GLOBAL VIEW',
+        browsers: 'PORTALS · EXECUTION WORLDS',
+        environment: 'TERRAIN · RUNTIME SPACE',
+        config: 'NAVIGATION · NEXT COURSE',
+        failures: 'ANOMALY · DISTURBANCE FIELD',
+        'first-run': 'GATEWAY · SAFE ENTRY'
+      };
+      return profiles[id] || 'UNMAPPED SIGNAL';
+    }
+
+    function followTargetFor(id) {
+      if (id === 'status') return 'run';
+      if (id === 'run') {
+        var latest = state && state.latest;
+        if (latest && (latest.failedTests && latest.failedTests.length || latest.timedOutTests > 0)) return 'failures';
+        if (latest && latest.coverageGap) return 'coverage';
+        return 'trend';
+      }
+      if (id === 'coverage') return 'intelligence';
+      if (id === 'history') return 'trend';
+      if (id === 'trend') return 'intelligence';
+      if (id === 'intelligence') {
+        return observatoryLive.failures && observatoryLive.failures.length ? 'failures' : 'trend';
+      }
+      if (id === 'observatory') return 'status';
+      if (id === 'browsers') return 'environment';
+      if (id === 'environment') return 'config';
+      if (id === 'config') return 'run';
+      if (id === 'failures') return 'intelligence';
+      if (id === 'first-run') return 'run';
+      return 'status';
+    }
+
+    function updateFollowControl(id) {
+      var nextId = followTargetFor(id);
+      var nextInfo = nodeInfo[nextId];
+      if (observatoryFollow) {
+        observatoryFollow.disabled = !nextId || !nextInfo;
+        observatoryFollow.textContent = nextInfo ? 'Follow → ' + nextInfo[0] : 'Follow Signal';
+        observatoryFollow.setAttribute(
+          'aria-label',
+          nextInfo ? 'Follow signal to ' + nextInfo[0] : 'Follow signal'
+        );
+      }
+      if (observatoryMetric) observatoryMetric.textContent = nodeMetric(id);
+      var nextLabel = nextInfo ? nextInfo[0] : 'END';
+      if (observatoryCardPath) {
+        observatoryCardPath.textContent = 'SIGNAL PATH  ·  LAB  →  ' + nodeInfo[id][0].toUpperCase() + '  →  ' + nextLabel.toUpperCase();
+      }
+    }
+
+    function selectByOffset(offset) {
+      if (!selectedNodeId) {
+        selectNode(observatoryMap && observatoryMap.querySelector('.observatory-node'));
+        return;
+      }
+      var current = observatoryOrder.indexOf(selectedNodeId);
+      if (current < 0) current = 0;
+      var nextIndex = (current + offset + observatoryOrder.length) % observatoryOrder.length;
+      var nextId = observatoryOrder[nextIndex];
+      var nextNode = observatoryMap && observatoryMap.querySelector('.observatory-node[data-node="' + nextId + '"]');
+      if (nextNode) {
+        selectNode(nextNode);
+        nextNode.focus({ preventScroll: true });
+      }
+    }
+
+    if (observatoryCardClose) {
+      observatoryCardClose.addEventListener('click', function () {
+        if (observatoryCard) observatoryCard.hidden = true;
+        if (observatoryMap) {
+          observatoryMap.classList.remove('has-selection', 'is-zoomed', 'is-traveling');
+          observatoryMap.style.removeProperty('--observatory-pan-x');
+          observatoryMap.style.removeProperty('--observatory-pan-y');
+        }
+        document.querySelectorAll('.observatory-node.is-selected').forEach(function (el) {
+          el.classList.remove('is-selected');
+        });
+        selectedNodeId = null;
+        window.dispatchEvent(new CustomEvent('qa-observatory-selection', { detail: { id: null } }));
+        if (observatoryPrev) observatoryPrev.disabled = true;
+        if (observatoryFollow) observatoryFollow.disabled = true;
+        if (observatoryLaunch) observatoryLaunch.disabled = true;
+        if (observatoryNext) observatoryNext.disabled = true;
+        if (observatoryCardPath) observatoryCardPath.textContent = '';
+        if (observatorySparklinePath) observatorySparklinePath.setAttribute('d', '');
+        if (observatoryTraceRange) observatoryTraceRange.textContent = 'RECENT RUNS';
+      });
+    }
+
+    if (observatoryPrev) {
+      observatoryPrev.disabled = true;
+      observatoryPrev.addEventListener('click', function () { selectByOffset(-1); });
+    }
+    if (observatoryNext) {
+      observatoryNext.disabled = true;
+      observatoryNext.addEventListener('click', function () { selectByOffset(1); });
+    }
+    if (observatoryFollow) {
+      observatoryFollow.disabled = true;
+      observatoryFollow.addEventListener('click', function () {
+        if (!selectedNodeId) return;
+        var nextId = followTargetFor(selectedNodeId);
+        var nextNode = observatoryMap && observatoryMap.querySelector('.observatory-node[data-node="' + nextId + '"]');
+        if (nextNode) {
+          selectNode(nextNode);
+          nextNode.focus({ preventScroll: true });
+        }
+      });
+    }
+    if (observatoryLaunch) {
+      observatoryLaunch.disabled = true;
+      observatoryLaunch.addEventListener('click', function () {
+        if (selectedNodeId) {
+          // Direct launch is an explicit second entry point after Explore has already opened the
+          // immersive Lab. Re-arm the launch transition so the selected destination is actually
+          // routed and the launch surface exits instead of being blocked by the one-shot guard.
+          opened = false;
+          enterDashboard(observatoryTargets[selectedNodeId]);
+        }
+      });
+    }
+
+    if (observatoryMap) {
+      observatoryMap.querySelectorAll('.observatory-node').forEach(function (node) {
+        node.addEventListener('click', function () {
+          // Selection stays a selection. Dive is an explicit camera mode, not a hidden
+          // second-click side effect, so repeated activation remains predictable.
+          selectNode(node);
+        });
+        node.addEventListener('dblclick', function () {
+          selectNode(node);
+        });
+        node.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            selectNode(node);
+          }
+        });
+      });
+
+      var dragging = false;
+      var dragX = 0;
+      var dragY = 0;
+      var panX = 0;
+      var panY = 0;
+      var orbitX = 0;
+      var orbitY = 0;
+      observatoryMap.addEventListener('pointerdown', function (event) {
+        if (!immersive || event.target.closest('.observatory-node')) return;
+        dragging = true;
+        dragX = event.clientX;
+        dragY = event.clientY;
+        panX = parseFloat(getComputedStyle(observatoryMap).getPropertyValue('--observatory-pan-x')) || 0;
+        panY = parseFloat(getComputedStyle(observatoryMap).getPropertyValue('--observatory-pan-y')) || 0;
+        observatoryMap.setPointerCapture(event.pointerId);
+        observatoryMap.classList.add('is-dragging');
+        event.preventDefault();
+      });
+      observatoryMap.addEventListener('pointermove', function (event) {
+        if (!dragging) return;
+        var dx = event.clientX - dragX;
+        var dy = event.clientY - dragY;
+        panX = Math.max(-180, Math.min(180, panX + dx * 0.52));
+        panY = Math.max(-120, Math.min(120, panY + dy * 0.52));
+        dragX = event.clientX;
+        dragY = event.clientY;
+        orbitX = Math.max(-16, Math.min(16, orbitX + dx * 0.075));
+        orbitY = Math.max(-12, Math.min(12, orbitY + dy * 0.055));
+        observatoryMap.style.setProperty('--observatory-pan-x', panX.toFixed(2) + 'px');
+        observatoryMap.style.setProperty('--observatory-pan-y', panY.toFixed(2) + 'px');
+        observatoryMap.style.setProperty('--observatory-orbit-x', orbitX.toFixed(2) + 'deg');
+        observatoryMap.style.setProperty('--observatory-orbit-y', (-orbitY).toFixed(2) + 'deg');
+      });
+      observatoryMap.addEventListener('pointerup', function (event) {
+        dragging = false;
+        observatoryMap.releasePointerCapture(event.pointerId);
+        observatoryMap.classList.remove('is-dragging');
+      });
+      observatoryMap.addEventListener('pointercancel', function () {
+        dragging = false;
+        observatoryMap.classList.remove('is-dragging');
+      });
+      window.addEventListener('wheel', function (event) {
+        if (!immersive) return;
+        event.preventDefault();
+        if (observatoryCameraMode === 'dive') {
+          var depth = parseFloat(observatoryMap.style.getPropertyValue('--observatory-dive-depth')) || 520;
+          depth += event.deltaY < 0 ? 55 : -55;
+          depth = Math.max(260, Math.min(1000, depth));
+          observatoryMap.style.setProperty('--observatory-dive-depth', depth.toFixed(0) + 'px');
+          return;
+        }
+        var current = parseFloat(observatoryMap.dataset.zoom || '1');
+        current += event.deltaY < 0 ? 0.08 : -0.08;
+        current = Math.max(0.82, Math.min(1.8, current));
+        observatoryMap.dataset.zoom = current.toFixed(2);
+        observatoryMap.style.setProperty('--observatory-wheel-zoom', current.toFixed(2));
+      }, { passive: false });
+    }
+
+    function pointerMove(event) {
+      if (opened) return;
+      var width = window.innerWidth || 1;
+      var height = window.innerHeight || 1;
+      var x = (event.clientX / width - 0.5) * 2;
+      var y = (event.clientY / height - 0.5) * 2;
+      root.style.setProperty('--launch-x', x.toFixed(3));
+      root.style.setProperty('--launch-y', y.toFixed(3));
+    }
+
+    function enterDashboard(targetId) {
+      if (opened) return;
+      var destinationId = targetId || null;
+      if (destinationId) {
+        var destination = document.getElementById(destinationId);
+        if (destination) {
+          history.replaceState(null, '', '#' + destinationId);
+          showSection(destinationId);
+          destination.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
+      }
+      opened = true;
+      screen.classList.remove(
+        'launch-immersive',
+        'launch-opening',
+        'launch-phase-compress',
+        'launch-phase-accelerate',
+        'launch-phase-jump',
+        'launch-phase-arrive',
+        'launch-exit',
+        'launch-hidden'
+      );
+      screen.classList.add('launch-warp', 'launch-cinematic');
+      document.body.classList.remove('dashboard-landing');
+      var main = document.getElementById('main');
+      if (main) main.classList.remove('dashboard-arrived');
+      screen.setAttribute('aria-hidden', 'true');
+      if (immersiveUi) immersiveUi.setAttribute('aria-hidden', 'true');
+      enter.disabled = true;
+      explore.disabled = true;
+      immersiveEnter.disabled = true;
+      immersiveReturn.disabled = true;
+      window.setTimeout(function () {
+        document.body.classList.add('dashboard-landing');
+        if (main) main.classList.remove('dashboard-arrived');
+        window.dispatchEvent(new CustomEvent('qa-arrival-start'));
+      }, 900);
+      window.setTimeout(function () {
+        document.body.classList.add('dashboard-arrived');
+        if (main) main.classList.add('dashboard-arrived');
+      }, 1250);
+      window.setTimeout(function () {
+        screen.classList.add('launch-exit');
+      }, 1300);
+      window.setTimeout(function () {
+        screen.classList.add('launch-hidden');
+        screen.dispatchEvent(new CustomEvent('launchclose'));
+      }, 2200);
+      window.setTimeout(function () {
+        document.body.classList.remove('dashboard-landing', 'dashboard-arrived');
+        if (main) {
+          main.classList.remove('dashboard-arrived');
+          main.focus({ preventScroll: true });
+        }
+        window.dispatchEvent(new CustomEvent('qa-arrival-reset'));
+      }, 3900);
+    }
+
+    function startImmersive() {
+      if (opened || immersive) return;
+      immersive = true;
+      setObservatoryCameraMode('god-eye');
+      if (observatoryMap) observatoryMap.dataset.zoom = '1';
+      screen.classList.add('launch-immersive');
+      screen.setAttribute('aria-hidden', 'false');
+      if (immersiveUi) immersiveUi.setAttribute('aria-hidden', 'false');
+      immersiveReturn.disabled = false;
+      immersiveEnter.disabled = false;
+      immersiveEnter.focus();
+    }
+
+    function returnToLaunch() {
+      if (opened) return;
+      immersive = false;
+      screen.classList.remove('launch-immersive');
+      screen.setAttribute('aria-hidden', 'false');
+      if (immersiveUi) immersiveUi.setAttribute('aria-hidden', 'true');
+      if (observatoryMap) {
+        observatoryMap.classList.remove('is-zoomed', 'has-selection');
+        observatoryMap.dataset.zoom = '1';
+        observatoryMap.style.removeProperty('--observatory-wheel-zoom');
+        observatoryMap.style.removeProperty('--observatory-pan-x');
+        observatoryMap.style.removeProperty('--observatory-pan-y');
+        observatoryMap.style.removeProperty('--observatory-orbit-x');
+        observatoryMap.style.removeProperty('--observatory-orbit-y');
+      }
+      if (observatoryCard) observatoryCard.hidden = true;
+      document.querySelectorAll('.observatory-node.is-selected').forEach(function (el) {
+        el.classList.remove('is-selected');
+      });
+      selectedNodeId = null;
+      window.dispatchEvent(new CustomEvent('qa-observatory-selection', { detail: { id: null } }));
+      if (observatoryPrev) observatoryPrev.disabled = true;
+      if (observatoryLaunch) observatoryLaunch.disabled = true;
+      if (observatoryNext) observatoryNext.disabled = true;
+      explore.focus();
+    }
+
+    function returnFromDashboard() {
+      opened = false;
+      immersive = false;
+      screen.classList.remove(
+        'launch-immersive',
+        'launch-opening',
+        'launch-warp',
+        'launch-cinematic',
+        'launch-phase-compress',
+        'launch-phase-accelerate',
+        'launch-phase-jump',
+        'launch-phase-arrive',
+        'launch-exit',
+        'launch-hidden'
+      );
+      screen.setAttribute('aria-hidden', 'false');
+      if (immersiveUi) immersiveUi.setAttribute('aria-hidden', 'true');
+      enter.disabled = false;
+      explore.disabled = false;
+      immersiveEnter.disabled = false;
+      immersiveReturn.disabled = false;
+      document.body.classList.remove('dashboard-landing', 'dashboard-arrived');
+      var main = document.getElementById('main');
+      if (main) main.classList.remove('dashboard-arrived');
+      history.replaceState(null, '', '#h-overview');
+      showSection('h-overview');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      if (window.restartLaunchSpace) window.restartLaunchSpace();
+      enter.focus();
+    }
+
+    screen.addEventListener('pointermove', pointerMove);
+    explore.addEventListener('click', startImmersive);
+    enter.addEventListener('click', enterDashboard);
+    immersiveEnter.addEventListener('click', enterDashboard);
+    immersiveReturn.addEventListener('click', returnToLaunch);
+    if (returnToLaunchButton) returnToLaunchButton.addEventListener('click', returnFromDashboard);
+
+    screen.addEventListener('keydown', function (event) {
+      if (immersive && observatoryCard && !observatoryCard.hidden) {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          selectByOffset(-1);
+          return;
+        }
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          selectByOffset(1);
+          return;
+        }
+      }
+      if (event.key === 'Escape') {
+        if (immersive) returnToLaunch();
+        else enterDashboard();
+      }
+    });
+
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      screen.classList.add('launch-reduced-motion');
+    }
+
+    /* Do not visually pre-select either primary launch action. Both controls share the same resting state. */
+  }
+
   /* ---------------------------------------------------------------- bootstrap --- */
 
   function renderAll() {
@@ -3689,7 +4574,6 @@ function renderGuidance() {
     renderHistory();
     renderTrend();
     renderQualityIntelligence();
-    renderObservatory();
     renderBrowsers();
     renderEnvironment();
     renderConfig();
@@ -3726,7 +4610,9 @@ function renderGuidance() {
       runSection.appendChild(el('div', { class: 'alert alert-warn', text: String(message) }));
     }
     // Clear other dashboard section placeholders as appropriate
-    var extraSections = ['coverage', 'history', 'trend', 'quality-intelligence', 'observatory', 'browsers', 'environment', 'config'];
+    // Observatory owns its own asynchronous panel lifecycle and must not be cleared by the
+    // aggregate-state fallback. Otherwise a slow /api/state response detaches its live hosts.
+    var extraSections = ['coverage', 'history', 'trend', 'quality-intelligence', 'browsers', 'environment', 'config'];
     for (var i = 0; i < extraSections.length; i++) {
       var sec = document.getElementById(extraSections[i]);
       if (sec && sec.querySelector('p.muted')) sec.textContent = '';
@@ -3734,12 +4620,17 @@ function renderGuidance() {
   }
 
 function bootstrap() {
+      initLaunchScreen();
       try {
         initLanguage();
       } catch (error) {
         console.error('initLanguage failed', error);
       }
       initNavigation();
+      // Observatory is an independent read-only projection. Render its shell and begin its
+      // endpoint reads immediately instead of making it wait for the heavier aggregate state API.
+      // This keeps the operator-facing Observatory usable even when the main state projection is slow.
+      renderObservatory();
      var controller = new AbortController();
      var timeoutId = setTimeout(function () {
        controller.abort();
@@ -3753,6 +4644,7 @@ function bootstrap() {
        .then(function (data) {
          clearTimeout(timeoutId);
          state = data;
+         emitDashboardObservatoryState();
          var loading = document.getElementById('loading');
          if (loading) loading.remove();
          try {

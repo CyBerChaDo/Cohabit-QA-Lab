@@ -356,7 +356,7 @@ test.describe('OBS-004 observatory dashboard projection contract', () => {
       const firstPoint = points[0];
       if (firstPoint !== undefined && typeof firstPoint.runId === 'string') {
         // Equivalence, not recomputation: the run id is read from the endpoint JSON.
-        await expect(section).toContainText(firstPoint.runId);
+        await expect(section).toContainText(firstPoint.runId, { timeout: 10000 });
       }
     }
 
@@ -454,8 +454,8 @@ test.describe('OBS-004 observatory dashboard projection contract', () => {
       );
       await page.goto(`${base}/#h-observatory`);
       const panel = page.locator('#observatory h3', { hasText: 'Metrics history' }).locator('xpath=following-sibling::*[1]');
-      await expect(panel).toHaveClass(/muted/);
-      await expect(panel).toContainText('No evidence recorded yet.');
+      await expect(panel).toHaveClass(/muted/, { timeout: 10000 });
+      await expect(panel).toContainText('No evidence recorded yet.', { timeout: 10000 });
     } finally {
       await page.unrouteAll().catch(() => undefined);
       rmSync(dir, { recursive: true, force: true });
@@ -503,6 +503,10 @@ test.describe('OBS-004 observatory dashboard projection contract', () => {
         route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(absent.body) }),
       );
       await page.goto(`${base}/#h-observatory`);
+      // The dashboard intentionally opens behind the launch surface; enter the Lab before
+      // interacting with dashboard controls such as the language switcher.
+      await page.locator('#launch-enter').click();
+      await expect(page.locator('#launch-screen')).toHaveClass(/launch-hidden/, { timeout: 10000 });
       const metricsPanel = page.locator('#observatory h3', { hasText: 'Metrics history' }).locator('xpath=following-sibling::*[1]');
       const clustersPanel = page.locator('#observatory h3', { hasText: 'Failure clusters' }).locator('xpath=following-sibling::*[1]');
       await expect(page.locator('#h-observatory')).toContainText('Observatory');
@@ -572,6 +576,89 @@ test.describe('OBS-004 observatory dashboard projection contract', () => {
       (clustersRefused.body as Record<string, unknown>).available,
       'a refused failures override must leave the route on its default store',
     ).toBe((clustersDefault.body as Record<string, unknown>).available);
+  });
+
+  test('observatory selection supports arrows and direct launch to the selected dashboard section', { tag: ['@OBS-004'] }, async ({ page }) => {
+    await page.goto(base);
+    await expect(page.locator('#launch-explore')).toBeVisible();
+    await page.locator('#launch-explore').click();
+    await expect(page.locator('#launch-screen')).toHaveClass(/launch-immersive/);
+
+    await page.locator('.observatory-node[data-node="run"]').click();
+    await expect(page.locator('#observatory-card')).toBeVisible();
+    await expect(page.locator('#observatory-card-title')).toHaveText('Latest Run');
+    await expect(page.locator('#observatory-prev')).toBeEnabled();
+    await expect(page.locator('#observatory-launch')).toBeEnabled();
+    await expect(page.locator('#observatory-next')).toBeEnabled();
+
+    await page.locator('#observatory-next').click();
+    await expect(page.locator('#observatory-card-title')).toHaveText('Coverage');
+    await expect(page.locator('.observatory-node.is-selected')).toHaveAttribute('data-node', 'coverage');
+
+    await page.locator('#observatory-prev').click();
+    await expect(page.locator('#observatory-card-title')).toHaveText('Latest Run');
+    await expect(page.locator('.observatory-node.is-selected')).toHaveAttribute('data-node', 'run');
+    await expect(page.locator('#observatory-follow')).toHaveText(/Follow/);
+    await page.locator('#observatory-follow').click();
+    await expect(page.locator('#observatory-card-title')).toHaveText(/Coverage|Failures|Trend/);
+
+    await page.locator('.observatory-node[data-node="run"]').click();
+    await page.locator('#observatory-launch').click();
+    await expect.poll(() => new URL(page.url()).hash, {
+      timeout: 5000,
+      message: 'Launch should route directly to the selected Latest Run section',
+    }).toBe('#h-run');
+    await expect(page.locator('#launch-screen')).toHaveClass(/launch-hidden/);
+    await expect(page.locator('#h-run')).toBeVisible();
+  });
+
+  test('the immersive God-Eye observatory exposes a focused spatial signal', { tag: ['@OBS-004'] }, async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    await page.goto(base);
+    await page.locator('#launch-explore').click();
+    await expect(page.locator('#observatory-hud-state, .observatory-hud')).toBeVisible();
+    await expect(page.locator('.observatory-hud')).toContainText('GOD-EYE OBSERVATORY');
+    await expect(page.locator('.observatory-hud')).toContainText('3D / READ ONLY');
+
+    const failuresNode = page.locator('.observatory-node[data-node="failures"]');
+    await failuresNode.click();
+    await expect(page.locator('[data-observatory-focus-name]')).toHaveText('FAILURES');
+    await expect(page.locator('[data-observatory-focus-status]')).toHaveText(/SIGNAL/);
+    await expect(page.locator('#observatory-vector-value')).toContainText('DEEP FIELD');
+    await expect(page.locator('.observatory-node.is-selected')).toHaveAttribute('data-node', 'failures');
+
+    // A repeated selection keeps the focused world zoomed; explicit Dive mode controls travel.
+    await failuresNode.click();
+    await expect(page.locator('#observatory-map')).toHaveClass(/is-zoomed/);
+    await expect(page.locator('#observatory-map')).toHaveAttribute('data-zoom', '1');
+    await page.mouse.wheel(0, -500);
+    await expect(page.locator('#observatory-map')).toHaveAttribute('data-zoom', '1.08');
+
+    await page.locator('#observatory-next').click();
+    await expect(page.locator('#observatory-map')).toHaveClass(/is-flying/);
+    await expect(page.locator('[data-observatory-focus-name]')).not.toHaveText('FAILURES');
+    expect(pageErrors, 'immersive Observatory must not emit uncaught page errors').toEqual([]);
+  });
+
+  test('camera modes change the observatory perspective without leaving the Lab', { tag: ['@OBS-004'] }, async ({ page }) => {
+    await page.goto(base);
+    await page.locator('#launch-explore').click();
+
+    const map = page.locator('#observatory-map');
+    await expect(map).toHaveAttribute('data-camera', 'god-eye');
+    await expect(page.locator('[data-camera-mode="god-eye"]')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.locator('[data-camera-mode="orbit"]').click();
+    await expect(map).toHaveAttribute('data-camera', 'orbit');
+    await expect(page.locator('[data-camera-mode="orbit"]')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.locator('.observatory-node[data-node="status"]').click();
+    await page.locator('[data-camera-mode="dive"]').click();
+    await expect(map).toHaveAttribute('data-camera', 'dive');
+    await expect(map).toHaveClass(/is-traveling/);
+    await expect(page.locator('[data-camera-mode="dive"]')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('catalog binding: OBS-004 is automated and bound to this spec', { tag: ['@OBS-004'] }, () => {

@@ -327,7 +327,11 @@ function checkGitHistorySecrets(failures: string[]): void {
   }
 
   const contentPattern = `(${HISTORY_SECRET_CONTENT_PATTERNS.join('|')})`;
-  const COMMIT_BATCH_SIZE = 100;
+  // Keep each git-grep invocation bounded for constrained local hosts (notably Termux/PRoot),
+  // while still scanning every reachable commit. Smaller batches avoid a single large packfile
+  // search exhausting the child-process timeout and incorrectly turning a readable history into
+  // an unverifiable state.
+  const COMMIT_BATCH_SIZE = 20;
   const matches: string[] = [];
   for (let index = 0; index < commits.length; index += COMMIT_BATCH_SIZE) {
     const batch = commits.slice(index, index + COMMIT_BATCH_SIZE);

@@ -43,7 +43,7 @@
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -618,6 +618,12 @@ const EMPTY_TREND_SUMMARY: TrendSummary = {
   consecutiveGreen: 0,
 };
 
+// The dashboard asks several read-only endpoints for the same history-derived trend during one
+// paint. A short cache collapses that duplicate work without changing the underlying engine or
+// making evidence persistent/stale beyond a single UI refresh window.
+const TREND_CACHE_MS = 30000;
+let trendCache: { historyDir: string; historyMtimeMs: number; generatedAtMs: number; state: TrendState } | null = null;
+
 /**
  * Trend state over the history store.
  *
@@ -626,10 +632,23 @@ const EMPTY_TREND_SUMMARY: TrendSummary = {
  * zero-argument caller keeps reading `HISTORY_DIR` exactly as before.
  */
 function buildTrendState(historyDir: string = HISTORY_DIR): TrendState {
+  const now = Date.now();
+  const historyMtimeMs = historyDir === HISTORY_DIR
+    ? statSync(historyDir).mtimeMs
+    : 0;
+  if (
+    historyDir === HISTORY_DIR &&
+    trendCache &&
+    trendCache.historyMtimeMs === historyMtimeMs &&
+    now - trendCache.generatedAtMs < TREND_CACHE_MS
+  ) {
+    return trendCache.state;
+  }
+
   try {
     const entries = historyStoreForMaintenance(historyDir).loadHistory();
     const points = buildTrendPoints(entries);
-    return {
+    const state: TrendState = {
       available: true,
       error: null,
       generatedAt: new Date().toISOString(),
@@ -638,8 +657,10 @@ function buildTrendState(historyDir: string = HISTORY_DIR): TrendState {
       comparison: compareLatestToPrevious(entries),
       baselineBasis: 'previous execution run',
     };
+    if (historyDir === HISTORY_DIR) trendCache = { historyDir, historyMtimeMs, generatedAtMs: now, state };
+    return state;
   } catch (error) {
-    return {
+    const state: TrendState = {
       available: false,
       error: `history store is corrupt or unreadable: ${error instanceof Error ? error.message : String(error)}`,
       generatedAt: new Date().toISOString(),
@@ -648,6 +669,8 @@ function buildTrendState(historyDir: string = HISTORY_DIR): TrendState {
       comparison: null,
       baselineBasis: 'previous execution run',
     };
+    if (historyDir === HISTORY_DIR) trendCache = { historyDir, historyMtimeMs, generatedAtMs: now, state };
+    return state;
   }
 }
 
@@ -1696,6 +1719,23 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
+  if (pathname === '/arrival-assembly.js') {
+    sendFile(res, join(WEB_DIR, 'arrival-assembly.js'), contentTypeFor('arrival-assembly.js'));
+    return;
+  }
+  if (pathname === '/launch-space.js') {
+    sendFile(res, join(WEB_DIR, 'launch-space.js'), contentTypeFor('launch-space.js'));
+    return;
+  }
+  if (pathname === '/three.module.js') {
+    sendFile(res, join(WEB_DIR, 'three.module.js'), contentTypeFor('three.module.js'));
+    return;
+  }
+  if (pathname === '/three.core.js') {
+    sendFile(res, join(WEB_DIR, 'three.core.js'), contentTypeFor('three.core.js'));
+    return;
+  }
+
   if (pathname === '/api/state') {
     sendJson(res, 200, await buildState());
     return;
@@ -1870,7 +1910,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
-  sendJson(res, 404, { error: 'not found — the dashboard serves /, /app.js, /app.css, /api/* and /evidence/*' });
+  sendJson(res, 404, { error: 'not found — the dashboard serves /, /app.js, /app.css, /launch-space.js, /api/* and /evidence/*' });
 }
 
 /**
