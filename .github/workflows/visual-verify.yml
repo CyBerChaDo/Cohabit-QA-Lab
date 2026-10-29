@@ -1,0 +1,51 @@
+name: Visual verification (canonical)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  visual-verify:
+    name: Visual verification (RESP-002 + VISUAL-002)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Report environment
+        run: |
+          echo "Node: $(node --version)"
+          echo "Playwright: $(npx playwright --version)"
+          find ~/.cache/ms-playwright -maxdepth 3 -type f -name '*chromium*' 2>&1 | head -20 || true
+
+      - name: Run visual tests (canonical, no snapshot updates)
+        env:
+          CI: '1'
+        run: |
+          npx playwright test tests/smoke/RESP-002.spec.ts tests/smoke/VISUAL-002.spec.ts --project=chromium-desktop --workers=1 --reporter=line
+          echo "EXIT:${PIPESTATUS[0]}" > /tmp/visual-verify-exit.txt
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-verify-failures
+          path: |
+            artifacts/test-results/**
+            playwright-report/**
+          if-no-files-found: ignore

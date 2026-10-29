@@ -137,7 +137,9 @@ function resolveDashboardPort(): number {
   const raw = process.env.DASHBOARD_PORT;
   if (raw === undefined || raw.trim() === '') return DEFAULT_PORT;
   const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed > 0 && parsed < 65_536 ? parsed : DEFAULT_PORT;
+  // 0 is legal: it asks the OS for an ephemeral free port (the isolated test dashboards use it so
+  // they can never collide with an unrelated service on a fixed port).
+  return Number.isInteger(parsed) && parsed >= 0 && parsed < 65_536 ? parsed : DEFAULT_PORT;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1975,7 +1977,19 @@ async function main(): Promise<void> {
       if (!res.headersSent) sendJson(res, 500, { error: 'internal dashboard error' });
     });
   });
-  server.listen(port, '127.0.0.1');
+  server.on('error', (error: NodeJS.ErrnoException): void => {
+    // Fail loudly with the OS reason (EADDRINUSE, EACCES, …) and a non-zero exit so a caller that
+    // spawned this server can distinguish "port taken by someone else" from "never started".
+    process.stderr.write(`dashboard: failed to listen on ${port === 0 ? 'an OS-assigned port' : port}: ${error.code ?? ''} ${error.message}\n`);
+    process.exit(1);
+  });
+  server.listen(port, '127.0.0.1', (): void => {
+    // The bound port is the source of truth: when 0 was requested the OS picked an ephemeral one,
+    // and a caller that guessed a fixed port would otherwise talk to the wrong service.
+    const address = server.address();
+    const boundPort = typeof address === 'object' && address !== null ? address.port : port;
+    process.stdout.write(`dashboard: listening on http://127.0.0.1:${boundPort}\n`);
+  });
 }
 
 if (isProcessEntryPoint()) void main();

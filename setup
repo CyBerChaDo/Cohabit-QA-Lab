@@ -9,7 +9,7 @@ echo "== Cohabit QA Lab setup =="
 # 1. Prerequisite checks
 echo "[1/4] Checking prerequisites..."
 command -v node >/dev/null || { echo "✗ Node.js not found. Install Node 22+ first."; exit 1; }
-NODE_MAJOR=$(node -e "console.log(process.versions.node.split('.')[0])")
+NODE_MAJOR=$(tsx -e "console.log(process.versions.node.split('.')[0])")
 [ "$NODE_MAJOR" -ge 22 ] || { echo "✗ Node.js >= 22 required (found $NODE_MAJOR)."; exit 1; }
 echo "    Node $(node -v) ✓"
 
@@ -22,7 +22,29 @@ npm ci
 
 # 3. Install Playwright browsers + system deps
 echo "[3/4] Installing Playwright browsers (this may take a minute)..."
-npx playwright install --with-deps chromium
+
+# Detect host compatibility: Playwright's prebuilt Chromium is glibc-based and will not
+# run on Alpine/musl or other hosts lacking the required dynamic linker. Attempting
+# --with-deps on such a host fails with EADDRINUSE / ENOENT and can leave the environment
+# in a broken state. Check before installing, and warn rather than fail so the rest of
+# setup can complete.
+if [ -f /etc/os-release ]; then
+  . /etc/os-release 2>/dev/null || true
+fi
+ID="${ID:-unknown}"
+case "$ID" in
+  alpine|alpine-linux|musl)
+    echo "    ⚠ Alpine/musl detected — Playwright Chromium is glibc-based and cannot run here."
+    echo "    Browser tests must be executed on a compatible host (Debian/Ubuntu/CentOS)."
+    echo "    Skipping browser installation; setup continues without it."
+    echo ""
+    echo "    To run browser tests later, use a glibc host or GitHub Actions:"
+    echo "      npx playwright install chromium   # on a compatible host"
+    ;;
+  *)
+    npx playwright install --with-deps chromium
+    ;;
+esac
 
 # 4. Verify installation (no QA suite execution)
 echo "[4/4] Verifying installation..."
@@ -36,3 +58,7 @@ echo "Next time, just run:"
 echo "  ./qa-lab"
 echo ""
 echo "This will start the dashboard at http://127.0.0.1:4180"
+echo ""
+if [ "$ID" = "alpine" ] || [ "$ID" = "alpine-linux" ] || [ "$ID" = "musl" ]; then
+  echo "NOTE: Browser tests are unavailable on this host. Run them on a glibc machine or CI."
+fi

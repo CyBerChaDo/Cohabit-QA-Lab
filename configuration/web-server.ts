@@ -32,7 +32,7 @@ export interface PlaceholderServerConfig {
 export function placeholderServerFor(config: Pick<QaConfig, 'baseUrl'>): PlaceholderServerConfig | undefined {
   if (!isPlaceholderOrigin(config.baseUrl)) return undefined;
   return {
-    command: 'node scripts/serve-local-placeholder.ts',
+    command: 'tsx scripts/serve-local-placeholder.ts',
     url: PLACEHOLDER_ORIGIN,
     reuseExistingServer: false,
     timeout: 30_000,

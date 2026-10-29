@@ -251,7 +251,10 @@ test.beforeAll(async ({}, testInfo) => {
   testInfo.setTimeout(90_000);
   const port = portForProject(testInfo.project.name);
   base = `http://127.0.0.1:${port}`;
-  child = spawn(process.execPath, ['dashboard/server.ts'], {
+  const dashboardRunner = (process as { features: { typescript?: boolean } }).features.typescript
+    ? process.execPath
+    : join(REPO_ROOT, 'node_modules', '.bin', 'tsx');
+  child = spawn(dashboardRunner, ['dashboard/server.ts'], {
     cwd: REPO_ROOT,
     env: { ...process.env, DASHBOARD_PORT: String(port) },
     shell: false,

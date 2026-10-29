@@ -68,6 +68,28 @@ shell was wedged and could not execute any gate.
 Nothing here has ever contacted Cohabit. See `documentation/phase-status.md` for the per-phase
 evidence, and `documentation/environment-findings.md` for the measured environment verdict.
 
+## Current Inventory (Verified)
+
+| Item | Count |
+|---|---|
+| Catalog entries | 90 |
+| Automated | 79 |
+| Blocked | 9 |
+| Manual | 2 |
+| Discovered specification files | 79 |
+| Drift (catalog vs specs) | 0 |
+
+**Note on historical counts:** The Phase status table above records test counts *at the time each phase was certified*. Those numbers (e.g., 240/240, 189/189, 172/172) are historical snapshots and do not reflect the current catalog state, which is shown in the table above.
+
+**Browser test limitation:** The current Alpine/musl host cannot run Playwright Chromium (glibc-based). Browser-dependent tests must be executed on a compatible host (Debian/Ubuntu/CentOS, or GitHub Actions CI). The placeholder server and static checks work on any Node 22+ platform.
+
+**Placeholder server:** The harness includes a self-contained placeholder page at `scripts/serve-local-placeholder.ts`. It serves:
+- A minimal HTML page with interactive controls (positive control for health probes)
+- A tiny JSON API at `/api/echo` (used by health and fault-injection tests)
+- Origin: `http://127.0.0.1:4173` (constant `PLACEHOLDER_ORIGIN` in `configuration/environments.ts`)
+
+The placeholder server is started automatically by Playwright's `webServer` feature when the run targets the placeholder origin (see `configuration/web-server.ts`). It is never reused across runs — a pre-existing listener on the port fails loudly instead of being adopted.
+
 ## Getting Started
 
 **First time (after cloning):**
@@ -187,6 +209,6 @@ documentation/   decisions, policies, findings, phase status
 
 ## Requirements
 
-Node 22+ (TypeScript runs directly, so there is no build step) and a Playwright-supported platform.
+Node 22+ with `tsx` installed (TypeScript scripts run via the `tsx` runner; there is no build step) and a Playwright-supported platform.
 Development happens on Debian 13 arm64 under PRoot on an Android tablet — a constraint that shaped
 several decisions, all recorded in the documents above rather than left as folklore.

@@ -273,7 +273,10 @@ test.beforeAll(async ({}, testInfo) => {
   // plus dashboard startup.
   testInfo.setTimeout(COORD_LOCK_WAIT_MS + 60_000);
   await acquireCoordLock();
-  child = spawn(process.execPath, ['dashboard/server.ts'], {
+  const dashboardRunner = (process as { features: { typescript?: boolean } }).features.typescript
+    ? process.execPath
+    : join(REPO_ROOT, 'node_modules', '.bin', 'tsx');
+  child = spawn(dashboardRunner, ['dashboard/server.ts'], {
     cwd: REPO_ROOT,
     env: { ...process.env, DASHBOARD_PORT: TEST_PORT },
     shell: false,

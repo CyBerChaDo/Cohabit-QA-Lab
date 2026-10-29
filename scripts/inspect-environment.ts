@@ -113,6 +113,7 @@ interface EnvReport {
     npm: ProbeValue;
     /** Node's built-in TypeScript support mode; 'strip' means our scripts need no build step. */
     nodeTypeScriptSupport: ProbeValue;
+    tsxAvailable: boolean;
     packageManagers: PackageManagerProbe[];
     versionControl: {
       git: CommandResult;
@@ -477,6 +478,7 @@ function main(): void {
       node: process.version,
       npm: probeCommand('npm').version,
       nodeTypeScriptSupport: String(process.features.typescript),
+      tsxAvailable: existsSync(join(PROJECT_ROOT, 'node_modules', '.bin', 'tsx')),
       packageManagers,
       versionControl: { git: probeCommand('git') },
     },
@@ -518,7 +520,8 @@ function main(): void {
       `kernel / arch    : ${osIdentity.kernelRelease} / ${arch()}`,
       `libc             : ${report.host.libc ?? 'unknown'}`,
       `cpu / cores      : ${report.host.cpuModel ?? 'unknown'} × ${cpusList.length}`,
-      `node / npm       : ${process.version} (TS support: ${String(process.features.typescript)}) / ${report.runtime.npm ?? 'unknown'}`,
+      `node / npm       : ${process.version} (native TS support: ${String(process.features.typescript)}) / ${report.runtime.npm ?? 'unknown'}`,
+      `tsx runner       : ${report.runtime.tsxAvailable ? 'available (node_modules/.bin/tsx)' : 'NOT AVAILABLE'}`,
       `package managers : ${pmAvailable.length > 0 ? pmAvailable.join(', ') : 'NONE DETECTED'}`,
       `memory           : total ${humanBytes(memory.total)} · free ${humanBytes(memory.free)} · available ${humanBytes(memory.available)}`,
       `swap             : total ${humanBytes(memory.swapTotal)} · free ${humanBytes(memory.swapFree)}`,

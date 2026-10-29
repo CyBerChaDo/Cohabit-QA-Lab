@@ -94,7 +94,7 @@ export function stripCredentials(rawUrl: string): { url: string; host: string } 
   return { url: parsed.toString().replace(/\/$/, ''), host: parsed.host };
 }
 
-function parseAllowedHosts(raw: string | undefined): string[] | null {
+export function parseAllowedHosts(raw: string | undefined): string[] | null {
   if (raw === undefined || raw.trim() === '') return null;
   const hosts = raw
     .split(',')

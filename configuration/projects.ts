@@ -133,6 +133,64 @@ export function projectName(browser: BrowserName, profile: ViewportProfileName):
 }
 
 /**
+ * Environment variable that overrides the chromium executable for a run.
+ *
+ * On hosts where Playwright's bundled build cannot start (for example Alpine/musl, where the
+ * glibc-built chrome-headless-shell cannot run), the system chromium can be used instead:
+ *
+ *   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npm run qa
+ *
+ * When the variable is absent or empty, Playwright's default executable resolution is preserved
+ * unchanged. The probe (scripts/probe-browser-launch.ts) honours the same variable, so the launch
+ * verdict recorded in artifacts/env/browser-launch-report.json always describes the executable
+ * the suite will actually launch.
+ */
+export const CHROMIUM_EXECUTABLE_PATH_ENV_VAR = 'PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH';
+
+/**
+ * Launch arguments required by a system chromium build in a container without /dev/shm or a GPU.
+ *
+ * Measured on this host (Alpine/musl, no /dev/shm, no GPU device): without them the browser
+ * process starts but never answers the CDP handshake, because the GPU process aborts with
+ * exit_code=256 and shared-memory allocation fails. With them, four consecutive launches each
+ * rendered a page in ~1.6 s.
+ *
+ *   --disable-dev-shm-usage  — /dev/shm is absent, so shared memory must go to /tmp
+ *   --disable-gpu            — there is no GPU device; the GPU process otherwise crash-loops
+ *   --use-gl=swiftshader     — software GL keeps rasterisation inside the renderer
+ *   --no-sandbox             — required as root in a container
+ *
+ * These are applied ONLY when the executable override is in use, so the default bundled browser
+ * keeps Playwright's own argument set exactly as before.
+ */
+export const SYSTEM_CHROMIUM_ARGS: readonly string[] = [
+  '--no-sandbox',
+  '--disable-dev-shm-usage',
+  '--disable-gpu',
+  '--use-gl=swiftshader',
+];
+
+export interface BrowserLaunchOptions {
+  executablePath?: string;
+  args?: string[];
+}
+
+/**
+ * Launch options for a project's browser.
+ *
+ * Chromium honours CHROMIUM_EXECUTABLE_PATH_ENV_VAR: when the variable is set, every chromium
+ * project launches that executable instead of the bundled build, together with the arguments a
+ * system build needs in this container. Firefox and WebKit — and chromium without the variable —
+ * receive no launch options, so their default behaviour is preserved exactly.
+ */
+export function browserLaunchOptions(browser: BrowserName): BrowserLaunchOptions {
+  if (browser !== 'chromium') return {};
+  const override = process.env[CHROMIUM_EXECUTABLE_PATH_ENV_VAR];
+  if (override === undefined || override.trim() === '') return {};
+  return { executablePath: override, args: [...SYSTEM_CHROMIUM_ARGS] };
+}
+
+/**
  * Recorded decision — see documentation/decisions.md (ADR-0001).
  *
  * Local execution is limited to chromium. Firefox and WebKit are assigned to the remote/CI

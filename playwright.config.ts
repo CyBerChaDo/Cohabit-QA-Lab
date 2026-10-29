@@ -13,7 +13,7 @@
 
 import { defineConfig } from '@playwright/test';
 import { qaConfig } from './configuration/env.ts';
-import { enabledProjects, executionHostFor } from './configuration/projects.ts';
+import { enabledProjects, executionHostFor, browserLaunchOptions } from './configuration/projects.ts';
 import { ARTIFACTS_ROOT } from './configuration/artifacts.ts';
 import { isPlaceholderOrigin } from './helpers/origin.ts';
 import { placeholderServerFor } from './configuration/web-server.ts';
@@ -106,48 +106,63 @@ export default defineConfig({
           {
             name: AUTH_SETUP_PROJECT,
             testMatch: /tests\/setup\/.*\.setup\.ts/,
+            // The setup project launches chromium (Playwright's default browser), so it needs the
+            // same executable override as the matrix projects — otherwise it would fail with the
+            // bundled browser's error and block every auth-reuse project that depends on it.
+            use: { launchOptions: browserLaunchOptions('chromium') },
           },
         ]
       : []),
 
     // Only projects permitted on this host are configured at all (ADR-0001).
-    ...enabledProjects(executionHostFor(qaConfig.isCi)).map((project) => ({
-      name: project.name,
-      // Execution surface equals the verified surface: only catalog-verified *.spec.ts files run here.
-      // The desktop reference runs everything. Viewport projects run responsive specs only, so the
-      // matrix pins layout behaviour across every profile without multiplying the whole suite per
-      // viewport (Phase 3, decision 6) — qa:all stays bounded by construction.
-      testMatch: project.profile.name === 'desktop' ? /tests\/.*\.spec\.ts/ : /RESP-.*\.spec\.ts$/,
-      // Session-requiring specs belong to the authenticated variant, never to the plain project.
-      testIgnore: [/tests\/auth-reuse\//, /tests\/setup\//],
-      use: {
-        browserName: project.browser,
-        viewport: { width: project.profile.width, height: project.profile.height },
-        deviceScaleFactor: project.profile.deviceScaleFactor,
-        isMobile: project.profile.isMobile,
-        hasTouch: project.profile.hasTouch,
-      },
-    })),
+    ...enabledProjects(executionHostFor(qaConfig.isCi)).map((project) => {
+      const launchOptions = browserLaunchOptions(project.browser);
+      return {
+        name: project.name,
+        // Execution surface equals the verified surface: only catalog-verified *.spec.ts files run here.
+        // The desktop reference runs everything. Viewport projects run responsive specs only, so the
+        // matrix pins layout behaviour across every profile without multiplying the whole suite per
+        // viewport (Phase 3, decision 6) — qa:all stays bounded by construction.
+        testMatch: project.profile.name === 'desktop' ? /tests\/.*\.spec\.ts/ : /RESP-.*\.spec\.ts$/,
+        // Session-requiring specs belong to the authenticated variant, never to the plain project.
+        testIgnore: [/tests\/auth-reuse\//, /tests\/setup\//],
+        use: {
+          browserName: project.browser,
+          viewport: { width: project.profile.width, height: project.profile.height },
+          deviceScaleFactor: project.profile.deviceScaleFactor,
+          isMobile: project.profile.isMobile,
+          hasTouch: project.profile.hasTouch,
+          // Chromium executable override (CHROMIUM_EXECUTABLE_PATH_ENV_VAR) is applied here. It must
+          // be nested under `launchOptions`; spreading it into `use` directly is silently ignored.
+          launchOptions,
+        },
+      };
+    }),
 
     // Auth-reuse variants are desktop-only: the auth-reuse specs assert session plumbing and are not
     // responsive, so a viewport variant of them would add nothing but redundant projects (decision 6).
     ...(canEstablishSession(qaConfig)
       ? enabledProjects(executionHostFor(qaConfig.isCi))
           .filter((project) => project.profile.name === 'desktop')
-          .map((project) => ({
-          name: `${project.name}${AUTH_REUSE_PROJECT_SUFFIX}`,
-          testMatch: /tests\/auth-reuse\/.*\.spec\.ts/,
-          dependencies: [AUTH_SETUP_PROJECT],
-          use: {
-            browserName: project.browser,
-            viewport: { width: project.profile.width, height: project.profile.height },
-            deviceScaleFactor: project.profile.deviceScaleFactor,
-            isMobile: project.profile.isMobile,
-            hasTouch: project.profile.hasTouch,
-            // Credential-equivalent (A3). Loaded only here, and gitignored.
-            storageState: storageStatePath(qaConfig.environmentName),
-          },
-        }))
+          .map((project) => {
+            const launchOptions = browserLaunchOptions(project.browser);
+            return {
+              name: `${project.name}${AUTH_REUSE_PROJECT_SUFFIX}`,
+              testMatch: /tests\/auth-reuse\/.*\.spec\.ts/,
+              dependencies: [AUTH_SETUP_PROJECT],
+              use: {
+                browserName: project.browser,
+                viewport: { width: project.profile.width, height: project.profile.height },
+                deviceScaleFactor: project.profile.deviceScaleFactor,
+                isMobile: project.profile.isMobile,
+                hasTouch: project.profile.hasTouch,
+                // Credential-equivalent (A3). Loaded only here, and gitignored.
+                storageState: storageStatePath(qaConfig.environmentName),
+                // Chromium executable override (CHROMIUM_EXECUTABLE_PATH_ENV_VAR) is applied here.
+                launchOptions,
+              },
+            };
+          })
       : []),
   ],
 

@@ -24,11 +24,13 @@
  * from a reimplementation: a test that re-derives its own oracle cannot catch UI/engine
  * divergence.
  *
- * Isolation: the spec spawns its own dashboard child bound to 127.0.0.1 on a port derived from the
- * Playwright project name (fresh 4501-4503 range, distinct from the earlier OBS ranges and from
- * the operator default 4180), contacts no external target and starts no run. Intercepted
- * responses are unrouted after every test. Every fixture lives in a `mkdtemp` directory under
- * the accepted prefix and is removed in a `finally`.
+ * Isolation: the spec spawns its own dashboard child bound to 127.0.0.1 on an OS-assigned
+ * ephemeral port (`DASHBOARD_PORT=0`) and reads the bound port back from the child's stdout,
+ * so the readiness check can never be aimed at an unrelated service that happens to sit on a
+ * fixed port. The child's startup failure (exit code/signal, `EADDRINUSE`, captured stderr)
+ * is detected explicitly instead of polling until timeout. The spec contacts no external
+ * target and starts no run. Intercepted responses are unrouted after every test. Every fixture
+ * lives in a `mkdtemp` directory under the accepted prefix and is removed in a `finally`.
  *
  * Read-only is enforced rather than assumed: the repository's own recorded-evidence trees and
  * the global run-control paths are content-hashed before and after every page visit this file
@@ -60,26 +62,54 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OVERRIDE_PREFIX = '/tmp/cohabit-obs-';
 
 /**
- * Port per Playwright project, distinct from the OBS-002 4301-4303 range, the OBS-003 4401-4403
- * range, and the operator default 4180. Every browser project runs this file in its own worker
- * process, so a single fixed port would have those workers race for one listener.
+ * The child dashboard binds to 127.0.0.1 on an OS-assigned ephemeral port (`DASHBOARD_PORT=0`).
+ *
+ * A fixed port per project (this file's earlier design, 4501–4503) let an unrelated service
+ * squat on the port and answer the readiness probe: the test then mistook that service for its
+ * own dashboard. With an OS-assigned port there is nothing to collide with, and the child
+ * reports the bound port back on stdout (`dashboard: listening on http://127.0.0.1:<port>`),
+ * which is the only address this file ever talks to.
  */
-const PROJECT_PORTS: Readonly<Record<string, number>> = {
-  'chromium-desktop': 4501,
-  'firefox-desktop': 4502,
-  'webkit-desktop': 4503,
-};
-
-function portForProject(projectName: string): number {
-  const mapped = PROJECT_PORTS[projectName];
-  if (mapped !== undefined) return mapped;
-  let hash = 0;
-  for (const ch of projectName) hash = (hash * 31 + ch.charCodeAt(0)) % 90;
-  return 4510 + hash;
-}
 
 let child: ChildProcess | null = null;
 let base = '';
+
+/**
+ * Read the port the child actually bound, from its stdout line
+ * `dashboard: listening on http://127.0.0.1:<port>`. Resolves only on that line; rejects if the
+ * child exits first, with its code/signal and captured stderr so the failure reason is explicit.
+ */
+function waitForBoundPort(proc: ChildProcess, timeoutMs: number): Promise<number> {
+  return new Promise<number>((resolve, reject) => {
+    let settled = false;
+    let stdout = '';
+    let stderr = '';
+    const finish = (fn: () => void): void => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        fn();
+      }
+    };
+    const timer = setTimeout(() => {
+      finish(() => reject(new Error(`isolated dashboard did not report a bound port within ${timeoutMs}ms\nchild stderr:\n${stderr || '(empty)'}`)));
+    }, timeoutMs);
+    proc.stdout?.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString();
+      const match = /dashboard: listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(stdout);
+      if (match !== null) finish(() => resolve(Number(match[1])));
+    });
+    proc.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    proc.once('exit', (code, signal) => {
+      finish(() => reject(new Error(`isolated dashboard exited before binding a port (code ${code ?? 'n/a'}, signal ${signal ?? 'n/a'})\nchild stderr:\n${stderr || '(empty)'}`)));
+    });
+    proc.once('error', (err) => {
+      finish(() => reject(new Error(`isolated dashboard process error: ${err.message}`)));
+    });
+  });
+}
 
 /* ------------------------------------------------------------------ fixtures --- */
 
@@ -156,11 +186,15 @@ async function waitForObservatory(timeoutMs: number): Promise<void> {
       // can never be the thing that is missing.
       const res = await fetch(`${base}/api/observatory/catalog`);
       if (res.ok) {
-        await res.json();
-        return;
+        // Readiness is the dashboard's expected JSON, not merely an HTTP response: an unrelated
+        // service that answers 200 on this port must not be mistaken for the dashboard.
+        const body = await res.json();
+        if (isRecord(body) && 'available' in body && 'unseeded' in body) return;
+        lastError = new Error('observatory readiness body is not a Signal envelope');
+      } else {
+        lastError = new Error(`observatory readiness returned ${res.status}`);
+        await res.arrayBuffer();
       }
-      lastError = new Error(`observatory readiness returned ${res.status}`);
-      await res.arrayBuffer();
     } catch (err) {
       lastError = err;
     }
@@ -273,15 +307,20 @@ function fingerprint(roots: readonly string[]): string {
 
 test.beforeAll(async ({}, testInfo) => {
   testInfo.setTimeout(90_000);
-  const port = portForProject(testInfo.project.name);
-  base = `http://127.0.0.1:${port}`;
-  child = spawn(process.execPath, ['dashboard/server.ts'], {
+  const dashboardRunner = (process as { features: { typescript?: boolean } }).features.typescript
+    ? process.execPath
+    : join(REPO_ROOT, 'node_modules', '.bin', 'tsx');
+  child = spawn(dashboardRunner, ['dashboard/server.ts'], {
     cwd: REPO_ROOT,
-    env: { ...process.env, DASHBOARD_PORT: String(port) },
+    // 0 = OS-assigned ephemeral port: the child can never collide with an unrelated service, and
+    // it reports the bound port back on stdout.
+    env: { ...process.env, DASHBOARD_PORT: '0' },
     shell: false,
     stdio: 'pipe',
   });
   try {
+    const port = await waitForBoundPort(child, 20_000);
+    base = `http://127.0.0.1:${port}`;
     await waitForObservatory(20_000);
   } catch (err) {
     try {

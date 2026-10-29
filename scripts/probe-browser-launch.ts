@@ -24,7 +24,7 @@ import { spawnSync } from 'node:child_process';
 import { chromium, firefox, webkit } from '@playwright/test';
 import type { BrowserVerdict, BrowserVerdictRecord, LaunchReport } from '../helpers/browser-verdicts.ts';
 import { qaConfig } from '../configuration/env.ts';
-import { enabledProjects, executionHostFor } from '../configuration/projects.ts';
+import { enabledProjects, executionHostFor, CHROMIUM_EXECUTABLE_PATH_ENV_VAR, browserLaunchOptions } from '../configuration/projects.ts';
 
 type BrowserLauncher = typeof chromium;
 type BrowserName = 'chromium' | 'firefox' | 'webkit';
@@ -153,7 +153,14 @@ async function attemptLaunch(
   let pageRenderMs: number | null = null;
 
   try {
-    const instance = await launcher.launch({ args: launchArgs });
+    // The same override the project configuration applies, so the verdict is measured against the
+    // binary — and the arguments — the suite will actually launch. See browserLaunchOptions in
+    // configuration/projects.ts. Fallback attempts append their extra arguments to the configured set.
+    const configured = browserLaunchOptions(browser);
+    const instance = await launcher.launch({
+      ...configured,
+      args: [...(configured.args ?? []), ...launchArgs],
+    });
     launchMs = Date.now() - startedAt;
     try {
       const page = await instance.newPage();
@@ -209,12 +216,20 @@ function buildErrorSignature(failureText: string | null, missingLibraries: reado
 
 async function probeBrowser(browser: BrowserName): Promise<BrowserProbeResult> {
   const launcher = LAUNCHERS[browser];
-  const executablePath = launcher.executablePath();
+  const launchOptions = browserLaunchOptions(browser);
+  const executablePath = launchOptions.executablePath ?? launcher.executablePath();
   const executableExists = existsSync(executablePath);
   const notes: string[] = [];
 
+  if (launchOptions.executablePath !== undefined) {
+    notes.push(
+      `executable overridden by ${CHROMIUM_EXECUTABLE_PATH_ENV_VAR}=${launchOptions.executablePath}; ` +
+        'the verdict below describes that binary, which is the one the suite will launch',
+    );
+  }
+
   const attempts: Attempt[] = [];
-  const first = await attemptLaunch(browser, 'default', []);
+  const first = await attemptLaunch(browser, 'configured', []);
   attempts.push(first);
 
   let verdict: BrowserVerdict;

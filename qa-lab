@@ -26,4 +26,4 @@ else
 fi
 
 # Launch the existing dashboard server
-exec node dashboard/server.ts
+exec tsx dashboard/server.ts
